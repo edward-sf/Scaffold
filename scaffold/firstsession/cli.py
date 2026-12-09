@@ -9,7 +9,7 @@ import argparse
 import sys
 from datetime import datetime, timezone
 
-from firstsession.deliverables import by_id
+from firstsession.deliverables import CONFIRMABLE
 from firstsession.github import Runner, run_gh
 from firstsession.paths import Paths
 from firstsession.state import (Approval, NotInitialised, load_approvals, load_lock, load_repo,
@@ -216,13 +216,8 @@ def cmd_record(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
         return 0
     if not args.text.strip():
         return usage_error("--text must not be empty")
-    if args.kind == "confirm":
-        try:
-            group = by_id(args.id).group
-        except KeyError:
-            return usage_error(f"unknown deliverable ID {args.id}; record confirm takes an ID in the github group")
-        if group != "github":
-            return usage_error(f"{args.id} is in the {group} group; record confirm takes an ID in the github group")
+    if args.kind == "confirm" and args.id not in CONFIRMABLE:
+        return usage_error(f"{args.id} cannot be confirmed; record confirm takes one of: {', '.join(CONFIRMABLE)}")
     by = args.by or repo.owner
     at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     approvals = load_approvals(paths)

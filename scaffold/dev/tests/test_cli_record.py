@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dev.tests.helpers import make_instance
 from firstsession.cli import main
+from firstsession.deliverables import CONFIRMABLE
 from firstsession.state import load_approvals, load_lock
 
 
@@ -23,11 +24,14 @@ class Record(unittest.TestCase):
         a = load_approvals(self.p).gates["2"]
         self.assertEqual((a.text, a.by), ("Approved, go ahead.", "octo")); self.assertRegex(a.at, r"^\d{4}-\d\d-\d\dT")
 
-    def test_confirm_only_for_github_items(self):
-        self.assertEqual(main(["record", "confirm", "G-DEPENDABOT-ALERTS", "--text", "It is on."], paths=self.p), 0)
-        self.assertIn("G-DEPENDABOT-ALERTS", load_approvals(self.p).confirmations)
-        self.assertEqual(main(["record", "confirm", "F-README", "--text", "fine"], paths=self.p), 2)
-        self.assertEqual(main(["record", "confirm", "G-NOPE", "--text", "fine"], paths=self.p), 2)
+    def test_confirm_only_for_settings(self):
+        for id in CONFIRMABLE:
+            self.assertEqual(main(["record", "confirm", id, "--text", "It is on."], paths=self.p), 0)
+        self.assertEqual(sorted(load_approvals(self.p).confirmations), sorted(CONFIRMABLE))
+        for id in ["F-README", "G-NOPE", "G-LABELS", "G-EPICS", "G-PR"]:
+            self.assertEqual(main(["record", "confirm", id, "--text", "fine"], paths=self.p), 2)
+        self.assertNotIn("G-LABELS", load_approvals(self.p).confirmations)
+        self.assertIn(", ".join(CONFIRMABLE), self.err.getvalue())
 
     def test_empty_text_is_refused(self):
         self.assertEqual(main(["record", "gate", "1", "--text", "  "], paths=self.p), 2)

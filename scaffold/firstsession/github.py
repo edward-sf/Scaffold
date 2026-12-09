@@ -17,7 +17,7 @@ class GhMissing(Exception):
 
 
 class GhError(Exception):
-    """gh ran but returned no HTTP response (network, auth)."""
+    """gh ran but returned no usable HTTP response (network, auth, a body that is not JSON)."""
 
 
 @dataclass(frozen=True)
@@ -70,9 +70,13 @@ class GitHub:
         match = _STATUS_LINE.match(first_line)
         if not match:
             raise GhError(err.strip() or out.strip() or f"gh exited {code} without an HTTP response")
+        status = int(match.group(1))
         parts = _BLANK_LINE.split(out, 1)
         text = parts[1].strip() if len(parts) > 1 else ""
-        return Response(int(match.group(1)), json.loads(text) if text else None)
+        try:
+            return Response(status, json.loads(text) if text else None)
+        except json.JSONDecodeError as e:
+            raise GhError(f"HTTP {status}: the response body is not JSON") from e
 
     def get_all(self, path: str, params: dict[str, str] | None = None) -> Response:
         items: list = []

@@ -48,6 +48,11 @@ DELIVERABLES: tuple[Deliverable, ...] = (
     Deliverable("G-PR", "Docs pull request", "github"),
 )
 
+# The repository settings the owner may confirm when the credential in use cannot read them. Nothing else can
+# be confirmed: an unverified item outside this list must be read.
+CONFIRMABLE: tuple[str, ...] = ("G-RULESET", "G-MERGE-SETTINGS", "G-SECRET-SCANNING", "G-PUSH-PROTECTION",
+                                "G-DEPENDABOT-ALERTS", "G-DEPENDABOT-UPDATES", "G-VULN-REPORTING")
+
 _BY_ID = {d.id: d for d in DELIVERABLES}
 
 

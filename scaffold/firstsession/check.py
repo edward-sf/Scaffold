@@ -10,6 +10,7 @@ import dataclasses
 from firstsession.apply import find_adr
 from firstsession.check_files import Result, Status, check_files
 from firstsession.check_github import approval_detail, check_github, check_process
+from firstsession.deliverables import CONFIRMABLE
 from firstsession.git import Git
 from firstsession.github import GitHub
 from firstsession.manifest import Manifest, ManifestError, load
@@ -22,8 +23,9 @@ __all__ = ["Result", "Status", "blocking", "exit_code", "run"]
 def run(paths: Paths, gh: GitHub | None, *, pr: int | None = None) -> list[Result]:
     """Exactly one Result per DELIVERABLES entry, in order. `pr` defaults to the number in the lock.
 
-    An UNVERIFIED result whose ID has a recorded owner confirmation becomes CONFIRMED with the owner's words;
-    no other status is changed by a confirmation. Raises NotInitialised without a repository identity.
+    An UNVERIFIED result of a repository setting (CONFIRMABLE) whose ID has a recorded owner confirmation becomes
+    CONFIRMED with the owner's words; nothing else is changed by a confirmation. Raises NotInitialised without a
+    repository identity.
     """
     repo = load_repo(paths)
     m = _manifest(paths)
@@ -33,7 +35,7 @@ def run(paths: Paths, gh: GitHub | None, *, pr: int | None = None) -> list[Resul
                + check_github(gh, m, repo, lock, unavailable, lock.pr if pr is None else pr,
                               adr_path=find_adr(paths)))
     return [dataclasses.replace(r, status=Status.CONFIRMED, detail=approval_detail(approvals.confirmations[r.id]))
-            if r.status is Status.UNVERIFIED and r.id in approvals.confirmations else r
+            if r.status is Status.UNVERIFIED and r.id in CONFIRMABLE and r.id in approvals.confirmations else r
             for r in results]
 
 

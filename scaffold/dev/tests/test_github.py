@@ -35,6 +35,10 @@ class Client(unittest.TestCase):
         with self.assertRaisesRegex(GhError, "connection reset"):
             GitHub("octo", "demo", lambda a, s: (1, "", "connection reset")).request("GET", "x")
 
+    def test_a_body_that_is_not_json_raises_gh_error(self):
+        with self.assertRaisesRegex(GhError, "HTTP 502"):
+            GitHub("octo", "demo", lambda a, s: (1, "HTTP/1.1 502 Bad Gateway\n\n<html>Bad gateway</html>", "")).request("GET", "x")
+
     def test_missing_gh_raises(self):
         def runner(a, s): raise FileNotFoundError("gh")
         with self.assertRaises(GhMissing):

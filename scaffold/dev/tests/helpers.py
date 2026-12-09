@@ -90,20 +90,18 @@ class AppliedInstance:
     """A mixin for unittest.TestCase: an instance with Gate 2 recorded, the fixture manifest applied to
     `self.fake`, its files rendered and written, docs pull request #6 open on the fake, and everything staged.
 
-    Sets self.p, self.m, self.repo, self.fake and self.lock. The test's stdout and stderr are captured.
+    Sets self.p, self.m, self.repo, self.fake and self.lock.
     """
 
     def setUp(self):
         super().setUp()
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
-        quiet = contextlib.ExitStack(); self.addCleanup(quiet.close)
-        quiet.enter_context(contextlib.redirect_stdout(io.StringIO()))
-        quiet.enter_context(contextlib.redirect_stderr(io.StringIO()))
         self.p = make_instance(Path(self.tmp.name))
         self.m = fixture_manifest(); self.repo = REPO; self.fake = FakeGitHub()
         shutil.copy(FIXTURES / "manifest.toml", self.p.manifest)
         (self.p.root / "docs/adr").mkdir(parents=True); (self.p.root / "docs/adr/0001-stack.md").write_text("x")
-        main(["record", "gate", "2", "--text", "Approved."], paths=self.p)
+        with contextlib.redirect_stdout(io.StringIO()):
+            main(["record", "gate", "2", "--text", "Approved."], paths=self.p)
         reconcile(client(self.fake), self.m, self.repo, self.p, dry_run=False)
         self.lock = load_lock(self.p); render_all(self.m, self.repo, self.lock, self.p); write_valid_docs(self.p)
         self.fake.add_pull(6, "docs: establish product spec and roadmap", "docs/first-session")
