@@ -16,8 +16,9 @@ from firstsession.state import IssueRef, Lock, RepoIdentity, save_repo
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 TEMPLATE_ROOT = Path(__file__).resolve().parents[3]
 SKIPPED = ("scaffold/dev/", "scaffold/session/")
-DOCS = {"README.md": "README.md", "LICENSE": "LICENSE", "PRODUCT.md": "docs/PRODUCT.md",   # fixture -> destination
-        "adr.md": "docs/adr/0001-stack.md", "AGENTS.md": "AGENTS.md", "CLAUDE.md": "CLAUDE.md",
+# The agent-guide fixtures have lowercase names so that no agent harness loads them as instructions.
+DOCS ={"README.md": "README.md", "LICENSE": "LICENSE", "PRODUCT.md": "docs/PRODUCT.md",   # fixture -> destination
+        "adr.md": "docs/adr/0001-stack.md", "agents.md": "AGENTS.md", "claude.md": "CLAUDE.md",
         "copilot-instructions.md": ".github/copilot-instructions.md"}
 _WRITE_LINE = re.compile(r"(?m)^.*<!--\s*scaffold:write\b.*$")
 
