@@ -1,0 +1,437 @@
+# Scaffold: first-session design
+
+- **Date:** 2026-12-09
+- **Status:** Draft, awaiting owner approval
+- **Reference project:** `edward-sf/baas.to` at `ac417d8` (docs PR #30 is `a86c41f`)
+
+## 1. Intent
+
+Scaffold is a template repository. A repository created from it (an *instance*) starts life with a process that an AI coding agent follows in its first session. That session turns a brief idea into a project that is ready for feature work:
+
+- a tech stack chosen by comparing the idea against real projects in the same domain,
+- a phased roadmap to `v1.0.0`,
+- canonical product, contributor, security and agent documentation,
+- a protected, security-scanned GitHub repository whose milestone, epics and sub-issues mirror the roadmap.
+
+**Why.** `baas.to` began as a ten-line README proposing Python, FastAPI, Celery and Supabase. Before any code was written, research into five production peers replaced that stack with Go, River and provider-agnostic Postgres, and ADR-0001 recorded the reasoning. One docs PR and the GitHub setup around it then gave every later change a clear direction. Scaffold makes that start repeatable, so real work always begins from a well-founded direction and best practice is a given rather than something the owner has to ask for.
+
+## 2. Terms
+
+| Term | Meaning |
+| :--- | :--- |
+| Owner | The person who created the instance and owns its decisions. |
+| Agent | Any AI coding agent working in the instance. Scaffold does not assume a particular one. |
+| Instance | A repository created from Scaffold with "Use this template". |
+| Brief | Whatever the owner provides to start: a short seed README, or a prompt such as "I want to make a habit tracking app" or "I want to make a project using Rust". |
+| First session | The work from brief to merged docs PR. It may span several agent sessions; it is one piece of work. |
+| Deliverable | One thing the first session must produce, listed in section 6. |
+| Gate | A point where the agent stops until the owner approves. |
+
+## 3. Goals, non-goals and anti-goals
+
+**Goals**
+
+1. From a brief of any size, reach the state `baas.to` was in after PR #30 and its GitHub setup.
+2. Choose the stack by domain-peer research and record it in ADR-0001. A stack proposed in the brief is a hypothesis to test unless the owner says it is fixed.
+3. Make the expectations of the first session explicit, and check them mechanically wherever a machine can.
+4. Apply `baas.to` conventions: branch naming, Conventional Commit PR titles, one `v1.0.0` milestone, one epic per `v0.N.0` phase, native sub-issues, a protected `main`.
+5. Turn on security scanning and repository protection without being asked.
+6. Work with any agent that can read markdown, run a command and call the GitHub REST API.
+7. Leave no trace of Scaffold in the instance once the first session ends.
+
+**Non-goals**
+
+- No stack-specific content in the template: no language CI, linter configuration, build files, container files or code.
+- No code scaffold in the first session. Repository layout, dev environment and language CI are the first sub-issue of `v0.1.0`.
+- No project-management tooling after the first session. Once it ends, GitHub issues and `docs/ROADMAP.md` are maintained by hand, as in `baas.to`.
+- No packaging as Claude Code skills or as a generator CLI.
+- Conventions from the `Standards` and `AgentOps` repositories are out of scope.
+
+**Anti-goals** (outcomes that make this a failure even if it runs)
+
+- An agent accepts the brief's stack without confronting it with peers.
+- Template boilerplate, placeholders or Scaffold files survive in the instance.
+- GitHub issues and `docs/ROADMAP.md` disagree.
+- A check passes for something it could not verify.
+- Setup works only with an admin token, or only in one agent harness.
+- The first session writes product code.
+
+## 4. Constraints
+
+1. **Templates copy files only.** "Use this template" copies the default branch's files. Labels, milestones, issues, rulesets and security settings are not copied, so the process must create them in every instance.
+2. **The agent may lack admin rights.** In the Claude Code cloud session used to write this design, issues, labels and milestones were reachable, while code-scanning settings returned 403 and merge and security settings were not readable. Ruleset and security changes therefore need a path the owner can run.
+3. **GitHub features vary by visibility and plan.** Code scanning and native secret scanning are free on public repositories and paid on private ones.
+4. **REST only.** Some agent environments block GitHub GraphQL. The tool uses REST endpoints exclusively.
+5. **Sessions are ephemeral.** Working state is committed and pushed so another session can resume.
+6. **Harness-assigned branches.** Some harnesses pin the agent to a branch name that breaks the naming convention.
+7. **Template workflows also run in Scaffold itself**, because they live in its `.github/workflows/`.
+8. **The agent's knowledge may be stale.** Peer facts, GitHub API behavior and pinned versions are checked against live sources during the work, not recalled.
+
+## 5. Approaches
+
+| | Approach | Trade-off |
+| :--- | :--- | :--- |
+| A | **Playbook only.** One markdown playbook; the agent writes every doc and makes every GitHub call by hand, then ticks a checklist. | Smallest to build. Setup is not repeatable, results vary by run, and expectations rest on the agent following prose. |
+| B | **Playbook, deliverable specs, setup tool and readiness check.** Described in the rest of this document. | Expectations are enforced and setup is repeatable, at the cost of a tool to build, test and maintain. |
+| C | **Claude Code skills.** The same process packaged as skills with subagents. | Best orchestration, but Claude-only, whereas `baas.to` makes `AGENTS.md` canonical for every agent. |
+
+Also considered and dropped: a cookiecutter-style generator, which cannot research or exercise judgment, and a GitHub Action that runs an agent when the repository is created, which cannot ask the owner anything.
+
+**The owner chose B.** It enforces the expectations with a check instead of trust, and it gives the owner a way to run the steps an agent's token cannot. C can be layered on B later without changing it.
+
+## 6. What the first session delivers
+
+This list is the contract. Each item gets a stable ID in `scaffold/DELIVERABLES.md`, and the readiness check reports against the same IDs.
+
+### 6.1 In the repository
+
+| Deliverable | Path | Produced by |
+| :--- | :--- | :--- |
+| Product README | `README.md` | Agent, to spec |
+| License | `LICENSE` | Agent, from the owner's choice (omitted only if the owner declares the project proprietary) |
+| Product specification | `docs/PRODUCT.md` | Agent, to spec |
+| Stack decision | `docs/adr/0001-<slug>.md` | Agent, to spec, after peer research |
+| Roadmap to `v1.0.0` | `docs/ROADMAP.md` | Rendered by the tool from the roadmap manifest |
+| Agent guide | `AGENTS.md` | Agent, to spec |
+| Claude Code entry point | `CLAUDE.md` | Imports `@AGENTS.md`, plus a few Claude-specific notes |
+| Copilot entry point | `.github/copilot-instructions.md` | Points to `AGENTS.md`, plus a short quick reference |
+| Contributing guide | `CONTRIBUTING.md` | Fixed convention text, plus project sections written to spec |
+| Security policy | `SECURITY.md` | Fixed reporting text, plus project invariants written to spec |
+| Code owners | `.github/CODEOWNERS` | Rendered by the tool from the repository owner |
+| Issue templates | `.github/ISSUE_TEMPLATE/` | Bug report, feature request and `config.yml`; product areas and URLs rendered by the tool |
+| PR template | `.github/PULL_REQUEST_TEMPLATE.md` | Fixed sections, plus the project's invariant checklist |
+| PR conventions check | `.github/workflows/pr-conventions.yml` | Shipped verbatim; same rules as `baas.to` |
+| Secret scan | `.github/workflows/secret-scan.yml` | Shipped verbatim |
+| CodeQL | `.github/workflows/codeql.yml` | Shipped verbatim, analysing workflow files; the project's languages are added by the scaffold sub-issue |
+| Dependabot | `.github/dependabot.yml` | Shipped verbatim for GitHub Actions; other ecosystems are added by the scaffold sub-issue |
+| Repository hygiene | `.editorconfig`, `.gitattributes`, `.gitignore` | Base shipped; the agent extends them for the chosen stack |
+
+### 6.2 On GitHub
+
+| Deliverable | Detail |
+| :--- | :--- |
+| Labels | `epic`, plus one `area:<name>` label per product area with a description. `area:devops` always exists. |
+| Milestone | A single `v1.0.0` milestone with a one-paragraph description. |
+| Epics | One parent issue per phase, titled `[v0.N.0] <Phase name>`, labelled `epic` and its areas, in the milestone. Body: Goal, Exit Criteria, pointer to the roadmap and ADR. |
+| Sub-issues | Linked natively under their epic, in the milestone, with at least one area label. Body: Scope, Acceptance Criteria. Sized for one or two focused PRs. |
+| Scaffold sub-issue | The first sub-issue of `v0.1.0` is always the code scaffold and CI. Its required content is in section 8.3. |
+| `Protect main` ruleset | Pull request required; linear history; force pushes and deletions blocked; review threads resolved before merge; required status checks on an up-to-date branch, starting with the PR conventions check and the secret scan. |
+| Merge settings | Squash merge using the PR title as the commit subject; merge commits disabled; head branches deleted on merge. |
+| Security features | Secret scanning with push protection, Dependabot alerts and security updates, and private vulnerability reporting, wherever GitHub makes them available to the repository. |
+| Docs PR | One PR from a conforming `docs/` branch with a Conventional Commit title, carrying everything in 6.1 and the first-session report. |
+
+### 6.3 What the docs PR must not contain
+
+- Source code, build or package manifests, container files, task-runner files or language CI.
+- Any file outside root markdown files, `LICENSE`, the three hygiene dotfiles, `docs/` and `.github/`.
+- Any Scaffold marker, placeholder or file.
+
+## 7. The process
+
+The playbook (`scaffold/PLAYBOOK.md`) is short. It is an index of stage cards, and each card names its inputs, the one spec to read, its output and its exit condition. An agent reads a spec when it reaches that stage, not before.
+
+```
+Brief ─▶ Research ─▶ Direction ─▶ GATE 1 ─▶ Roadmap ─▶ GATE 2 ─▶ Docs ─▶ GitHub setup ─▶ Docs PR ─▶ Finish
+                      PRODUCT.md   owner     manifest   owner                                        owner
+                      ADR-0001     approves  + preview  approves                                     merges
+```
+
+### Stage 0: Start
+
+The instance's root `AGENTS.md` says the first session has not happened and points to the playbook. The agent runs the tool's `init`, which:
+
+- refuses to run in the template repository itself,
+- removes the files that exist only for developing Scaffold (section 10),
+- records the repository's owner, name, visibility and default branch.
+
+### Stage 1: Brief
+
+The agent captures the brief verbatim, then asks only what the brief leaves open and what would change the product or the stack. A seed README needs few questions; a one-line prompt needs more. The stage ends when the owner confirms a playback containing:
+
+- **Product statement:** what it is, who it is for, why it should exist and what makes it distinct.
+- **What `v1.0.0` means:** what must be true for the owner to call it generally available.
+- **Constraints, sorted into fixed and open.** A technology named as the point of the project ("a project using Rust") is fixed. A technology listed as a proposal (the `baas.to` seed's Python stack) is open. Where the brief does not make this clear, the agent asks.
+- **Distribution and license,** and whether anyone besides the owner will review PRs.
+- **Non-goals** the owner already knows.
+
+If the brief contains no product idea, the agent helps the owner reach one by proposing a few directions that fit the stated constraint. It does not pick one silently.
+
+### Stage 2: Domain-peer research
+
+The agent finds three to six production-grade projects in the product's domain, preferring open source because the stack and architecture can be inspected. For each peer it records what the project is, its stack, the architectural decisions that bear on this product's core requirement, and any operational lessons the project has published.
+
+It then synthesises:
+
+- where the peers converge,
+- where the brief's proposed stack diverges, and whether the divergence is justified for this product,
+- which guarantees the peers treat as non-negotiable in this domain,
+- what the peers treat as core and what they treat as an extension.
+
+Every claim about a peer carries a link to a source the agent opened in this session. If the agent has no web access, it stops and tells the owner. The owner may waive the requirement, in which case the ADR states that the research was unverified.
+
+Once a stack is emerging, the agent also identifies that stack's standard quality gates: formatter, linter, type checking, test runner and its strict modes, dependency audit, static analysis and generated-code checks. These feed the scaffold sub-issue and `AGENTS.md`. They are named in documents, not installed.
+
+### Stage 3: Direction, then Gate 1
+
+The agent writes `docs/PRODUCT.md` and `docs/adr/0001-<slug>.md` to their specs.
+
+Before the owner sees them, the ADR gets a **challenge pass**: an adversarial read by a fresh agent where the harness can dispatch one, otherwise by the same agent re-reading as a critic. The pass works from a fixed list of review questions in the ADR spec. The agent folds the findings in and records in the ADR what the pass changed.
+
+**Gate 1.** The agent presents the direction: the recommended stack, what changed from the brief and why, the alternatives, and the open risks. Nothing later is written until the owner approves. The owner's approval is recorded verbatim in the session state.
+
+### Stage 4: Roadmap, then Gate 2
+
+The agent writes the roadmap as a manifest (section 9.1), then runs `render` for a preview of `docs/ROADMAP.md` and `plan` for a list of everything `apply` would create or change on GitHub.
+
+**Gate 2.** The owner approves the roadmap. This approval is also the authorisation to create issues and change repository settings, because issues cannot be deleted through the API. It is recorded verbatim, and `apply` refuses to run without it. The record is the agent's statement of what the owner said. It is a speed bump and an audit trail, not proof.
+
+### Stage 5: Remaining documents
+
+The agent writes the README, `AGENTS.md` and its two entry points, `CONTRIBUTING.md`, `SECURITY.md`, the license and the project sections of the templates, and extends the hygiene files for the chosen stack. These are reviewed in the docs PR and need no gate of their own.
+
+### Stage 6: GitHub setup
+
+`apply` creates the labels, milestone, epics and sub-issues, links the sub-issues, applies the ruleset and merge settings, and enables the security features. It is idempotent and can be re-run after a partial failure.
+
+Where a step is refused for lack of rights, `apply` carries on with the rest and then prints, for the owner, the exact `gh api` commands and the equivalent steps in the GitHub settings pages. The ruleset ships as a JSON file that the settings page can import. After `apply`, `render` writes `docs/ROADMAP.md` again with real issue links.
+
+Issues are created before the PR is opened, so the first epic is issue #1, as in `baas.to`.
+
+### Stage 7: Docs PR
+
+The agent pushes a `docs/` branch and opens one PR with a Conventional Commit title. If the harness has assigned a branch name that breaks the convention, the agent asks the owner for permission to push a conforming branch. It never weakens the check.
+
+The PR body follows the PR template and adds the first-session report: the readiness check's output, any steps still waiting on the owner, both recorded approvals, and anything unavailable on this repository.
+
+### Stage 8: Finish
+
+When the readiness check passes and the owner is satisfied with the PR, the agent runs `finish`. It refuses unless the check passes at the current commit, then removes `scaffold/`, the first-session workflow and the first-session banner in one final commit, and the agent updates the report in the PR body.
+
+The owner merges. The agent never approves or merges the PR. Feature work begins with the scaffold sub-issue on its own branch.
+
+### What the owner sees
+
+```
+You:    I want to make a habit tracking app.
+Agent:  [3 or 4 questions, one at a time: who it is for, what v1.0.0 means, fixed constraints, license]
+Agent:  Here is the brief as I understand it. Confirm or correct.
+Agent:  I compared five habit and routine trackers. Direction for approval:
+        stack, what changed from your brief and why, alternatives, risks.      <- Gate 1
+You:    Approved.
+Agent:  Roadmap preview: 5 phases, 19 sub-issues. This will create 24 issues,
+        8 labels, 1 milestone and 1 ruleset. Approve to proceed.               <- Gate 2
+You:    Approved.
+Agent:  PR #25 is open. Readiness: 31 passed, 0 failed.
+        Two steps need you, because my token lacks the rights: [commands]
+You:    Done.
+Agent:  All checks pass. Scaffold is removed. The PR is ready for you to merge.
+```
+
+## 8. Deliverable specs
+
+Each written deliverable has a spec in `scaffold/specs/` giving its required content and the bar it must meet. `baas.to` is cited as the worked example by link to a pinned commit; its text is not copied into the template. The agent writes to the spec. It does not fill in a skeleton.
+
+### 8.1 `docs/PRODUCT.md`
+
+**Required content:** name and one-sentence positioning; problem statement as concrete pains; target users and what each needs; product model, meaning what `v1.0.0` includes and what comes later; the few non-negotiable guarantees; system architecture and data model, with a diagram where it helps; explicit non-goals for `v1.0.0`.
+
+**Bar:** nothing in it would read true of a different product. Every guarantee is testable. The non-goals name things a reader would otherwise assume are in scope. The guarantees are the source for the invariants in `AGENTS.md`, the scope section of `SECURITY.md` and the checklist in the PR template.
+
+### 8.2 `docs/adr/0001-<slug>.md`
+
+**Required content:**
+
+- Status, date and decision makers.
+- Context: what the brief proposed, the fixed and open constraints, the peers reviewed as a table with links, and the problems found in the brief's proposal, if any.
+- Decision: the stack by component, each with its reason.
+- Alternatives considered, always including the brief's own proposal, with the reason each was not chosen.
+- Consequences: positive, then trade-offs with mitigations.
+- Review notes: what the challenge pass changed, or what it tested if it changed nothing.
+
+**Bar:** every choice traces to a product requirement or to peer evidence. A constraint the owner fixed is recorded as the owner's constraint, not justified after the fact. Trade-offs are stated honestly.
+
+**Challenge-pass questions** (the starting list; the spec may add to it): Does any component force two runtimes or concurrency models to coexist? Is there a point where two systems must both be written for one operation to be durable? Does the stack add infrastructure that the peers manage without? Does it tie the product to one vendor? Can the target user operate it? Does any single entity carry requirements that contradict each other? What does the stack make hard that the roadmap needs?
+
+### 8.3 Roadmap
+
+**Required content:**
+
+- One `v1.0.0` milestone.
+- Phases from `v0.1.0` to `v1.0.0`, as many as the product needs. Each is a vertical slice that ships runnable, tested, documented software, with a goal, sub-issues and exit criteria that can be observed or tested.
+- The final phase covers production readiness and release, and carries a release checklist.
+- Post-`v1.0.0` horizons.
+
+**Sub-issue rules:** an imperative title; a scope of one or two sentences; acceptance criteria as a checkable list; at least one area; exactly one epic; sized for one or two focused PRs.
+
+**The scaffold sub-issue** is always first in `v0.1.0`. Its acceptance criteria, adapted to the chosen stack, must cover:
+
+- repository layout with an entry point that builds and runs;
+- a one-command local dev environment and task-runner targets for lint, format, test and build;
+- CI on PRs and `main` running a format check, lint or static analysis, tests in the stack's strictest practical mode, and a build;
+- a dependency vulnerability audit, and Dependabot extended to the stack's ecosystems;
+- CodeQL extended to the stack's languages, or a documented alternative where CodeQL does not support them;
+- drift checks for any generated code or specifications;
+- workflows with least-privilege permissions, actions pinned to commit SHAs, and cancelled superseded runs;
+- the new checks added to the `Protect main` required checks;
+- `AGENTS.md` and `CONTRIBUTING.md` updated with the real verification commands;
+- an example environment file, and no committed secrets.
+
+### 8.4 `AGENTS.md`
+
+**Required content:** a statement that it is canonical for every agent, with pointers to the other docs; an architecture summary and hard boundaries, including forbidden dependencies from the ADR; numbered non-negotiable invariants derived from the product guarantees; stack discipline covering generated files, migrations, runtime hygiene and verification before pushing; and the Git, branch and PR workflow.
+
+Until the scaffold sub-issue lands there are no verification commands to name, so the section says which sub-issue establishes them.
+
+**Bar:** every line is a rule an agent can follow or a pointer to one. Each invariant is concrete enough to check in review and says what mistake it prevents.
+
+### 8.5 Other documents
+
+- **`README.md`:** name and tagline, why it exists, an architecture diagram, core capabilities labelled as `v1.0.0` scope, the tech stack, a documentation index and the license. It states the project's current status and does not present planned capabilities as existing.
+- **`CONTRIBUTING.md`:** the convention sections ship as fixed text, because they must match what the PR conventions check and the ruleset enforce. They cover branch protection, branch naming, commits and PR titles, the issue and milestone workflow, and versioning. The agent writes the examples, the invariant checklist and the compatibility guarantees for `v1.0.0`.
+- **`SECURITY.md`:** supported versions, private reporting and what to include ship as fixed text. The agent writes the security invariants in scope.
+- **Atomicity and branch ownership,** stated in `CONTRIBUTING.md` and `AGENTS.md`: one milestone, one epic per phase, sub-issues under epics. Each sub-issue owns one branch named `<type>/<issue>-<slug>`. No branch carries work for two issues. Each PR closes exactly one sub-issue.
+
+### 8.6 Markers
+
+Fixed-text files mark the parts the agent must write with a `scaffold:` comment naming the spec section. The first-session banner in `AGENTS.md` uses the same marker. The readiness check fails while any marker remains, so unfinished work can always be found with one search.
+
+## 9. The tool
+
+One command-line tool lives in `scaffold/`. It is Python 3.11 or later using only the standard library, and it reaches GitHub by running `gh api`. This works in agent containers, on GitHub runners and on the owner's machine, with whatever authentication `gh` already has. The tool checks its prerequisites first and says plainly what is missing.
+
+### 9.1 Roadmap manifest
+
+A TOML file in the session state, written by the agent and holding:
+
+- project identity: name, tagline, license, required approvals (default 0, for a solo maintainer);
+- product areas, each with a name and description;
+- the milestone description;
+- phases, each with a version, name, goal, exit criteria and sub-issues;
+- sub-issues, each with a key, title, areas, scope and acceptance criteria;
+- the release checklist and post-`v1.0.0` horizons.
+
+`docs/ROADMAP.md` and the GitHub issues are both produced from this one file, so they agree by construction. A lock file records the issue number assigned to each key.
+
+### 9.2 Commands
+
+| Command | Behavior |
+| :--- | :--- |
+| `init` | Stage 0, as described in section 7. |
+| `plan` | Validates the manifest and prints everything `apply` would create or change. Writes nothing. |
+| `apply` | Makes the changes in section 6.2. Idempotent: it finds existing objects through the lock file, falling back to an exact title match within the milestone. After a manifest edit it updates titles, bodies and labels and adds new issues. It never closes or deletes anything; removed entries are listed for the owner to close. Refuses without a recorded Gate 2 approval. |
+| `render` | Writes `docs/ROADMAP.md`, `CODEOWNERS` and the rendered parts of the issue templates. |
+| `check` | The readiness check. Also the way to see progress and resume. |
+| `finish` | Stage 8, as described in section 7. |
+
+The tool never merges, approves, force-pushes, closes or deletes.
+
+### 9.3 Readiness check
+
+`check` evaluates every deliverable in section 6 and reports each as one of:
+
+| Result | Meaning |
+| :--- | :--- |
+| Pass | Verified. |
+| Fail | Missing or wrong. |
+| Not available | GitHub does not offer the feature to this repository, for example code scanning on a private repository without the paid feature. The reason is shown, and the gap is recorded in `SECURITY.md`. |
+| Unverified | The token in use cannot read the setting. The owner is named as the one who must confirm it. |
+
+An unverified item is never counted as a pass. The check exits non-zero on any failure.
+
+It runs in two places: locally, by the agent or the owner; and as a workflow on the docs PR, so the owner has evidence that does not depend on the agent's account of its own work. The workflow is not a required status check, because it is removed by `finish` and a required check that no longer exists would block every later PR.
+
+What it checks:
+
+- **Files:** every deliverable in 6.1 exists; required sections are present and not empty; no markers remain; no file sits outside the paths allowed by 6.3.
+- **Consistency:** every phase and sub-issue in the manifest exists on GitHub with the right title, labels, milestone and parent; links in `docs/ROADMAP.md` resolve to those issues; the scaffold sub-issue is first in `v0.1.0`.
+- **Protection and security:** the ruleset is active on the default branch with the required rules; merge settings and security features are as specified, as far as the token can read them.
+- **The PR:** the branch name and title conform.
+
+Structure checks tolerate wording. They confirm that each required section exists and has content, not that a heading matches a fixed string, so a product can name its sections in its own terms as `baas.to` does.
+
+## 10. Template layout and lifecycle
+
+```
+/
+├── README.md                     Scaffold's own README; replaced by the product's
+├── AGENTS.md                     "First session pending": points to the playbook
+├── CLAUDE.md                     @AGENTS.md
+├── .editorconfig  .gitattributes  .gitignore
+├── .github/
+│   ├── copilot-instructions.md   Points to AGENTS.md
+│   ├── dependabot.yml
+│   ├── ISSUE_TEMPLATE/  PULL_REQUEST_TEMPLATE.md
+│   └── workflows/
+│       ├── pr-conventions.yml    kept
+│       ├── secret-scan.yml       kept
+│       ├── codeql.yml            kept
+│       ├── first-session.yml     readiness check; removed by finish
+│       └── scaffold-ci.yml       tests for the tool; removed by init
+└── scaffold/                     removed by finish
+    ├── PLAYBOOK.md
+    ├── DELIVERABLES.md
+    ├── specs/                    one per written deliverable
+    ├── templates/                fixed-text files with markers, and the ruleset JSON
+    ├── <the tool>
+    ├── session/                  brief, research notes, manifest, lock, recorded approvals
+    └── dev/                      Scaffold's own design docs, plans and tests; removed by init
+```
+
+**Three lifetimes:**
+
+1. **Kept for the life of the project:** everything in section 6.1.
+2. **First session only:** `scaffold/` and `first-session.yml`. They exist on the docs branch while the work is in progress and are removed by `finish`. Because the docs PR is squash-merged, they never reach `main`.
+3. **Template development only:** `scaffold/dev/` and `scaffold-ci.yml`. Removed by `init`, so an agent running a first session never reads Scaffold's own design documents.
+
+Files that need project values, such as `CODEOWNERS`, live in `scaffold/templates/` until rendered, so the template repository itself never shows broken files. Files that are the same for every project sit at their final paths from the start.
+
+**Workflows in the template itself.** The PR conventions check, secret scan and CodeQL run in Scaffold too, so Scaffold follows its own conventions. `first-session.yml` runs only where the repository is not a template, and `scaffold-ci.yml` only where it is.
+
+**Resuming.** The session state is committed and pushed on the docs branch. A new session reads the banner in `AGENTS.md`, runs `check` and continues from the first stage whose deliverables are not yet passing.
+
+**Scaffold's own development docs** live in `scaffold/dev/`, not in `docs/`, because the root `docs/` directory of the template becomes the product's `docs/` directory in every instance.
+
+## 11. Verifying Scaffold itself
+
+1. **Tool tests,** run by `scaffold-ci.yml` against a fake GitHub with no network access. They cover manifest validation, `plan` output, `apply` idempotency and resumption after partial failure, refused admin steps producing owner instructions, `render` against a golden file, each `check` result for each deliverable, and `finish` refusing on a failing check and removing exactly the right files. A further test asserts that the IDs in `DELIVERABLES.md` and the IDs the check reports are the same set.
+2. **Rehearsal with the `baas.to` seed.** A fresh agent runs the playbook against the August seed README in a scratch copy, with GitHub writes in dry-run. It passes if the research confronts the Python, Celery and Supabase proposal with peer evidence and the file deliverables pass `check`. It does not have to choose Go.
+3. **Rehearsal with a one-line prompt,** "I want to make a habit tracking app", to exercise the brief stage.
+4. **Live rehearsal** in a throwaway repository created from the template, exercising real issue creation, sub-issue linking, the ruleset and the admin fallback. This creates a repository, so it runs only when the owner asks for it.
+
+## 12. Decisions
+
+**Decided by the owner**
+
+- `baas.to` conventions; `Standards` and `AgentOps` are ignored.
+- The template carries nothing stack-specific. It is a process plus clear expectations.
+- The first session stops at the docs PR and GitHub setup, with security scanning on. Code scaffold and language CI are the first sub-issue of `v0.1.0`.
+- A brief may be a short README or a one-line prompt.
+- Domain-peer research is how the stack is chosen.
+- Approach B.
+
+**My calls, for the owner to correct**
+
+1. Gate 1 covers `PRODUCT.md` and ADR-0001 together; Gate 2 covers the roadmap and authorises GitHub changes.
+2. A challenge pass on the ADR happens before Gate 1.
+3. Atomicity means one or two PRs per sub-issue and one sub-issue per PR. Branch ownership means one branch per sub-issue and no branch shared between issues.
+4. The roadmap is written as a manifest, and `docs/ROADMAP.md` is rendered from it.
+5. The tool is Python 3.11+ standard library plus `gh`, with a TOML manifest.
+6. Scaffold removes itself in the last commit of the docs PR, so the readiness workflow is evidence rather than a required check.
+7. Required approvals default to 0, as a solo maintainer cannot approve their own PR.
+8. CodeQL ships as a workflow analysing workflow files, not through GitHub's default setup, because a workflow needs no admin rights and can be reviewed.
+9. Secret scanning in CI uses gitleaks, as `baas.to` does, installed as a pinned, checksum-verified binary so that it also works in organisation-owned repositories.
+10. Actions are pinned to commit SHAs. `baas.to` pins to major version tags.
+11. When a harness assigns a non-conforming branch, the agent asks for permission to push a conforming one.
+12. The first session may extend `.gitignore` and `.editorconfig` for the chosen stack, as `baas.to` PR #30 did. These record the decision without being code.
+13. `SECURITY.md` keeps the 48-hour acknowledgment from `baas.to` as its default wording.
+14. Scaffold's own PRs follow the same branch and title conventions.
+
+**Left to the builder**
+
+- The tool's internal structure and the exact wording of the playbook and specs, provided they carry the content above.
+- How structure checks recognise a required section.
+- Which settings each kind of token can read or write, found by probing the API, and therefore which checks can return Unverified.
+- Whether CodeQL results can be made a merge requirement in the ruleset without blocking PRs; if not, CodeQL stays advisory and the docs say so.
+- Pinned action SHAs and the scanner version, looked up when building.
+- Label colours, and the test framework within the standard library.
+- Verification against current GitHub documentation of: the `is_template` field in workflow event data, the REST sub-issue endpoints, ruleset import, and CodeQL's support for workflow files.
