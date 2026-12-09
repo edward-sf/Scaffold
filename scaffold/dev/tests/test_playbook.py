@@ -1,0 +1,54 @@
+import re
+import unittest
+from pathlib import Path
+
+from firstsession.deliverables import by_id
+
+PB = Path(__file__).resolve().parents[2] / "PLAYBOOK.md"
+
+
+class Playbook(unittest.TestCase):
+    def setUp(self): self.text = PB.read_text()
+
+    def cards(self):
+        parts = re.split(r"(?m)^## (Stage \d: .+)$", self.text)[1:]
+        return {parts[i]: parts[i + 1].split("\n## ")[0] for i in range(0, len(parts), 2)}
+
+    def test_is_short(self): self.assertLessEqual(len(self.text.splitlines()), 220)
+
+    def test_nine_stage_cards_with_the_five_labels(self):
+        cards = self.cards()
+        self.assertEqual([c.split(":")[0] for c in cards], [f"Stage {n}" for n in range(9)])
+        for name, body in cards.items():
+            for label in ["**Inputs:**", "**Read:**", "**Do:**", "**Output:**", "**Exit:**"]:
+                self.assertIn(label, body, name)
+
+    def test_each_stage_reads_an_existing_spec(self):
+        for ref in re.findall(r"`(specs/[a-z]+\.md)`", self.text):
+            self.assertTrue((PB.parent / ref).exists(), ref)
+        self.assertEqual(len(set(re.findall(r"`specs/([a-z]+)\.md`", self.text))), 8)
+
+    def test_every_command_is_named(self):
+        for cmd in ["init", "plan", "apply", "render", "check", "finish", "record gate 1", "record gate 2",
+                    "record confirm", "record pr"]:
+            self.assertIn(f"scaffold/first-session {cmd}", self.text, cmd)
+
+    def test_rules_are_present(self):
+        for phrase in ["product code", "never approve or merge", "could not verify", "weaken"]:
+            self.assertIn(phrase, self.text.lower())
+
+    def test_exit_conditions_name_real_items(self):
+        for id in re.findall(r"`([PFG]-[A-Z0-9-]+)`", self.text):
+            by_id(id)
+
+
+class Readmes(unittest.TestCase):
+    def test_scaffold_readme(self):
+        text = (PB.parents[1] / "README.md").read_text()
+        self.assertTrue(text.startswith("<!-- scaffold:template-readme -->\n"))
+        for part in ["## Use it", "## What the first session delivers", "## Requirements", "scaffold/DELIVERABLES.md", "Python 3.11"]:
+            self.assertIn(part, text)
+
+
+if __name__ == "__main__":
+    unittest.main()

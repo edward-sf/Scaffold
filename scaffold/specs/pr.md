@@ -35,6 +35,8 @@ Some harnesses pin you to a branch name such as `claude/<random words>`, and may
    ```
 
    Ask them to open the pull request from `docs/first-session`. If a pull request from the non-conforming branch is already recorded, `scaffold/first-session check` prints the same command, with the commit filled in, as the detail of `G-PR`.
+
+   When the owner has opened it, record that pull request's number with `scaffold/first-session record pr <number>`, so that `G-PR` checks the pull request from `docs/first-session` and not an earlier one, then commit and push the session state. If you opened a pull request from your own branch before, ask the owner to close it: two open pull requests for the same work split the review, and you never close one yourself.
 4. From then on, keep committing and pushing to the branch your harness allows. Your pushes do not reach `docs/first-session`, so after each push the pull request needs, give the owner the command that moves the docs branch forward to your new head commit. This includes both commits that `finish` makes:
 
    ```
@@ -43,9 +45,16 @@ Some harnesses pin you to a branch name such as `claude/<random words>`, and may
 
    Tell the owner that the update is fast-forward only: without `force`, GitHub refuses any update that is not a fast-forward, so the command cannot overwrite anything on the branch. The pull request stays open from `docs/first-session` and picks up each update. Leave out `force` yourself too, because a forced update could throw away commits.
 
-   The owner's credential needs permission to write repository contents, and also workflow files when the update includes `finish`'s second commit, which deletes `.github/workflows/first-session.yml`. Give the owner one command for each of `finish`'s commits, the first commit's command first, so that the first commit still lands if the second update is refused. If GitHub refuses that second update, the owner deletes `.github/workflows/first-session.yml` on `docs/first-session` themselves, as the finish step describes.
+   The owner's credential needs permission to write repository contents, and also workflow files when the update includes `finish`'s second commit, which deletes `.github/workflows/first-session.yml`. Give the owner one command for each of `finish`'s commits, the first commit's command first, so that the first commit still lands if the second update is refused. Once both commits exist, the first is `HEAD~1` and the second is `HEAD`: `git rev-parse HEAD~1` and `git rev-parse HEAD` print their SHAs.
 
-Until the pull request's head branch conforms, `G-PR` fails. Never weaken, skip or edit a check or a workflow to get past it: the conventions it enforces are the ones every later pull request must follow. A later session that resumes the work asks the owner for the same permission before it continues on the docs branch.
+   If GitHub refuses that second update, ask the owner to delete `.github/workflows/first-session.yml` on `docs/first-session` themselves: on GitHub, open the file on that branch, delete it, and commit the deletion directly to `docs/first-session` with the message `ci: remove first-session workflow`. If it is your own push of the second commit that is refused, because your credential may not change workflow files, drop that commit with `git reset --hard HEAD~1 && git push`, give the owner the command for the first commit only, which is now `HEAD`, and ask them to delete the file in the same way.
+
+Until the pull request's head branch conforms, `G-PR` fails. Never weaken, skip or edit a check or a workflow to get past it: the conventions it enforces are the ones every later pull request must follow. A later session that resumes the work asks the owner for the same permission before it continues on the docs branch. If its harness pins it to a branch of its own, it starts that branch from the head of `docs/first-session`, before committing anything, so that its commits build on what the docs branch already has; otherwise GitHub refuses the fast-forward update:
+
+```
+git fetch origin docs/first-session
+git checkout -B <your branch> FETCH_HEAD
+```
 
 ### Opening and recording it
 
@@ -87,7 +96,7 @@ The workflow job `First-session readiness` runs the same check on the pull reque
 Update the report in the body whenever it changes:
 
 - after the owner completes a refused step, run `scaffold/first-session check` again;
-- when the owner confirms that an item the check reports as unverified is on, record their words with `scaffold/first-session record confirm <ID> --text "<the owner's words>"`, where the ID is the item's, such as `G-DEPENDABOT-ALERTS`, and run the check again; the item is then reported as confirmed by the owner, never as verified;
+- when the check reports a repository setting as unverified, because your credential could not read it, and the owner tells you they have turned it on, record their words with `scaffold/first-session record confirm <ID> --text "<the owner's words>"`, where the ID is the setting's, such as `G-DEPENDABOT-ALERTS`, and run the check again; the item is then reported as confirmed by the owner, never as verified. `record confirm` takes only the seven repository settings: `G-RULESET`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING`;
 - after `finish`, replace the report with the final one it prints.
 
 Update the body through the REST API as well:
