@@ -1,7 +1,9 @@
 """The few git commands the tool runs, in the repository at `root`."""
 
+import os
 import re
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
 
 # A push of HEAD to this branch, with --dry-run, tells whether the remote would accept a push; nothing is created.
@@ -21,9 +23,11 @@ class Git:
     def __init__(self, root: Path):
         self.root = Path(root)
 
-    def run(self, *args: str) -> subprocess.CompletedProcess:
-        """Run `git <args>` in the repository and capture its output as text; a non-zero exit does not raise."""
-        return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True)
+    def run(self, *args: str, env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess:
+        """Run `git <args>` in the repository and capture its output as text; a non-zero exit does not raise.
+        `env` adds variables to the environment git runs in."""
+        return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True,
+                              env={**os.environ, **env} if env else None)
 
     def ls_files(self) -> list[str]:
         """The tracked paths, relative to the root. Raises RuntimeError if git cannot list them."""
@@ -43,6 +47,9 @@ class Git:
         return parse_remote(result.stdout) if result.returncode == 0 else None
 
     def can_push(self) -> tuple[bool, str]:
-        """Whether `origin` would accept a push from this credential, and git's message, by a dry-run push."""
-        result = self.run("push", "--dry-run", "origin", ACCESS_CHECK)
+        """Whether `origin` would accept a push from this credential, and git's message, by a dry-run push.
+        Neither git nor ssh may prompt, so a missing credential fails at once instead of waiting for input."""
+        no_prompt = {"GIT_TERMINAL_PROMPT": "0",
+                     "GIT_SSH_COMMAND": os.environ.get("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")}
+        result = self.run("push", "--dry-run", "origin", ACCESS_CHECK, env=no_prompt)
         return result.returncode == 0, (result.stderr or result.stdout).strip()

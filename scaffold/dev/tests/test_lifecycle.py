@@ -12,7 +12,7 @@ from dev.tests import helpers
 from dev.tests.helpers import make_instance
 from firstsession.cli import main
 from firstsession.git import Git
-from firstsession.lifecycle import finish, init
+from firstsession.lifecycle import _put_back, finish, init
 from firstsession.markers import BANNER_BEGIN, BANNER_END
 from firstsession.state import RepoIdentity, load_repo, save_repo, save_unavailable
 
@@ -76,6 +76,20 @@ class Init(unittest.TestCase):
             self.assertEqual(init(self.p, FakeGitHub().runner, {}), 2)
         self.assertIn("set GH_REPO=owner/name", err.getvalue())
 
+    def test_without_gh_repo_the_origin_names_the_repository(self):
+        g = Git(self.p.root); g.run("remote", "set-url", "origin", "https://github.com/acme/widget.git")
+        g.run("remote", "set-url", "--push", "origin", str(self.bare))          # pushes go to the local bare, not GitHub
+        with captured():
+            self.assertEqual(init(self.p, FakeGitHub("acme", "widget").runner, {}), 0)
+        self.assertEqual(load_repo(self.p), RepoIdentity("acme", "widget", False, "main"))
+
+    def test_gh_missing(self):
+        def gh_missing(argv, stdin):
+            raise FileNotFoundError("gh")
+        with captured() as (_, err):
+            self.assertEqual(init(self.p, gh_missing, {"GH_REPO": "octo/demo"}), 2)
+        self.assertIn("the GitHub CLI (gh) is not installed", err.getvalue()); self.assertTrue(self.p.dev.exists())
+
 
 class Finish(helpers.AppliedInstance, unittest.TestCase):
     def setUp(self):
@@ -84,9 +98,20 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
             main(["record", "gate", "1", "--text", "Approved."], paths=self.p); main(["record", "pr", "6"], paths=self.p)
         g = Git(self.p.root); g.run("add", "-A"); g.run("commit", "-qm", "docs: establish product spec and roadmap")
 
+    def head(self) -> str:
+        return Git(self.p.root).run("rev-parse", "HEAD").stdout
+
+    def assert_unchanged(self, head: str):
+        """The repository is as finish found it: same HEAD, clean tree, Scaffold still there."""
+        self.assertEqual(self.head(), head); self.assertTrue(Git(self.p.root).is_clean())
+        self.assertTrue((self.p.scaffold / "first-session").is_file())
+
     def test_success_removes_scaffold_in_two_commits(self):
+        cache = self.p.scaffold / "firstsession/__pycache__/cli.cpython-311.pyc"     # ignored, so the tree is clean
+        cache.parent.mkdir(); cache.write_bytes(b"")
         with captured() as (out, _):
             self.assertEqual(finish(self.p, self.fake.runner), 0)
+        self.assertFalse(self.p.scaffold.exists())
         g = Git(self.p.root)
         self.assertEqual(g.run("log", "-2", "--format=%s").stdout.split("\n")[:2],
                          ["ci: remove first-session workflow", "chore: remove first-session scaffold"])
@@ -99,16 +124,17 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
         self.assertIn("### First-session readiness", out.getvalue()); self.assertIn("git reset --hard HEAD~1", out.getvalue())
 
     def test_refuses_a_dirty_tree(self):
-        (self.p.root / "README.md").write_text("changed")
+        head = self.head(); (self.p.root / "README.md").write_text("changed")
         with captured() as (_, err):
             self.assertEqual(finish(self.p, self.fake.runner), 1)
-        self.assertTrue(self.p.scaffold.exists()); self.assertIn("commit or discard your changes first", err.getvalue())
+        self.assertEqual(self.head(), head); self.assertTrue((self.p.scaffold / "first-session").is_file())
+        self.assertIn("commit or discard your changes first", err.getvalue())
 
     def test_refuses_while_an_item_fails(self):
-        self.fake.labels.pop("epic")
+        head = self.head(); self.fake.labels.pop("epic")
         with captured() as (_, err):
             self.assertEqual(finish(self.p, self.fake.runner), 1)
-        self.assertTrue(self.p.scaffold.exists())
+        self.assert_unchanged(head)
         self.assertIn("FAIL  G-LABELS  ", err.getvalue()); self.assertIn("finish refused: nothing was removed", err.getvalue())
 
     def test_refuses_while_an_item_is_unverified_then_accepts_confirmation(self):
@@ -133,23 +159,54 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
     def test_a_banner_that_survives_aborts(self):
         agents = self.p.root / "AGENTS.md"
         agents.write_text("".join(line for line in agents.read_text().splitlines(keepends=True) if line.strip() != BANNER_END))
-        g = Git(self.p.root); g.run("commit", "-qam", "docs: lose the banner's end"); head = g.run("rev-parse", "HEAD").stdout
+        Git(self.p.root).run("commit", "-qam", "docs: lose the banner's end"); head = self.head()
         with captured() as (_, err):
             self.assertEqual(finish(self.p, self.fake.runner), 1)
         self.assertIn(f"AGENTS.md:1: {BANNER_BEGIN}", err.getvalue())
-        self.assertEqual(g.run("rev-parse", "HEAD").stdout, head); self.assertTrue(g.is_clean())
-        self.assertTrue((self.p.scaffold / "first-session").is_file()); self.assertIn(BANNER_BEGIN, agents.read_text())
+        self.assert_unchanged(head); self.assertIn(BANNER_BEGIN, agents.read_text())
 
     def test_a_commit_git_refuses_puts_everything_back(self):
-        g = Git(self.p.root); head = g.run("rev-parse", "HEAD").stdout
+        g = Git(self.p.root); head = self.head()
         g.run("config", "--unset", "user.name"); g.run("config", "--unset", "user.email"); g.run("config", "user.useConfigOnly", "true")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_")) and k != "EMAIL"}
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")       # no identity anywhere, as on a bare runner
         with unittest.mock.patch.dict(os.environ, env, clear=True), captured() as (_, err):
             self.assertEqual(finish(self.p, self.fake.runner), 1)
-        self.assertIn("Author identity unknown", err.getvalue())
-        self.assertEqual(g.run("rev-parse", "HEAD").stdout, head); self.assertTrue(g.is_clean())
-        self.assertTrue((self.p.scaffold / "first-session").is_file())
+        self.assertIn("Author identity unknown", err.getvalue()); self.assert_unchanged(head)
+
+    def test_a_failure_after_the_first_commit_puts_everything_back(self):
+        g = Git(self.p.root); head = self.head(); hooks = self.p.root / ".git/hooks"
+        hook = hooks / "commit-msg"; hook.write_text("#!/bin/sh\nif head -n1 \"$1\" | grep -q '^ci:'; then\n"
+                                                     "  echo 'no ci commits here' >&2; exit 1\nfi\n")
+        hook.chmod(0o755); g.run("config", "core.hooksPath", str(hooks))
+        with captured() as (_, err):
+            self.assertEqual(finish(self.p, self.fake.runner), 1)
+        self.assertIn("no ci commits here", err.getvalue()); self.assert_unchanged(head)
+
+    def test_an_exception_during_removal_puts_everything_back(self):
+        head = self.head()
+        with unittest.mock.patch("firstsession.lifecycle.strip_banner", side_effect=OSError("disk full")), captured() as (_, err):
+            self.assertEqual(finish(self.p, self.fake.runner), 1)
+        self.assertIn("OSError: disk full", err.getvalue()); self.assert_unchanged(head)
+        with unittest.mock.patch("firstsession.lifecycle.strip_banner", side_effect=KeyboardInterrupt), captured():
+            with self.assertRaises(KeyboardInterrupt):
+                finish(self.p, self.fake.runner)
+        self.assert_unchanged(head)
+
+    def test_agents_md_is_kept_byte_for_byte(self):
+        agents = self.p.root / "AGENTS.md"
+        body = agents.read_bytes()[agents.read_bytes().index(b"# Lendwell"):]
+        agents.write_bytes(agents.read_bytes() + b"Caf\xe9 is not UTF-8.\r\n")             # one Latin-1 byte, one CRLF
+        Git(self.p.root).run("commit", "-qam", "docs: a stray byte")
+        with captured():
+            self.assertEqual(finish(self.p, self.fake.runner), 0)
+        self.assertEqual(agents.read_bytes(), body + b"Caf\xe9 is not UTF-8.\r\n")
+
+    def test_put_back_says_so_when_git_cannot_reset(self):
+        with captured() as (_, err):
+            self.assertEqual(_put_back(Git(self.p.root), "f" * 40, "boom"), 1)
+        self.assertIn(f"could not restore the repository; run: git reset --hard {'f' * 40}", err.getvalue())
+        self.assertNotIn("nothing was removed", err.getvalue())
 
 
 if __name__ == "__main__":

@@ -92,7 +92,8 @@ def _repository(env: Mapping[str, str], git: Git) -> tuple[str, str] | None:
 
 def finish(paths: Paths, runner: Runner) -> int:
     """Refuse unless the tree is clean and nothing blocks; then remove scaffold/ and the banner in one commit and
-    the first-session workflow in a second. Any git failure puts the repository back where it was."""
+    the first-session workflow in a second. Any failure on the way, an exception or an interrupt included, puts
+    the repository back at the commit it started from."""
     try:
         repo = load_repo(paths)
     except NotInitialised as e:
@@ -111,29 +112,46 @@ def finish(paths: Paths, runner: Runner) -> int:
         return 1
     summary = report.markdown(results, repo)
     start = git.run("rev-parse", "HEAD").stdout.strip()
+    try:
+        problem = _remove(paths, git)
+    except Exception as e:
+        problem = " ".join(f"{type(e).__name__}: {e}".splitlines())
+    except BaseException:
+        _reset(git, start)
+        raise
+    if problem is not None:
+        return _put_back(git, start, problem)
+    shutil.rmtree(paths.scaffold, ignore_errors=True)      # files git ignored, such as caches, are all that is left
+    print(summary)
+    print()
+    print(FINISHED)
+    return 0
 
+
+def _remove(paths: Paths, git: Git) -> str | None:
+    """Make the two commits. None if both are made; otherwise why not, with the repository left for the caller to
+    reset. AGENTS.md is read and written without decoding loss or newline translation."""
     removed = git.run("rm", "-r", "-q", "scaffold")
     if removed.returncode != 0:
-        return _put_back(git, start, removed.stderr)
+        return removed.stderr
     agents = paths.root / "AGENTS.md"
-    agents.write_text(strip_banner(agents.read_text(encoding="utf-8")), encoding="utf-8")
+    with agents.open(encoding="utf-8", errors="surrogateescape", newline="") as f:
+        text = f.read()
+    with agents.open("w", encoding="utf-8", errors="surrogateescape", newline="") as f:
+        f.write(strip_banner(text))
     added = git.run("add", "AGENTS.md")
     if added.returncode != 0:
-        return _put_back(git, start, added.stderr)
+        return added.stderr
     left = _markers(paths, git.ls_files())
     if left:
-        return _put_back(git, start, "\n".join(left))
+        return "\n".join(left)
     workflow = paths.workflow.relative_to(paths.root).as_posix()
     steps = (("commit", "-q", "-m", SCAFFOLD_COMMIT), ("rm", "-q", workflow), ("commit", "-q", "-m", WORKFLOW_COMMIT))
     for step in steps:
         done = git.run(*step)
         if done.returncode != 0:
-            return _put_back(git, start, done.stderr or done.stdout)
-
-    print(summary)
-    print()
-    print(FINISHED)
-    return 0
+            return done.stderr or done.stdout
+    return None
 
 
 def _markers(paths: Paths, tracked: list[str]) -> list[str]:
@@ -151,8 +169,16 @@ def _markers(paths: Paths, tracked: list[str]) -> list[str]:
 
 
 def _put_back(git: Git, start: str, message: str) -> int:
-    """Reset the repository to the commit `finish` started from, print why and refuse."""
-    git.run("reset", "-q", "--hard", start)
+    """Print why finish stopped, reset the repository to the commit it started from, and refuse."""
     print(message.strip(), file=sys.stderr)
-    _error(REFUSED)
+    if _reset(git, start):
+        _error(REFUSED)
     return 1
+
+
+def _reset(git: Git, start: str) -> bool:
+    """`git reset --hard start`. If git cannot, say how to do it by hand and return False."""
+    if git.run("reset", "-q", "--hard", start).returncode == 0:
+        return True
+    _error(f"could not restore the repository; run: git reset --hard {start}")
+    return False
