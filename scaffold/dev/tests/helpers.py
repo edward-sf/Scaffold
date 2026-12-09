@@ -1,17 +1,24 @@
-"""Shared test helpers: a fresh instance of the template, a client on the fake, the fixture manifest and docs."""
+"""Shared test helpers: a fresh instance of the template, a client on the fake, the fixture manifest and docs,
+and the AppliedInstance mixin."""
 
+import contextlib
+import io
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from dev.fake_github import FakeGitHub
+from firstsession.apply import reconcile
+from firstsession.cli import main
+from firstsession.git import Git
 from firstsession.github import GitHub
 from firstsession.manifest import Manifest, load
 from firstsession.markers import BANNER_BEGIN, BANNER_END
 from firstsession.paths import Paths
-from firstsession.render import INSTALL_ONCE
-from firstsession.state import IssueRef, Lock, RepoIdentity, save_repo
+from firstsession.render import INSTALL_ONCE, render_all
+from firstsession.state import IssueRef, Lock, RepoIdentity, load_lock, save_repo
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 TEMPLATE_ROOT = Path(__file__).resolve().parents[3]
@@ -77,3 +84,27 @@ def write_valid_docs(p: Paths) -> None:
         target = p.root / dest
         text = _WRITE_LINE.sub("Written for the test.", target.read_text(encoding="utf-8"))
         target.write_text(text, encoding="utf-8")
+
+
+class AppliedInstance:
+    """A mixin for unittest.TestCase: an instance with Gate 2 recorded, the fixture manifest applied to
+    `self.fake`, its files rendered and written, docs pull request #6 open on the fake, and everything staged.
+
+    Sets self.p, self.m, self.repo, self.fake and self.lock. The test's stdout and stderr are captured.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        quiet = contextlib.ExitStack(); self.addCleanup(quiet.close)
+        quiet.enter_context(contextlib.redirect_stdout(io.StringIO()))
+        quiet.enter_context(contextlib.redirect_stderr(io.StringIO()))
+        self.p = make_instance(Path(self.tmp.name))
+        self.m = fixture_manifest(); self.repo = REPO; self.fake = FakeGitHub()
+        shutil.copy(FIXTURES / "manifest.toml", self.p.manifest)
+        (self.p.root / "docs/adr").mkdir(parents=True); (self.p.root / "docs/adr/0001-stack.md").write_text("x")
+        main(["record", "gate", "2", "--text", "Approved."], paths=self.p)
+        reconcile(client(self.fake), self.m, self.repo, self.p, dry_run=False)
+        self.lock = load_lock(self.p); render_all(self.m, self.repo, self.lock, self.p); write_valid_docs(self.p)
+        self.fake.add_pull(6, "docs: establish product spec and roadmap", "docs/first-session")
+        Git(self.p.root).run("add", "-A")

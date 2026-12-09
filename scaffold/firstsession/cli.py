@@ -159,11 +159,27 @@ def cmd_render(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
 # -- check ---------------------------------------------------------------------
 
 def args_check(p: argparse.ArgumentParser) -> None:
-    pass
+    p.add_argument("--pr", type=_positive_int, metavar="N",
+                   help="the docs pull request's number (default: the one recorded)")
+    p.add_argument("--format", choices=["text", "markdown"], default="text", help="the report's format")
 
 
 def cmd_check(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
-    return not_implemented("check")
+    import os
+    from firstsession import report
+    from firstsession.check import exit_code, run
+    from firstsession.github import GitHub
+    try:
+        repo = load_repo(paths)
+    except NotInitialised as e:
+        return usage_error(str(e))
+    results = run(paths, GitHub(repo.owner, repo.name, runner), pr=args.pr)
+    print(report.markdown(results, repo) if args.format == "markdown" else report.text(results, repo))
+    step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if step_summary:
+        with open(step_summary, "a", encoding="utf-8") as f:
+            f.write(report.markdown(results, repo) + "\n")
+    return exit_code(results)
 
 
 # -- record --------------------------------------------------------------------
