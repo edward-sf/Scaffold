@@ -10,7 +10,7 @@ from firstsession.check_files import Status, check_files
 from firstsession.deliverables import DELIVERABLES
 from firstsession.git import Git
 from firstsession.paths import Paths
-from firstsession.render import render_all
+from firstsession.render import fill, render_all
 from firstsession.state import Lock
 
 
@@ -40,6 +40,18 @@ class CheckFiles(unittest.TestCase):
         (self.p.root / "SECURITY.md").write_text("x\n<!-- scaffold:write documents.md#security-intro -->\n")
         self.assertEqual(self.status("F-SECURITY"), Status.FAIL)
         self.assertIn("SECURITY.md:2", {x.id: x for x in self.results()}["F-MARKERS"].detail)
+
+    def test_write_section_left_empty_fails(self):
+        path = self.p.root / "SECURITY.md"; valid = path.read_text(); template = (self.p.templates / "SECURITY.md").read_text()
+        path.write_text(fill(re.sub(r"(?m)^<!-- scaffold:write .*\n", "", template), self.m, REPO))
+        r = {x.id: x for x in self.results()}["F-SECURITY"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("SECURITY.md", r.detail); self.assertIn("## Core Security Invariants in Scope", r.detail)
+        head, _, tail = valid.rpartition("Written for the test.")
+        path.write_text(head + "### Invariants" + tail)                          # a heading alone is not written text
+        r = {x.id: x for x in self.results()}["F-SECURITY"]
+        self.assertEqual(r.status, Status.FAIL); self.assertIn("## Core Security Invariants in Scope", r.detail)
+        self.assertNotIn('"# Security Policy"', r.detail)
 
     def test_edited_fixed_text_fails(self):
         path = self.p.root / "CONTRIBUTING.md"; path.write_text(path.read_text().replace("`feat`", "`feature`"))

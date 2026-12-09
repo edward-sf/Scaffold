@@ -45,6 +45,7 @@ _WORKFLOWS = ("pr-conventions.yml", "secret-scan.yml", "codeql.yml", "first-sess
 _AGENT_POINTERS = ("docs/PRODUCT.md", "docs/ROADMAP.md", "docs/adr/", "CONTRIBUTING.md", "SECURITY.md")
 _ADR_HEADER = ("Status", "Date", "Decision")
 _LINK = re.compile(r"https?://")
+_HEADING_LINE = re.compile(r" {0,3}#{1,6}(?:[ \t]|$)")
 
 _FILES = {   # the files each item reads, passed to its check; F-ADR's are found by glob
     "F-README": ("README.md",), "F-LICENSE": ("LICENSE",), "F-PRODUCT": ("docs/PRODUCT.md",),
@@ -87,6 +88,20 @@ def check_files(paths: Paths, m: Manifest | None, repo: RepoIdentity, lock: Lock
 
 def _verdict(problems: list[str]) -> _Verdict:
     return (Status.FAIL, "; ".join(problems)) if problems else (Status.PASS, "")
+
+
+def _has_text(gap: str) -> bool:
+    """True if `gap` has a non-blank line that is not a heading."""
+    return any(line.strip() and not _HEADING_LINE.match(line) for line in gap.splitlines())
+
+
+def _place(before: str) -> str:
+    """Where a gap is: under the last heading of the fixed text before it."""
+    lines = before.splitlines()
+    heading = next((line.strip() for line in reversed(lines) if _HEADING_LINE.match(line)), None)
+    if heading:
+        return f'under "{heading}"'
+    return f'after "{lines[-1].strip()}"' if lines else "at the top"
 
 
 def _allowed(path: str) -> bool:
@@ -211,18 +226,30 @@ class _Checker:
         return _verdict(problems)
 
     def fixed_text(self, rel: str) -> _Verdict:
+        """The template's fixed chunks appear in its order, and each place it has a write line holds written text."""
         if self.m is None:
             return _verdict([_NO_MANIFEST])
         text = self.text(rel)
         if text is None:
             return _verdict([f"{rel} is missing"])
         template = fill((self.p.templates / INSTALL_ONCE[rel]).read_text(encoding="utf-8"), self.m, self.repo)
-        changed = next((chunk for chunk in fixed_chunks(template) if chunk not in text), None)
-        if changed is None:
-            return _verdict([])
-        lines = changed.splitlines()
-        line = next((line for line in lines if line.strip() and line not in text), lines[0])
-        return _verdict([f'the template\'s fixed text was changed at "{line}"'])
+        chunks = fixed_chunks(template)
+        spans: list[tuple[int, int]] = []           # where each chunk is in the file
+        for chunk in chunks:
+            start = text.find(chunk, spans[-1][1] if spans else 0)
+            if start < 0:
+                lines = chunk.splitlines()
+                line = next((line for line in lines if line.strip() and line not in text), lines[0])
+                return _verdict([f'the template\'s fixed text was changed or moved at "{line}"'])
+            spans.append((start, start + len(chunk)))
+        # (start, end, the fixed text before it) of each place where the template has a write line
+        gaps = [(spans[k - 1][1], spans[k][0], "\n".join(chunks[:k])) for k in range(1, len(chunks))]
+        if not chunks or not template.lstrip().startswith(chunks[0]):
+            gaps.insert(0, (0, spans[0][0] if spans else len(text), ""))
+        if chunks and not template.rstrip().endswith(chunks[-1]):
+            gaps.append((spans[-1][1], len(text), "\n".join(chunks)))
+        return _verdict([f"{rel}: nothing written {_place(before)}"
+                         for start, end, before in gaps if not _has_text(text[start:end])])
 
     def rendered(self, rel: str) -> _Verdict:
         return _verdict([_NO_MANIFEST] if self.m is None else self.not_rendered(rel))
