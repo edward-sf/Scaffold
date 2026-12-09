@@ -303,7 +303,7 @@ Until the scaffold sub-issue lands there are no verification commands to name, s
 - **`README.md`:** name and tagline, why it exists, an architecture diagram, core capabilities labelled as `v1.0.0` scope, the tech stack, a documentation index and the license. It states the project's current status and does not present planned capabilities as existing.
 - **`CONTRIBUTING.md`:** the convention sections ship as fixed text, because they must match what the PR conventions check and the ruleset enforce. They cover branch protection, branch naming, commits and PR titles, the issue and milestone workflow, and versioning. The agent writes the examples, the invariant checklist and the compatibility guarantees for `v1.0.0`.
 - **`SECURITY.md`:** supported versions, private reporting and what to include ship as fixed text. The agent writes the security invariants in scope.
-- **Atomicity and branch ownership,** stated in `CONTRIBUTING.md` and `AGENTS.md`: one milestone, one epic per phase, sub-issues under epics. Each sub-issue owns one branch named `<type>/<issue>-<slug>`. No branch carries work for two issues. Each PR closes exactly one sub-issue.
+- **Atomicity and branch ownership,** stated in `CONTRIBUTING.md` and `AGENTS.md`: one milestone, one epic per phase, sub-issues under epics. Each sub-issue owns one branch named `<type>/<issue>-<slug>`. No branch carries work for two issues. Each PR addresses exactly one sub-issue: the PR that completes it uses `Closes #<number>`, and when a sub-issue needs a second PR, the earlier one uses `Refs #<number>`. A branch without an issue number is only for small maintenance or documentation changes that have no sub-issue; its PR closes no issue.
 
 ### 8.6 Markers
 
@@ -431,7 +431,7 @@ Files that need project values, such as `CODEOWNERS`, live in `scaffold/template
 
 1. Gate 1 covers `PRODUCT.md` and ADR-0001 together; Gate 2 covers the roadmap and authorises GitHub changes.
 2. A challenge pass on the ADR happens before Gate 1.
-3. Atomicity means one or two PRs per sub-issue and one sub-issue per PR. Branch ownership means one branch per sub-issue and no branch shared between issues.
+3. Atomicity means one or two PRs per sub-issue and one sub-issue per PR; only the PR that completes a sub-issue closes it. Branch ownership means one branch per sub-issue and no branch shared between issues.
 4. The roadmap is written as a manifest, and `docs/ROADMAP.md` is rendered from it.
 5. The tool is Python 3.11+ standard library plus `gh`, with a TOML manifest.
 6. Scaffold removes itself in the last commit of the docs PR, so the readiness workflow is evidence rather than a required check.
