@@ -1,6 +1,7 @@
 import unittest
 
 from dev.tests.helpers import AppliedInstance, client
+from firstsession.check import run
 from firstsession.check_files import Status
 from firstsession.check_github import check_github
 from firstsession.state import RepoIdentity
@@ -8,7 +9,8 @@ from firstsession.state import RepoIdentity
 
 class CheckGitHub(AppliedInstance, unittest.TestCase):
     def res(self, **kw):
-        return {r.id: r for r in check_github(kw.get("gh", client(self.fake)), self.m, self.repo, self.lock, kw.get("unavailable", {}), kw.get("pr", 6))}
+        return {r.id: r for r in check_github(kw.get("gh", client(self.fake)), self.m, self.repo, self.lock, kw.get("unavailable", {}), kw.get("pr", 6),
+                                               adr_path=kw.get("adr_path", "docs/adr/0001-stack.md"))}
 
     def test_fully_applied_repo_passes(self):
         self.assertEqual([r for r in self.res().values() if r.status is not Status.PASS], [])
@@ -19,6 +21,18 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
     def test_drift_is_a_failure(self):
         self.fake.issues[3]["body"] = "edited"; self.assertEqual(self.res()["G-SUB-ISSUES"].status, Status.FAIL)
         self.fake.labels["area:booking"]["description"] = "x"; self.assertEqual(self.res()["G-LABELS"].status, Status.FAIL)
+
+    def test_epic_naming_another_adr_fails(self):
+        adr = self.p.root / "docs/adr/0001-stack.md"; adr.rename(adr.with_name("0001-other.md"))
+        r = {x.id: x for x in run(self.p, client(self.fake))}["G-EPICS"]
+        self.assertEqual(r.status, Status.FAIL); self.assertIn("#1 has a different body", r.detail)
+        self.assertEqual(self.res(adr_path=None)["G-EPICS"].detail, "no docs/adr/0001-*.md to compare epic bodies against")
+
+    def test_a_later_gh_error_affects_only_its_item(self):
+        self.fake.fail_after[("GET", "issues/")] = 0
+        r = self.res()
+        self.assertEqual({id: (x.status, x.detail) for id, x in r.items() if x.status is not Status.PASS},
+                         {id: (Status.UNVERIFIED, "GitHub could not be reached") for id in ("G-EPICS", "G-SUB-ISSUES", "G-SCAFFOLD-ISSUE")})
 
     def test_unlinked_sub_issue(self):
         self.fake.sub_issues[1].remove(2)

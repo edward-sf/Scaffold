@@ -11,9 +11,19 @@ from dev.tests.helpers import REPO, AppliedInstance, client
 from firstsession.check import Result, Status, blocking, exit_code, run
 from firstsession.cli import main
 from firstsession.deliverables import DELIVERABLES
+from firstsession.github import GitHub
 from firstsession.report import markdown, summary, text
 
 _ROW = re.compile(r"(?m)^\| (?:" + "|".join(re.escape(s.value) for s in Status) + r") \|")
+
+
+def no_step_summary():
+    """The environment without GITHUB_STEP_SUMMARY, so that a run on GitHub Actions writes no job summary."""
+    return unittest.mock.patch.dict(os.environ, {k: v for k, v in os.environ.items() if k != "GITHUB_STEP_SUMMARY"}, clear=True)
+
+
+def gh_missing(argv, stdin):
+    raise FileNotFoundError("gh")
 
 
 class Check(AppliedInstance, unittest.TestCase):
@@ -52,6 +62,19 @@ class Check(AppliedInstance, unittest.TestCase):
                 code = main(["check", "--pr", "6"], paths=self.p, runner=self.fake.runner)
             self.assertEqual(code, 1); self.assertIn("P-GATE-1", out.getvalue())
             self.assertIn("### First-session readiness", step.read_text())
+
+    def test_gh_missing(self):
+        results = run(self.p, GitHub("octo", "demo", gh_missing))
+        self.assertEqual([(r.id, r.status, r.detail) for r in results if r.id.startswith("G-")],
+                         [(d.id, Status.UNVERIFIED, "GitHub could not be reached") for d in DELIVERABLES if d.group == "github"])
+        with no_step_summary():
+            self.assertEqual(main(["check"], paths=self.p, runner=gh_missing), 1)
+
+    def test_cli_markdown_format(self):
+        with no_step_summary(), contextlib.redirect_stdout(io.StringIO()) as out:
+            main(["check", "--format", "markdown", "--pr", "6"], paths=self.p, runner=self.fake.runner)
+        self.assertTrue(out.getvalue().startswith("### First-session readiness\n"))
+        self.assertEqual(len(_ROW.findall(out.getvalue())), len(DELIVERABLES))
 
 
 if __name__ == "__main__":

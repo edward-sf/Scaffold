@@ -11,18 +11,19 @@ import json
 import re
 from typing import Callable
 
-from firstsession.apply import ADR_PLACEHOLDER, SETTINGS_ITEMS, VULN_REPORTING_PRIVATE
+from firstsession.apply import SETTINGS_ITEMS, VULN_REPORTING_PRIVATE
 from firstsession.check_files import Result, Status
 from firstsession.deliverables import DELIVERABLES
 from firstsession.desired import (MERGE_SETTINGS, MILESTONE_TITLE, REQUIRED_CHECKS, RULESET_NAME, epic_body,
                                   epic_labels, epic_title, issue_body, issue_labels, labels)
 from firstsession.github import GhError, GhMissing, GitHub, Response
-from firstsession.manifest import Manifest, Phase
+from firstsession.manifest import Manifest
 from firstsession.state import Approval, Approvals, IssueRef, Lock, RepoIdentity
 
 _UNREACHABLE = "GitHub could not be reached"
 _NOT_RETURNED = "GitHub does not return this setting to this credential; the owner must confirm"
 _NO_MANIFEST = "no roadmap manifest yet"
+_NO_ADR = "no docs/adr/0001-*.md to compare epic bodies against"
 _NO_PR = "no docs pull request recorded; open it, then run: scaffold/first-session record pr <number>"
 _GATE_STEP = ("no recorded approval; record the owner's words with: "
               "scaffold/first-session record gate {gate} --text \"<the owner's words>\"")
@@ -31,8 +32,6 @@ _BRANCH_STEP = ('head branch "{ref}" does not conform; the owner can create a co
                 "and open the pull request from docs/first-session")
 _DOCS_BRANCH = re.compile(r"docs/[a-z0-9][a-z0-9._-]*")
 _DOCS_TITLE = re.compile(r"docs(\([a-z0-9._-]+\))?!?: .+")
-_ADR_PATH = re.compile(r"docs/adr/0001-[^/\n]+\.md")    # any path apply.find_adr can return
-_ADR_SLOT = "\0"
 _SECURITY = {"G-SECRET-SCANNING": "secret_scanning", "G-PUSH-PROTECTION": "secret_scanning_push_protection",
              "G-DEPENDABOT-UPDATES": "dependabot_security_updates"}
 _FIRST_PHASE, _SCAFFOLD = "v0.1.0", "scaffold"      # lock keys that manifest validation fixes
@@ -55,8 +54,12 @@ def check_process(approvals: Approvals) -> list[Result]:
 
 
 def check_github(gh: GitHub | None, m: Manifest | None, repo: RepoIdentity, lock: Lock,
-                 unavailable: dict[str, str], pr: int | None) -> list[Result]:
-    """One Result per G- item, in registry order. `pr` is the docs pull request's number, if one is recorded."""
+                 unavailable: dict[str, str], pr: int | None, *, adr_path: str | None) -> list[Result]:
+    """One Result per G- item, in registry order.
+
+    `pr` is the docs pull request's number, if one is recorded. `adr_path` is the repository's
+    docs/adr/0001-<slug>.md, which every epic body must name; None when there is no single such file.
+    """
     ids = [d.id for d in DELIVERABLES if d.group == "github"]
     try:
         first = gh.request("GET", "") if gh is not None else None
@@ -66,7 +69,7 @@ def check_github(gh: GitHub | None, m: Manifest | None, repo: RepoIdentity, lock
         return [Result(id, Status.UNVERIFIED, _UNREACHABLE) for id in ids]
     if not first.ok:      # the repository itself cannot be read, so no other answer can be trusted
         return [Result(id, Status.UNVERIFIED, _could_not_read(first.status)) for id in ids]
-    c = _Checker(gh, m, repo, lock, pr, first.data if isinstance(first.data, dict) else {})
+    c = _Checker(gh, m, repo, lock, pr, adr_path, first.data if isinstance(first.data, dict) else {})
     checks: dict[str, Callable[[], _Verdict]] = {
         "G-LABELS": c.labels, "G-MILESTONE": c.milestone, "G-EPICS": c.epics, "G-SUB-ISSUES": c.sub_issues,
         "G-SCAFFOLD-ISSUE": c.scaffold_issue, "G-RULESET": c.ruleset, "G-MERGE-SETTINGS": c.merge_settings,
@@ -101,15 +104,6 @@ def _not_created(absent: list[str]) -> list[str]:
     return [f"not created yet: {', '.join(absent)}"] if absent else []
 
 
-def _is_epic_body(phase: Phase, body: str) -> bool:
-    """The phase's epic body for some docs/adr/0001-<slug>.md; check_files checks that the ADR file exists."""
-    head, _, tail = epic_body(phase, _ADR_SLOT).rpartition(_ADR_SLOT)
-    if len(body) < len(head) + len(tail) or not (body.startswith(head) and body.endswith(tail)):
-        return False
-    adr = body[len(head):len(body) - len(tail)]
-    return adr != ADR_PLACEHOLDER and _ADR_PATH.fullmatch(adr) is not None
-
-
 class _Stop(Exception):
     """Ends an item's check with this status and detail."""
 
@@ -122,8 +116,8 @@ class _Checker:
     """The checks, one method per item, each returning (status, detail) or raising _Stop."""
 
     def __init__(self, gh: GitHub, m: Manifest | None, repo: RepoIdentity, lock: Lock, pr: int | None,
-                 settings: dict):
-        self.gh, self.m, self.repo, self.lock, self.pr = gh, m, repo, lock, pr
+                 adr_path: str | None, settings: dict):
+        self.gh, self.m, self.repo, self.lock, self.pr, self.adr_path = gh, m, repo, lock, pr, adr_path
         self.settings = settings                                   # the answer to GET repos/{o}/{r}
         self.security_and_analysis = settings.get("security_and_analysis")
         self.admin = self.security_and_analysis is not None        # admin read is demonstrated
@@ -209,6 +203,8 @@ class _Checker:
 
     def epics(self) -> _Verdict:
         m = self.manifest()
+        if self.adr_path is None:     # F-ADR reports the missing file itself
+            return _verdict([_NO_ADR])
         absent = ["milestone"] if self.lock.milestone is None else []
         problems = []
         for p in m.phases:
@@ -216,7 +212,7 @@ class _Checker:
             if ref is None:
                 absent.append(p.version)
             else:
-                problems += self.issue_problems(ref, epic_title(p), lambda body: _is_epic_body(p, body),
+                problems += self.issue_problems(ref, epic_title(p), lambda body: body == epic_body(p, self.adr_path),
                                                 epic_labels(p))
         return _verdict(_not_created(absent) + problems)
 

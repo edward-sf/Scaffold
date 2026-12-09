@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 
+from firstsession.apply import find_adr
 from firstsession.check_files import Result, Status, check_files
 from firstsession.check_github import approval_detail, check_github, check_process
 from firstsession.git import Git
@@ -29,7 +30,8 @@ def run(paths: Paths, gh: GitHub | None, *, pr: int | None = None) -> list[Resul
     lock, approvals, unavailable = load_lock(paths), load_approvals(paths), load_unavailable(paths)
     tracked = Git(paths.root).ls_files()
     results = (check_process(approvals) + check_files(paths, m, repo, lock, unavailable, tracked)
-               + check_github(gh, m, repo, lock, unavailable, lock.pr if pr is None else pr))
+               + check_github(gh, m, repo, lock, unavailable, lock.pr if pr is None else pr,
+                              adr_path=find_adr(paths)))
     return [dataclasses.replace(r, status=Status.CONFIRMED, detail=approval_detail(approvals.confirmations[r.id]))
             if r.status is Status.UNVERIFIED and r.id in approvals.confirmations else r
             for r in results]
