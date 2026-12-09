@@ -1,7 +1,9 @@
 """Plan and apply: bring GitHub in line with the manifest, idempotently.
 
 The issues side reconciles the labels, the v1.0.0 milestone, one epic per phase with its sub-issues,
-and the sub-issue links. It never closes or deletes anything.
+and the sub-issue links. The settings side reconciles the Protect main ruleset, the merge settings
+and the security features, and gives the owner a command and a settings-page path for each step
+GitHub refuses. Neither side closes or deletes anything.
 """
 
 from __future__ import annotations
@@ -12,13 +14,50 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 from urllib.parse import quote
 
-from .desired import MILESTONE_TITLE, epic_body, epic_labels, epic_title, issue_body, issue_labels, labels
+from .desired import (MERGE_SETTINGS, MILESTONE_TITLE, RULESET_NAME, epic_body, epic_labels, epic_title,
+                      issue_body, issue_labels, labels, ruleset)
 from .github import GitHub, Response
 from .manifest import Manifest
-from .state import IssueRef, Lock
+from .paths import Paths
+from .state import (IssueRef, Lock, RepoIdentity, load_lock, load_unavailable, save_lock,
+                    save_unavailable)
 
 APPLY_COMMAND = "scaffold/first-session apply"
 APPLY_UI = "Run this command yourself with a credential that can create issues, labels and milestones."
+ADR_PLACEHOLDER = "docs/adr/0001-<slug>.md"
+VULN_REPORTING_PRIVATE = "Private vulnerability reporting is only offered on public repositories."
+
+# What the owner runs, or does in the settings pages, when a settings write is refused; "{o}/{r}" is
+# the repository.
+OWNER_STEPS = {
+    "G-RULESET": (
+        "gh api -X POST repos/{o}/{r}/rulesets --input scaffold/session/protect-main.json",
+        "Settings → Rules → Rulesets → New ruleset → Import a ruleset, and choose "
+        "scaffold/session/protect-main.json"),
+    "G-MERGE-SETTINGS": (
+        "gh api -X PATCH repos/{o}/{r} -F allow_squash_merge=true -F allow_merge_commit=false "
+        "-F delete_branch_on_merge=true -f squash_merge_commit_title=PR_TITLE "
+        "-f squash_merge_commit_message=COMMIT_MESSAGES",
+        "Settings → General → Pull Requests: allow squash merging with the pull request title as the "
+        "default commit message, turn off merge commits, and turn on automatic deletion of head branches"),
+    "G-SECRET-SCANNING": (
+        'gh api -X PATCH repos/{o}/{r} --input - <<< \'{"security_and_analysis":{"secret_scanning":'
+        '{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"}}}\'',
+        "Settings → Advanced Security: enable secret scanning and push protection"),
+    "G-DEPENDABOT-ALERTS": (
+        "gh api -X PUT repos/{o}/{r}/vulnerability-alerts",
+        "Settings → Advanced Security: enable Dependabot alerts"),
+    "G-DEPENDABOT-UPDATES": (
+        "gh api -X PUT repos/{o}/{r}/automated-security-fixes",
+        "Settings → Advanced Security: enable Dependabot security updates"),
+    "G-VULN-REPORTING": (
+        "gh api -X PUT repos/{o}/{r}/private-vulnerability-reporting",
+        "Settings → Advanced Security: enable private vulnerability reporting"),
+}
+
+# On the fixed settings paths a 404 means the same as 401 or 403: not for this credential.
+_SETTINGS_REFUSED = (401, 403, 404)
+_RULESET_FIELDS = ("name", "enforcement", "conditions", "rules")
 
 
 @dataclass(frozen=True)
@@ -242,3 +281,145 @@ def reconcile_issues(gh: GitHub, m: Manifest, lock: Lock, adr_path: str, *,
         side.out.refusals.append(refused.refusal)
     side.find_orphans()
     return side.out
+
+
+def _secret_scanning_body() -> dict:
+    return {"security_and_analysis": {"secret_scanning": {"status": "enabled"},
+                                      "secret_scanning_push_protection": {"status": "enabled"}}}
+
+
+class _SettingsSide:
+    def __init__(self, gh: GitHub, repo: RepoIdentity, dry_run: bool):
+        self.gh = gh
+        self.repo = repo
+        self.dry_run = dry_run
+        self.out = Outcome()
+
+    # -- requests ------------------------------------------------------------
+
+    def _read(self, step: str, path: str) -> Response | None:
+        """The response, or None when the read was refused and the state is unknown."""
+        r = self.gh.request("GET", path)
+        if r.status in _SETTINGS_REFUSED:
+            return None
+        if not r.ok:
+            raise ApplyError(f"{step}: {_describe(r)}")
+        return r
+
+    def _write(self, item: str, action: Action, method: str, path: str, body: dict | None = None,
+               unavailable_on_422: tuple[str, ...] = ()) -> None:
+        """Make the write and record its action; in a dry run only record it.
+
+        A refused write adds a Refusal for `item`. A 422 marks each of `unavailable_on_422` as not
+        available, with GitHub's message.
+        """
+        if self.dry_run:
+            self.out.actions.append(action)
+            return
+        r = self.gh.request(method, path, body)
+        step = f"{action.kind} {action.target}"
+        if r.status in _SETTINGS_REFUSED:
+            command, ui = (text.replace("{o}/{r}", f"{self.repo.owner}/{self.repo.name}")
+                           for text in OWNER_STEPS[item])
+            self.out.refusals.append(Refusal(item, f"{step} was refused ({_describe(r)})", command, ui))
+            return
+        if r.status == 422 and unavailable_on_422:
+            for unavailable in unavailable_on_422:
+                self.out.unavailable[unavailable] = r.message or _describe(r)
+            return
+        if not r.ok:
+            raise ApplyError(f"{step}: {_describe(r)}")
+        self.out.actions.append(action)
+
+    # -- steps ---------------------------------------------------------------
+
+    def sync_ruleset(self, desired: dict) -> None:
+        listed = self._read("list rulesets", "rulesets")
+        named = [r for r in (listed.data if listed else []) if r.get("name") == RULESET_NAME]
+        current = min(named, key=lambda r: r["id"], default=None)
+        target = f'ruleset "{RULESET_NAME}"'
+        if current is None:
+            self._write("G-RULESET", Action("create", target), "POST", "rulesets", desired)
+            return
+        stored = self._read(f"read ruleset {current['id']}", f"rulesets/{current['id']}")
+        if stored is None or any(stored.data.get(k) != desired[k] for k in _RULESET_FIELDS):
+            self._write("G-RULESET", Action("update", target), "PUT", f"rulesets/{current['id']}", desired)
+
+    def sync_repository_settings(self) -> None:
+        """Merge settings, secret scanning with push protection, Dependabot alerts and security updates."""
+        read = self._read("read the repository settings", "")
+        settings = (read.data if read else None) or {}
+        security = settings.get("security_and_analysis") or {}
+
+        def enabled(feature: str) -> bool:
+            return (security.get(feature) or {}).get("status") == "enabled"
+
+        if any(settings.get(k) != v for k, v in MERGE_SETTINGS.items()):
+            self._write("G-MERGE-SETTINGS", Action("set", "merge settings"), "PATCH", "", dict(MERGE_SETTINGS))
+        if not (enabled("secret_scanning") and enabled("secret_scanning_push_protection")):
+            self._write("G-SECRET-SCANNING", Action("set", "secret scanning and push protection"), "PATCH", "",
+                        _secret_scanning_body(), unavailable_on_422=("G-SECRET-SCANNING", "G-PUSH-PROTECTION"))
+        alerts = self._read("read Dependabot alerts", "vulnerability-alerts")
+        if alerts is None or alerts.status != 204:
+            self._write("G-DEPENDABOT-ALERTS", Action("set", "Dependabot alerts"), "PUT", "vulnerability-alerts")
+        if not enabled("dependabot_security_updates"):
+            self._write("G-DEPENDABOT-UPDATES", Action("set", "Dependabot security updates"), "PUT",
+                        "automated-security-fixes")
+
+    def sync_vulnerability_reporting(self) -> None:
+        if self.repo.private:
+            self.out.unavailable["G-VULN-REPORTING"] = VULN_REPORTING_PRIVATE
+            return
+        read = self._read("read private vulnerability reporting", "private-vulnerability-reporting")
+        if read is None or not (read.data or {}).get("enabled"):
+            self._write("G-VULN-REPORTING", Action("set", "private vulnerability reporting"), "PUT",
+                        "private-vulnerability-reporting")
+
+    def probe_code_scanning(self) -> None:
+        """On a private repository, record code scanning as not available when GitHub says so."""
+        if not self.repo.private:
+            return
+        r = self.gh.request("GET", "code-scanning/alerts?per_page=1")
+        if r.status == 403 and "must be enabled" in r.message.lower():
+            self.out.unavailable["F-CODEQL"] = r.message
+
+
+def reconcile_settings(gh: GitHub, m: Manifest, repo: RepoIdentity, paths: Paths, *, dry_run: bool) -> Outcome:
+    """The ruleset, merge settings and security features; each is read first and written only when different.
+
+    The resolved ruleset is always written to `paths.ruleset_out`, so the owner can import it. A refused
+    write adds a Refusal and the next step runs. With `dry_run`, only GET requests are made.
+    """
+    template = json.loads((paths.templates / "protect-main.json").read_text(encoding="utf-8"))
+    desired = ruleset(m.project.required_approvals, template)
+    paths.ruleset_out.parent.mkdir(parents=True, exist_ok=True)
+    paths.ruleset_out.write_text(json.dumps(desired, indent=2) + "\n", encoding="utf-8")
+    side = _SettingsSide(gh, repo, dry_run)
+    side.sync_ruleset(desired)
+    side.sync_repository_settings()
+    side.sync_vulnerability_reporting()
+    side.probe_code_scanning()
+    return side.out
+
+
+def find_adr(paths: Paths) -> str | None:
+    """`docs/adr/0001-<slug>.md` when exactly one file matches, else None."""
+    found = [f for f in (paths.root / "docs/adr").glob("0001-?*.md") if f.is_file()]
+    return f"docs/adr/{found[0].name}" if len(found) == 1 else None
+
+
+def reconcile(gh: GitHub, m: Manifest, repo: RepoIdentity, paths: Paths, *, dry_run: bool) -> Outcome:
+    """The issues side, then the settings side, with their outcomes merged.
+
+    The lock is loaded from and saved to the session state as it changes. Unless this is a dry run, the
+    features found not available are merged into unavailable.json. Without an ADR (possible only in a
+    plan), the epic bodies point at the ADR_PLACEHOLDER path.
+    """
+    issues = reconcile_issues(gh, m, load_lock(paths), find_adr(paths) or ADR_PLACEHOLDER, dry_run=dry_run,
+                              save=lambda lock: save_lock(paths, lock))
+    settings = reconcile_settings(gh, m, repo, paths, dry_run=dry_run)
+    out = Outcome(issues.actions + settings.actions, issues.refusals + settings.refusals,
+                  {**issues.unavailable, **settings.unavailable}, issues.orphans + settings.orphans)
+    if not dry_run:
+        save_unavailable(paths, {**load_unavailable(paths), **out.unavailable})
+    return out

@@ -38,12 +38,51 @@ def cmd_init(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
 
 # -- plan ----------------------------------------------------------------------
 
+def _repo_and_manifest(paths: Paths) -> tuple | int:
+    """(repository identity, manifest), or exit code 2 after printing why they cannot be had."""
+    from firstsession.manifest import ManifestError, load
+    try:
+        repo = load_repo(paths)
+    except NotInitialised as e:
+        return usage_error(str(e))
+    where = paths.manifest.relative_to(paths.root)
+    if not paths.manifest.is_file():
+        return usage_error(f"no roadmap manifest yet; write {where}")
+    try:
+        return repo, load(paths.manifest)
+    except ManifestError as e:
+        usage_error(f"{where} has {len(e.problems)} problem(s):")
+        for problem in e.problems:
+            print(f"  {problem}", file=sys.stderr)
+        return 2
+
+
+def _reconcile(paths: Paths, runner: Runner, repo, m, *, dry_run: bool):
+    """The outcome of `apply.reconcile`, or None after printing the error that stopped it."""
+    from firstsession.apply import ApplyError, reconcile
+    from firstsession.github import GhError, GhMissing, GitHub
+    try:
+        return reconcile(GitHub(repo.owner, repo.name, runner), m, repo, paths, dry_run=dry_run)
+    except (ApplyError, GhError, GhMissing) as e:
+        print(f"first-session: {e}", file=sys.stderr)
+        return None
+
+
 def args_plan(p: argparse.ArgumentParser) -> None:
     pass
 
 
 def cmd_plan(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
-    return not_implemented("plan")
+    loaded = _repo_and_manifest(paths)
+    if isinstance(loaded, int):
+        return loaded
+    outcome = _reconcile(paths, runner, *loaded, dry_run=True)
+    if outcome is None:
+        return 1
+    for action in outcome.actions:
+        print(f"{action.kind}  {action.target}")
+    print("Nothing is written by plan.")
+    return 0
 
 
 # -- apply ---------------------------------------------------------------------
@@ -53,7 +92,40 @@ def args_apply(p: argparse.ArgumentParser) -> None:
 
 
 def cmd_apply(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
-    return not_implemented("apply")
+    from firstsession.apply import find_adr
+    loaded = _repo_and_manifest(paths)
+    if isinstance(loaded, int):
+        return loaded
+    missing = []
+    if "2" not in load_approvals(paths).gates:
+        missing.append("a recorded Gate 2 approval; record the owner's words with: "
+                       "scaffold/first-session record gate 2 --text \"<the owner's words>\"")
+    if find_adr(paths) is None:
+        missing.append("exactly one stack decision record at docs/adr/0001-<slug>.md")
+    if missing:
+        for what in missing:
+            usage_error(f"apply needs {what}")
+        return 2
+    outcome = _reconcile(paths, runner, *loaded, dry_run=False)
+    if outcome is None:
+        return 1
+    for action in outcome.actions:
+        print(f"{action.kind}  {action.target}")
+    if not outcome.actions:
+        print("No changes made.")
+    if outcome.refusals:
+        print("\nNeeds the owner:")
+        for r in outcome.refusals:
+            print(f"- {r.item}: {r.what}\n    Run: {r.command}\n    Or in GitHub: {r.ui}")
+    if outcome.unavailable:
+        print("\nNot available on this repository:")
+        for item, reason in outcome.unavailable.items():
+            print(f"- {item}: {reason}")
+    if outcome.orphans:
+        print("\nIn the lock but not in the manifest:")
+        for orphan in outcome.orphans:
+            print(f"- {orphan}")
+    return 0
 
 
 # -- render --------------------------------------------------------------------
