@@ -20,6 +20,49 @@ SECURITY_FIELDS = ("secret_scanning", "secret_scanning_push_protection", "depend
 INT_KEYED = ("issues", "milestones", "sub_issues", "rulesets", "pulls")
 
 
+class FailAfter(dict):
+    """(METHOD, path prefix) -> limit. Assigning or removing a key restarts its success count."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__()
+        self.succeeded: dict[tuple[str, str], int] = {}
+        self.update(*args, **kwargs)
+
+    def __setitem__(self, key, limit):
+        super().__setitem__(key, limit)
+        self.succeeded[key] = 0
+
+    def __delitem__(self, key):
+        super().__delitem__(key)
+        self.succeeded.pop(key, None)
+
+    def pop(self, key, *default):
+        self.succeeded.pop(key, None)
+        return super().pop(key, *default)
+
+    def popitem(self):
+        key, limit = super().popitem()
+        self.succeeded.pop(key, None)
+        return key, limit
+
+    def clear(self):
+        super().clear()
+        self.succeeded.clear()
+
+    def update(self, *args, **kwargs):
+        for key, limit in dict(*args, **kwargs).items():
+            self[key] = limit
+
+    def setdefault(self, key, limit=None):
+        if key not in self:
+            self[key] = limit
+        return self[key]
+
+    def __ior__(self, other):
+        self.update(other)
+        return self
+
+
 class FakeGitHub:
     def __init__(self, owner="octo", repo="demo", *, private=False, is_template=False,
                  admin=True, paid_security=False, default_branch="main", has_issues=True):
@@ -29,8 +72,7 @@ class FakeGitHub:
         self.admin = admin
         self.paid_security = paid_security
         self.refuse: set[tuple[str, str]] = set()
-        self.fail_after: dict[tuple[str, str], int] = {}
-        self._fail_counts: dict[tuple[str, str], tuple[int, int]] = {}   # key -> (limit, succeeded)
+        self.fail_after = FailAfter()
         self.calls: list[tuple[str, str, dict | None]] = []
         self.issues: dict[int, dict] = {}
         self.labels: dict[str, dict] = {}
@@ -52,6 +94,14 @@ class FakeGitHub:
             "squash_merge_commit_message": "COMMIT_MESSAGES",
             "security_and_analysis": {name: {"status": "disabled"} for name in SECURITY_FIELDS},
         }
+
+    @property
+    def fail_after(self) -> FailAfter:
+        return self._fail_after
+
+    @fail_after.setter
+    def fail_after(self, value: dict) -> None:
+        self._fail_after = FailAfter(value)
 
     # -- state helpers -------------------------------------------------------
 
@@ -102,14 +152,9 @@ class FakeGitHub:
 
     def handle(self, method: str, path: str, body: dict | None) -> tuple[int, Any]:
         self.calls.append((method, path, copy.deepcopy(body)))
-        # A count lives only while its key is in fail_after with the same limit,
-        # so it starts when the key is set and clearing the key resets it.
-        self._fail_counts = {key: (limit, done) for key, (limit, done) in self._fail_counts.items()
-                             if self.fail_after.get(key) == limit}
         watched = [key for key in self.fail_after if key[0] == method and path.startswith(key[1])]
         for key in watched:
-            limit, done = self._fail_counts.get(key, (self.fail_after[key], 0))
-            if done >= limit:
+            if self.fail_after.succeeded[key] >= self.fail_after[key]:
                 raise GhError(f"fake network failure on {method} {path}")
         if any(m == method and path.startswith(prefix) for m, prefix in self.refuse):
             return 403, {"message": REFUSED}
@@ -119,8 +164,7 @@ class FakeGitHub:
         status, data = self._route(method, parts, query, body or {})
         if 200 <= status < 300:
             for key in watched:
-                limit, done = self._fail_counts.get(key, (self.fail_after[key], 0))
-                self._fail_counts[key] = (limit, done + 1)
+                self.fail_after.succeeded[key] += 1
         return status, copy.deepcopy(data)
 
     def _route(self, method: str, parts: list[str], query: dict, body: dict) -> tuple[int, Any]:
@@ -361,8 +405,8 @@ class FakeGitHub:
             "owner": self.owner, "repo": self.repo, "private": self.private, "admin": self.admin,
             "paid_security": self.paid_security,
             "refuse": sorted(list(r) for r in self.refuse),
-            "fail_after": [[m, p, n] for (m, p), n in self.fail_after.items()],
-            "fail_counts": [[m, p, limit, done] for (m, p), (limit, done) in self._fail_counts.items()],
+            "fail_after": [[m, p, n, self.fail_after.succeeded[(m, p)]]
+                           for (m, p), n in self.fail_after.items()],
             "calls": [list(c) for c in self.calls],
             "labels": self.labels, "repo_settings": self.repo_settings,
             "vulnerability_alerts": self.vulnerability_alerts,
@@ -378,8 +422,9 @@ class FakeGitHub:
         fake = cls(data["owner"], data["repo"], private=data["private"], admin=data["admin"],
                    paid_security=data["paid_security"])
         fake.refuse = {tuple(r) for r in data["refuse"]}
-        fake.fail_after = {(m, p): n for m, p, n in data["fail_after"]}
-        fake._fail_counts = {(m, p): (limit, done) for m, p, limit, done in data.get("fail_counts", [])}
+        for m, p, limit, succeeded in data["fail_after"]:
+            fake.fail_after[(m, p)] = limit
+            fake.fail_after.succeeded[(m, p)] = succeeded
         fake.calls = [tuple(c) for c in data["calls"]]
         fake.labels = data["labels"]
         fake.repo_settings = data["repo_settings"]

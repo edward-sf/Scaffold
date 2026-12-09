@@ -67,6 +67,36 @@ class Fake(unittest.TestCase):
         with self.assertRaises(GhError):
             f.handle("POST", "issues", {"title": "b"})
 
+    def test_every_assignment_to_fail_after_starts_a_fresh_count(self):
+        key = ("POST", "issues")
+        f = FakeGitHub(); f.fail_after[key] = 1
+        self.assertEqual(f.handle("POST", "issues", {"title": "a"})[0], 201)
+        f.fail_after.clear(); f.fail_after[key] = 1
+        self.assertEqual(f.handle("POST", "issues", {"title": "b"})[0], 201)
+        f.fail_after[key] = 1
+        self.assertEqual(f.handle("POST", "issues", {"title": "c"})[0], 201)
+        with self.assertRaises(GhError):
+            f.handle("POST", "issues", {"title": "d"})
+        del f.fail_after[key]
+        self.assertEqual(f.handle("POST", "issues", {"title": "e"})[0], 201)
+
+    def test_a_request_that_raised_is_not_counted(self):
+        f = FakeGitHub(); f.fail_after[("POST", "issues")] = 1; f.fail_after[("POST", "")] = 0
+        with self.assertRaises(GhError):
+            f.handle("POST", "issues", {"title": "a"})
+        f.fail_after.pop(("POST", ""))
+        self.assertEqual(f.handle("POST", "issues", {"title": "b"})[0], 201)
+        with self.assertRaises(GhError):
+            f.handle("POST", "issues", {"title": "c"})
+
+    def test_a_not_found_is_not_counted(self):
+        f = FakeGitHub(); f.handle("POST", "issues", {"title": "a"})
+        f.fail_after[("PATCH", "issues")] = 1
+        self.assertEqual(f.handle("PATCH", "issues/99", {"title": "x"})[0], 404)
+        self.assertEqual(f.handle("PATCH", "issues/1", {"title": "b"})[0], 200)
+        with self.assertRaises(GhError):
+            f.handle("PATCH", "issues/1", {"title": "c"})
+
     def test_dump_and_load_round_trip(self):
         f = FakeGitHub(); f.handle("POST", "issues", {"title": "a"})
         self.assertEqual(FakeGitHub.load(f.dump()).issues[1]["title"], "a")
