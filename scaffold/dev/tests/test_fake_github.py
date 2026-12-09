@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from dev.fake_github import FakeGitHub
+from firstsession.github import GhError
 
 
 class Fake(unittest.TestCase):
@@ -35,6 +36,37 @@ class Fake(unittest.TestCase):
         self.assertEqual((s, d["message"]), (422, "Secret scanning is not available for this repository."))
         self.assertEqual(f.handle("GET", "code-scanning/alerts?per_page=1", None)[0], 403)
 
+    def test_patching_private_changes_what_a_read_reports(self):
+        f = FakeGitHub()
+        self.assertEqual(f.handle("PATCH", "", {"private": True})[0], 200)
+        self.assertTrue(f.private)
+        self.assertTrue(f.handle("GET", "", None)[1]["private"])
+        self.assertNotIn("private", f.repo_settings)
+
+    def test_fail_after_counts_successes_from_when_it_is_set(self):
+        f = FakeGitHub(); f.handle("POST", "issues", {"title": "seed"})
+        f.fail_after[("POST", "issues")] = 2
+        f.handle("POST", "issues", {"title": "a"})
+        f.calls.clear()
+        f.handle("POST", "issues", {"title": "b"})
+        with self.assertRaises(GhError):
+            f.handle("POST", "issues", {"title": "c"})
+        with self.assertRaises(GhError):
+            f.handle("POST", "issues", {"title": "d"})
+        self.assertEqual(sorted(f.issues), [1, 2, 3])
+        f.fail_after.clear()
+        self.assertEqual(f.handle("POST", "issues", {"title": "e"})[0], 201)
+
+    def test_fail_after_ignores_requests_that_did_not_succeed(self):
+        f = FakeGitHub(); f.fail_after[("POST", "issues")] = 1
+        self.assertEqual(f.handle("POST", "issues", {})[0], 422)
+        f.refuse.add(("POST", "issues"))
+        self.assertEqual(f.handle("POST", "issues", {"title": "a"})[0], 403)
+        f.refuse.clear()
+        self.assertEqual(f.handle("POST", "issues", {"title": "a"})[0], 201)
+        with self.assertRaises(GhError):
+            f.handle("POST", "issues", {"title": "b"})
+
     def test_dump_and_load_round_trip(self):
         f = FakeGitHub(); f.handle("POST", "issues", {"title": "a"})
         self.assertEqual(FakeGitHub.load(f.dump()).issues[1]["title"], "a")
@@ -47,6 +79,20 @@ class Fake(unittest.TestCase):
                                  input='{"title":"a"}', text=True, capture_output=True, env={**os.environ, "FAKE_GH_STATE": str(state)})
             self.assertTrue(out.stdout.startswith("HTTP/1.1 201"))
             self.assertEqual(FakeGitHub.load(json.loads(state.read_text())).issues[1]["title"], "a")
+
+    def test_shim_carries_the_fail_after_count_between_calls(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = FakeGitHub(); f.handle("POST", "issues", {"title": "seed"})
+            f.fail_after[("POST", "issues")] = 1
+            state = Path(d) / "s.json"; state.write_text(json.dumps(f.dump()))
+            shim = Path(__file__).resolve().parents[1] / "fakegh/gh"
+            argv = [str(shim), "api", "--include", "--method", "POST", "repos/octo/demo/issues", "--input", "-"]
+            env = {**os.environ, "FAKE_GH_STATE": str(state)}
+            first = subprocess.run(argv, input='{"title":"a"}', text=True, capture_output=True, env=env)
+            second = subprocess.run(argv, input='{"title":"b"}', text=True, capture_output=True, env=env)
+            self.assertTrue(first.stdout.startswith("HTTP/1.1 201"))
+            self.assertEqual((second.returncode, second.stdout), (1, ""))
+            self.assertEqual(sorted(FakeGitHub.load(json.loads(state.read_text())).issues), [1, 2])
 
 
 if __name__ == "__main__":

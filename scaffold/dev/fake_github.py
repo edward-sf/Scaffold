@@ -30,6 +30,7 @@ class FakeGitHub:
         self.paid_security = paid_security
         self.refuse: set[tuple[str, str]] = set()
         self.fail_after: dict[tuple[str, str], int] = {}
+        self._fail_counts: dict[tuple[str, str], tuple[int, int]] = {}   # key -> (limit, succeeded)
         self.calls: list[tuple[str, str, dict | None]] = []
         self.issues: dict[int, dict] = {}
         self.labels: dict[str, dict] = {}
@@ -100,19 +101,26 @@ class FakeGitHub:
     # -- the request door ----------------------------------------------------
 
     def handle(self, method: str, path: str, body: dict | None) -> tuple[int, Any]:
-        prior = list(self.calls)
         self.calls.append((method, path, copy.deepcopy(body)))
-        for (m, prefix), limit in self.fail_after.items():
-            if m == method and path.startswith(prefix):
-                done = sum(1 for cm, cp, _ in prior if cm == m and cp.startswith(prefix))
-                if done >= limit:
-                    raise GhError(f"fake network failure on {method} {path}")
+        # A count lives only while its key is in fail_after with the same limit,
+        # so it starts when the key is set and clearing the key resets it.
+        self._fail_counts = {key: (limit, done) for key, (limit, done) in self._fail_counts.items()
+                             if self.fail_after.get(key) == limit}
+        watched = [key for key in self.fail_after if key[0] == method and path.startswith(key[1])]
+        for key in watched:
+            limit, done = self._fail_counts.get(key, (self.fail_after[key], 0))
+            if done >= limit:
+                raise GhError(f"fake network failure on {method} {path}")
         if any(m == method and path.startswith(prefix) for m, prefix in self.refuse):
             return 403, {"message": REFUSED}
         split = urlsplit(path)
         query = {k: v[-1] for k, v in parse_qs(split.query).items()}
         parts = [unquote(p) for p in split.path.split("/")] if split.path else []
         status, data = self._route(method, parts, query, body or {})
+        if 200 <= status < 300:
+            for key in watched:
+                limit, done = self._fail_counts.get(key, (self.fail_after[key], 0))
+                self._fail_counts[key] = (limit, done + 1)
         return status, copy.deepcopy(data)
 
     def _route(self, method: str, parts: list[str], query: dict, body: dict) -> tuple[int, Any]:
@@ -172,7 +180,9 @@ class FakeGitHub:
         if enables_scanning and self.private and not self.paid_security:
             return 422, {"message": NO_SECRET_SCANNING}
         for key, value in body.items():
-            if key == "security_and_analysis":
+            if key == "private":
+                self.private = value
+            elif key == "security_and_analysis":
                 self.repo_settings[key].update(copy.deepcopy(value))
             else:
                 self.repo_settings[key] = copy.deepcopy(value)
@@ -352,6 +362,7 @@ class FakeGitHub:
             "paid_security": self.paid_security,
             "refuse": sorted(list(r) for r in self.refuse),
             "fail_after": [[m, p, n] for (m, p), n in self.fail_after.items()],
+            "fail_counts": [[m, p, limit, done] for (m, p), (limit, done) in self._fail_counts.items()],
             "calls": [list(c) for c in self.calls],
             "labels": self.labels, "repo_settings": self.repo_settings,
             "vulnerability_alerts": self.vulnerability_alerts,
@@ -368,6 +379,7 @@ class FakeGitHub:
                    paid_security=data["paid_security"])
         fake.refuse = {tuple(r) for r in data["refuse"]}
         fake.fail_after = {(m, p): n for m, p, n in data["fail_after"]}
+        fake._fail_counts = {(m, p): (limit, done) for m, p, limit, done in data.get("fail_counts", [])}
         fake.calls = [tuple(c) for c in data["calls"]]
         fake.labels = data["labels"]
         fake.repo_settings = data["repo_settings"]
