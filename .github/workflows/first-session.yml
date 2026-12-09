@@ -16,7 +16,7 @@ concurrency:
 jobs:
   readiness:
     name: First-session readiness
-    if: ${{ github.event_name == 'pull_request' && !github.event.repository.is_template && github.actor != 'dependabot[bot]' }}
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.base.repo.is_template && github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -40,7 +40,7 @@ jobs:
 
   tool-tests:
     name: Tool tests
-    if: ${{ github.event.repository.is_template }}
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.repo.is_template }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

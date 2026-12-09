@@ -20,6 +20,18 @@ def verdict(script, **env):              # True if the script exits 0
                           capture_output=True).returncode == 0
 
 
+def job_ifs(text, job):                  # values of the `if:` lines set on `jobs.<job>` itself
+    lines = text.splitlines()
+    key = lines.index(f"  {job}:", lines.index("jobs:"))
+    ifs = []
+    for line in lines[key + 1:]:
+        if line.strip() and not line.startswith("    "):
+            break                        # the next job or top-level key ends this job's block
+        if line.startswith("    if: "):
+            ifs.append(line[len("    if: "):])
+    return ifs
+
+
 class ShippedFiles(unittest.TestCase):
     def test_actions_are_pinned_to_commit_shas(self):
         for wf in WF.glob("*.yml"):
@@ -52,8 +64,11 @@ class ShippedFiles(unittest.TestCase):
 
     def test_first_session_jobs_are_guarded(self):
         text = (WF / "first-session.yml").read_text()
-        self.assertIn("!github.event.repository.is_template", text)
-        self.assertRegex(text, r"if: \$\{\{ github\.event\.repository\.is_template \}\}")
+        self.assertEqual(job_ifs(text, "readiness"), [
+            "${{ github.event_name == 'pull_request' && !github.event.pull_request.base.repo.is_template"
+            " && github.actor != 'dependabot[bot]' }}"])
+        self.assertEqual(job_ifs(text, "tool-tests"), [
+            "${{ github.event_name == 'pull_request' && github.event.pull_request.base.repo.is_template }}"])
 
     def test_shipped_hashes_match(self):
         lines = (ROOT / "scaffold/templates/shipped.sha256").read_text().splitlines()
