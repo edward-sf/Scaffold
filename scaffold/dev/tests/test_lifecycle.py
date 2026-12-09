@@ -184,9 +184,12 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
         self.assertIn("no ci commits here", err.getvalue()); self.assert_unchanged(head)
 
     def test_an_exception_during_removal_puts_everything_back(self):
-        head = self.head()
-        with unittest.mock.patch("firstsession.lifecycle.strip_banner", side_effect=OSError("disk full")), captured() as (_, err):
+        head = self.head(); agents = self.p.root / "AGENTS.md"; before = agents.read_bytes(); seen = []
+        def fail(text):
+            seen.append(agents.read_bytes()); raise OSError("disk full")
+        with unittest.mock.patch("firstsession.lifecycle.strip_banner", side_effect=fail), captured() as (_, err):
             self.assertEqual(finish(self.p, self.fake.runner), 1)
+        self.assertEqual(seen, [before])                                   # AGENTS.md is not truncated before the strip
         self.assertIn("OSError: disk full", err.getvalue()); self.assert_unchanged(head)
         with unittest.mock.patch("firstsession.lifecycle.strip_banner", side_effect=KeyboardInterrupt), captured():
             with self.assertRaises(KeyboardInterrupt):
@@ -201,6 +204,14 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
         with captured():
             self.assertEqual(finish(self.p, self.fake.runner), 0)
         self.assertEqual(agents.read_bytes(), body + b"Caf\xe9 is not UTF-8.\r\n")
+
+    def test_put_back_resets_before_it_prints(self):
+        class Broken(io.StringIO):
+            def write(self, s): raise OSError("stderr is gone")
+        head = self.head(); Git(self.p.root).run("rm", "-r", "-q", "scaffold")              # half-way through a finish
+        with contextlib.redirect_stderr(Broken()), self.assertRaises(OSError):
+            _put_back(Git(self.p.root), head.strip(), "boom")
+        self.assert_unchanged(head)
 
     def test_put_back_says_so_when_git_cannot_reset(self):
         with captured() as (_, err):

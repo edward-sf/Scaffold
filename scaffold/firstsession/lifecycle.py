@@ -117,7 +117,8 @@ def finish(paths: Paths, runner: Runner) -> int:
     except Exception as e:
         problem = " ".join(f"{type(e).__name__}: {e}".splitlines())
     except BaseException:
-        _reset(git, start)
+        if not _reset(git, start):
+            _error(_unrestored(start))
         raise
     if problem is not None:
         return _put_back(git, start, problem)
@@ -136,9 +137,9 @@ def _remove(paths: Paths, git: Git) -> str | None:
         return removed.stderr
     agents = paths.root / "AGENTS.md"
     with agents.open(encoding="utf-8", errors="surrogateescape", newline="") as f:
-        text = f.read()
+        stripped = strip_banner(f.read())
     with agents.open("w", encoding="utf-8", errors="surrogateescape", newline="") as f:
-        f.write(strip_banner(text))
+        f.write(stripped)
     added = git.run("add", "AGENTS.md")
     if added.returncode != 0:
         return added.stderr
@@ -169,16 +170,18 @@ def _markers(paths: Paths, tracked: list[str]) -> list[str]:
 
 
 def _put_back(git: Git, start: str, message: str) -> int:
-    """Print why finish stopped, reset the repository to the commit it started from, and refuse."""
+    """Reset the repository to the commit finish started from, then print why finish stopped and refuse. The reset
+    comes first, so that nothing that goes wrong while printing can stop it."""
+    restored = _reset(git, start)
     print(message.strip(), file=sys.stderr)
-    if _reset(git, start):
-        _error(REFUSED)
+    _error(REFUSED if restored else _unrestored(start))
     return 1
 
 
 def _reset(git: Git, start: str) -> bool:
-    """`git reset --hard start`. If git cannot, say how to do it by hand and return False."""
-    if git.run("reset", "-q", "--hard", start).returncode == 0:
-        return True
-    _error(f"could not restore the repository; run: git reset --hard {start}")
-    return False
+    """`git reset --hard start`; True if it worked."""
+    return git.run("reset", "-q", "--hard", start).returncode == 0
+
+
+def _unrestored(start: str) -> str:
+    return f"could not restore the repository; run: git reset --hard {start}"

@@ -3,11 +3,11 @@
 import os
 import re
 import subprocess
-from collections.abc import Mapping
 from pathlib import Path
 
 # A push of HEAD to this branch, with --dry-run, tells whether the remote would accept a push; nothing is created.
 ACCESS_CHECK = "HEAD:refs/heads/first-session-access-check"
+PUSH_CHECK_TIMEOUT = 60  # seconds
 
 _GITHUB_REMOTE = re.compile(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
                             r"([^/\s]+)/([^/\s]+?)(?:\.git)?")
@@ -23,11 +23,9 @@ class Git:
     def __init__(self, root: Path):
         self.root = Path(root)
 
-    def run(self, *args: str, env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess:
-        """Run `git <args>` in the repository and capture its output as text; a non-zero exit does not raise.
-        `env` adds variables to the environment git runs in."""
-        return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True,
-                              env={**os.environ, **env} if env else None)
+    def run(self, *args: str) -> subprocess.CompletedProcess:
+        """Run `git <args>` in the repository and capture its output as text; a non-zero exit does not raise."""
+        return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True)
 
     def ls_files(self) -> list[str]:
         """The tracked paths, relative to the root. Raises RuntimeError if git cannot list them."""
@@ -48,8 +46,16 @@ class Git:
 
     def can_push(self) -> tuple[bool, str]:
         """Whether `origin` would accept a push from this credential, and git's message, by a dry-run push.
-        Neither git nor ssh may prompt, so a missing credential fails at once instead of waiting for input."""
-        no_prompt = {"GIT_TERMINAL_PROMPT": "0",
-                     "GIT_SSH_COMMAND": os.environ.get("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")}
-        result = self.run("push", "--dry-run", "origin", ACCESS_CHECK, env=no_prompt)
+
+        Nothing can prompt, so a missing credential fails at once: no stdin, no controlling terminal (a new session,
+        on POSIX), GIT_TERMINAL_PROMPT=0 and SSH_ASKPASS_REQUIRE=never. The user's own ssh setup is used as it is.
+        A check that takes longer than PUSH_CHECK_TIMEOUT seconds counts as a failure.
+        """
+        try:
+            result = subprocess.run(["git", "push", "--dry-run", "origin", ACCESS_CHECK], cwd=self.root,
+                                    capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                                    env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "SSH_ASKPASS_REQUIRE": "never"},
+                                    start_new_session=os.name == "posix", timeout=PUSH_CHECK_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            return False, f"the push check timed out after {PUSH_CHECK_TIMEOUT} seconds"
         return result.returncode == 0, (result.stderr or result.stdout).strip()
