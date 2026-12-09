@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""A stand-in for `gh` that answers `gh api` from a FakeGitHub saved in $FAKE_GH_STATE."""
+import sys
+sys.dont_write_bytecode = True
+
+import json  # noqa: E402
+import os  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from dev.fake_github import FakeGitHub  # noqa: E402
+from firstsession.github import GhError  # noqa: E402
+
+
+def main(args: list[str]) -> int:
+    with_input = args[5:] == ["--input", "-"]
+    if args[:3] != ["api", "--include", "--method"] or len(args) != (7 if with_input else 5):
+        print("fake gh: only `api --include --method M <path> [--input -]` is supported", file=sys.stderr)
+        return 2
+    state_file = os.environ.get("FAKE_GH_STATE")
+    if not state_file:
+        print("fake gh: FAKE_GH_STATE is not set", file=sys.stderr)
+        return 2
+    state = Path(state_file)
+    fake = FakeGitHub.load(json.loads(state.read_text(encoding="utf-8")))
+    stdin = sys.stdin.read() if with_input else None
+    try:
+        code, out, err = fake.runner(["gh", *args], stdin)
+    except GhError as e:
+        code, out, err = 1, "", str(e)
+    state.write_text(json.dumps(fake.dump()), encoding="utf-8")
+    sys.stdout.write(out)
+    if err:
+        print(err, file=sys.stderr)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

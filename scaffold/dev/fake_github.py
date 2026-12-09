@@ -1,0 +1,388 @@
+"""An in-memory GitHub that answers the `gh api` calls the tool makes."""
+
+import copy
+import json
+from http import HTTPStatus
+from typing import Any
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from firstsession.github import GhError
+
+PULL_HEAD_SHA = "0123456789abcdef0123456789abcdef01234567"
+NOT_FOUND = (404, {"message": "Not Found"})
+INVALID = (422, {"message": "Validation Failed"})
+REFUSED = "Resource not accessible by integration"
+NO_SECRET_SCANNING = "Secret scanning is not available for this repository."
+NO_CODE_SCANNING = "Code Security must be enabled for this repository to use code scanning."
+MERGE_FIELDS = ("allow_squash_merge", "allow_merge_commit", "allow_rebase_merge",
+                "delete_branch_on_merge", "squash_merge_commit_title", "squash_merge_commit_message")
+SECURITY_FIELDS = ("secret_scanning", "secret_scanning_push_protection", "dependabot_security_updates")
+INT_KEYED = ("issues", "milestones", "sub_issues", "rulesets", "pulls")
+
+
+class FakeGitHub:
+    def __init__(self, owner="octo", repo="demo", *, private=False, is_template=False,
+                 admin=True, paid_security=False, default_branch="main", has_issues=True):
+        self.owner = owner
+        self.repo = repo
+        self.private = private
+        self.admin = admin
+        self.paid_security = paid_security
+        self.refuse: set[tuple[str, str]] = set()
+        self.fail_after: dict[tuple[str, str], int] = {}
+        self.calls: list[tuple[str, str, dict | None]] = []
+        self.issues: dict[int, dict] = {}
+        self.labels: dict[str, dict] = {}
+        self.milestones: dict[int, dict] = {}
+        self.sub_issues: dict[int, list[int]] = {}
+        self.rulesets: dict[int, dict] = {}
+        self.pulls: dict[int, dict] = {}
+        self.vulnerability_alerts = False
+        self.private_vulnerability_reporting = False
+        self.repo_settings: dict = {
+            "is_template": is_template,
+            "default_branch": default_branch,
+            "has_issues": has_issues,
+            "allow_squash_merge": True,
+            "allow_merge_commit": True,
+            "allow_rebase_merge": True,
+            "delete_branch_on_merge": False,
+            "squash_merge_commit_title": "COMMIT_OR_PR_TITLE",
+            "squash_merge_commit_message": "COMMIT_MESSAGES",
+            "security_and_analysis": {name: {"status": "disabled"} for name in SECURITY_FIELDS},
+        }
+
+    # -- state helpers -------------------------------------------------------
+
+    def add_pull(self, number: int, title: str, head_ref: str, state: str = "open",
+                 milestone: int | None = None) -> None:
+        self.pulls[number] = {
+            "number": number,
+            "title": title,
+            "state": state,
+            "head": {"ref": head_ref, "sha": PULL_HEAD_SHA},
+            "milestone": self._milestone_ref(milestone),
+        }
+
+    def _milestone_ref(self, number: int | None) -> dict | None:
+        if number is None:
+            return None
+        return {"number": number, "title": self.milestones[number]["title"]}
+
+    def _label_refs(self, names: list[str]) -> list[dict]:
+        return [copy.deepcopy(self.labels.get(name, {"name": name})) for name in names]
+
+    def _pull_as_issue(self, pull: dict) -> dict:
+        n = pull["number"]
+        return {"number": n, "id": 1000 + n, "title": pull["title"], "body": None,
+                "state": pull["state"], "labels": [], "milestone": pull["milestone"],
+                "pull_request": {"url": f"https://api.github.com/repos/{self.owner}/{self.repo}/pulls/{n}"}}
+
+    def _issue_or_pull(self, n: int) -> dict | None:
+        if n in self.issues:
+            return self.issues[n]
+        if n in self.pulls:
+            return self._pull_as_issue(self.pulls[n])
+        return None
+
+    def _apply_issue_fields(self, issue: dict, body: dict) -> tuple[int, Any] | None:
+        for key in ("title", "body", "state"):
+            if key in body:
+                issue[key] = body[key]
+        if "labels" in body:
+            issue["labels"] = self._label_refs(body["labels"])
+        if "milestone" in body:
+            if body["milestone"] is not None and body["milestone"] not in self.milestones:
+                return INVALID
+            issue["milestone"] = self._milestone_ref(body["milestone"])
+        return None
+
+    # -- the request door ----------------------------------------------------
+
+    def handle(self, method: str, path: str, body: dict | None) -> tuple[int, Any]:
+        prior = list(self.calls)
+        self.calls.append((method, path, copy.deepcopy(body)))
+        for (m, prefix), limit in self.fail_after.items():
+            if m == method and path.startswith(prefix):
+                done = sum(1 for cm, cp, _ in prior if cm == m and cp.startswith(prefix))
+                if done >= limit:
+                    raise GhError(f"fake network failure on {method} {path}")
+        if any(m == method and path.startswith(prefix) for m, prefix in self.refuse):
+            return 403, {"message": REFUSED}
+        split = urlsplit(path)
+        query = {k: v[-1] for k, v in parse_qs(split.query).items()}
+        parts = [unquote(p) for p in split.path.split("/")] if split.path else []
+        status, data = self._route(method, parts, query, body or {})
+        return status, copy.deepcopy(data)
+
+    def _route(self, method: str, parts: list[str], query: dict, body: dict) -> tuple[int, Any]:
+        route = (method, len(parts), parts[0] if parts else "")
+        tail = parts[1:]
+        handlers = {
+            ("GET", 0, ""): lambda: self._get_repo(),
+            ("PATCH", 0, ""): lambda: self._patch_repo(body),
+            ("GET", 1, "labels"): lambda: (200, _page(list(self.labels.values()), query)),
+            ("POST", 1, "labels"): lambda: self._post_label(body),
+            ("PATCH", 2, "labels"): lambda: self._patch_label(tail[0], body),
+            ("GET", 1, "milestones"): lambda: self._get_milestones(query),
+            ("POST", 1, "milestones"): lambda: self._post_milestone(body),
+            ("PATCH", 2, "milestones"): lambda: self._patch_milestone(tail[0], body),
+            ("GET", 1, "issues"): lambda: self._get_issues(query),
+            ("POST", 1, "issues"): lambda: self._post_issue(body),
+            ("GET", 2, "issues"): lambda: self._get_issue(tail[0]),
+            ("PATCH", 2, "issues"): lambda: self._patch_issue(tail[0], body),
+            ("GET", 3, "issues"): lambda: self._get_sub_issues(tail, query),
+            ("POST", 3, "issues"): lambda: self._post_sub_issue(tail, body),
+            ("GET", 1, "rulesets"): lambda: (200, [{"id": r["id"], "name": r.get("name")}
+                                                  for r in self.rulesets.values()]),
+            ("POST", 1, "rulesets"): lambda: self._post_ruleset(body),
+            ("GET", 2, "rulesets"): lambda: self._get_ruleset(tail[0]),
+            ("PUT", 2, "rulesets"): lambda: self._put_ruleset(tail[0], body),
+            ("GET", 1, "vulnerability-alerts"): lambda: (204, None) if self.vulnerability_alerts else NOT_FOUND,
+            ("PUT", 1, "vulnerability-alerts"): lambda: self._set("vulnerability_alerts"),
+            ("PUT", 1, "automated-security-fixes"): lambda: self._enable_security_fixes(),
+            ("GET", 1, "private-vulnerability-reporting"):
+                lambda: (200, {"enabled": self.private_vulnerability_reporting}),
+            ("PUT", 1, "private-vulnerability-reporting"): lambda: self._set("private_vulnerability_reporting"),
+            ("GET", 2, "code-scanning"): lambda: self._get_code_scanning_alerts(tail[0]),
+            ("GET", 2, "pulls"): lambda: self._get_pull(tail[0]),
+        }
+        handler = handlers.get(route)
+        return handler() if handler else NOT_FOUND
+
+    # -- repository ----------------------------------------------------------
+
+    def _get_repo(self) -> tuple[int, Any]:
+        data = copy.deepcopy(self.repo_settings)
+        if not self.admin:
+            for key in MERGE_FIELDS + ("security_and_analysis",):
+                data[key] = None
+        data.update({
+            "name": self.repo,
+            "full_name": f"{self.owner}/{self.repo}",
+            "private": self.private,
+            "permissions": {"admin": self.admin, "maintain": self.admin, "push": True,
+                            "triage": True, "pull": True},
+        })
+        return 200, data
+
+    def _patch_repo(self, body: dict) -> tuple[int, Any]:
+        security = body.get("security_and_analysis") or {}
+        enables_scanning = (security.get("secret_scanning") or {}).get("status") == "enabled"
+        if enables_scanning and self.private and not self.paid_security:
+            return 422, {"message": NO_SECRET_SCANNING}
+        for key, value in body.items():
+            if key == "security_and_analysis":
+                self.repo_settings[key].update(copy.deepcopy(value))
+            else:
+                self.repo_settings[key] = copy.deepcopy(value)
+        return self._get_repo()
+
+    def _set(self, flag: str) -> tuple[int, Any]:
+        setattr(self, flag, True)
+        return 204, None
+
+    def _enable_security_fixes(self) -> tuple[int, Any]:
+        self.repo_settings["security_and_analysis"]["dependabot_security_updates"] = {"status": "enabled"}
+        return 204, None
+
+    def _get_code_scanning_alerts(self, name: str) -> tuple[int, Any]:
+        if name != "alerts":
+            return NOT_FOUND
+        if self.private and not self.paid_security:
+            return 403, {"message": NO_CODE_SCANNING}
+        return 200, []
+
+    # -- labels and milestones -----------------------------------------------
+
+    def _post_label(self, body: dict) -> tuple[int, Any]:
+        name = body.get("name")
+        if not name or name in self.labels:
+            return INVALID
+        self.labels[name] = {"name": name, "description": body.get("description", ""),
+                             "color": body.get("color", "ededed")}
+        return 201, self.labels[name]
+
+    def _patch_label(self, name: str, body: dict) -> tuple[int, Any]:
+        if name not in self.labels:
+            return NOT_FOUND
+        label = self.labels.pop(name)
+        label.update({k: body[k] for k in ("description", "color") if k in body})
+        label["name"] = body.get("new_name", name)
+        self.labels[label["name"]] = label
+        return 200, label
+
+    def _get_milestones(self, query: dict) -> tuple[int, Any]:
+        state = query.get("state", "open")
+        found = [m for _, m in sorted(self.milestones.items()) if state == "all" or m["state"] == state]
+        return 200, _page(found, query)
+
+    def _post_milestone(self, body: dict) -> tuple[int, Any]:
+        title = body.get("title")
+        if not title or any(m["title"] == title for m in self.milestones.values()):
+            return INVALID
+        number = max(self.milestones, default=0) + 1
+        self.milestones[number] = {"number": number, "title": title,
+                                   "description": body.get("description"),
+                                   "state": body.get("state", "open")}
+        return 201, self.milestones[number]
+
+    def _patch_milestone(self, n: str, body: dict) -> tuple[int, Any]:
+        milestone = self.milestones.get(_int(n))
+        if milestone is None:
+            return NOT_FOUND
+        milestone.update({k: body[k] for k in ("title", "description", "state") if k in body})
+        return 200, milestone
+
+    # -- issues --------------------------------------------------------------
+
+    def _get_issues(self, query: dict) -> tuple[int, Any]:
+        state = query.get("state", "open")
+        wanted = query.get("milestone")
+        found = []
+        for n in sorted(set(self.issues) | set(self.pulls)):
+            issue = self._issue_or_pull(n)
+            if state != "all" and issue["state"] != state:
+                continue
+            number = issue["milestone"]["number"] if issue["milestone"] else None
+            if wanted == "none" and number is not None:
+                continue
+            if wanted == "*" and number is None:
+                continue
+            if wanted not in (None, "none", "*") and str(number) != wanted:
+                continue
+            found.append(issue)
+        return 200, _page(found, query)
+
+    def _post_issue(self, body: dict) -> tuple[int, Any]:
+        if not body.get("title"):
+            return INVALID
+        number = max(set(self.issues) | set(self.pulls), default=0) + 1
+        issue = {"number": number, "id": 1000 + number, "title": body["title"],
+                 "body": body.get("body"), "state": "open", "labels": [], "milestone": None}
+        error = self._apply_issue_fields(issue, {k: v for k, v in body.items() if k != "state"})
+        if error:
+            return error
+        self.issues[number] = issue
+        return 201, issue
+
+    def _get_issue(self, n: str) -> tuple[int, Any]:
+        issue = self._issue_or_pull(_int(n))
+        return (200, issue) if issue else NOT_FOUND
+
+    def _patch_issue(self, n: str, body: dict) -> tuple[int, Any]:
+        issue = self.issues.get(_int(n))
+        if issue is None:
+            return NOT_FOUND
+        updated = copy.deepcopy(issue)
+        error = self._apply_issue_fields(updated, body)
+        if error:
+            return error
+        self.issues[issue["number"]] = updated
+        return 200, updated
+
+    def _get_sub_issues(self, tail: list[str], query: dict) -> tuple[int, Any]:
+        parent = _int(tail[0])
+        if tail[1] != "sub_issues" or parent not in self.issues:
+            return NOT_FOUND
+        return 200, _page([self.issues[n] for n in self.sub_issues.get(parent, [])], query)
+
+    def _post_sub_issue(self, tail: list[str], body: dict) -> tuple[int, Any]:
+        parent = _int(tail[0])
+        if tail[1] != "sub_issues" or parent not in self.issues:
+            return NOT_FOUND
+        child = next((n for n, i in self.issues.items() if i["id"] == body.get("sub_issue_id")), None)
+        linked = any(child in subs for subs in self.sub_issues.values())
+        if child is None or child == parent or linked:
+            return INVALID
+        self.sub_issues.setdefault(parent, []).append(child)
+        return 201, self.issues[parent]
+
+    # -- rulesets and pulls --------------------------------------------------
+
+    def _post_ruleset(self, body: dict) -> tuple[int, Any]:
+        ruleset_id = max(self.rulesets, default=0) + 1
+        self.rulesets[ruleset_id] = {**copy.deepcopy(body), "id": ruleset_id}
+        return 201, self.rulesets[ruleset_id]
+
+    def _get_ruleset(self, ruleset_id: str) -> tuple[int, Any]:
+        ruleset = self.rulesets.get(_int(ruleset_id))
+        return (200, ruleset) if ruleset else NOT_FOUND
+
+    def _put_ruleset(self, ruleset_id: str, body: dict) -> tuple[int, Any]:
+        key = _int(ruleset_id)
+        if key not in self.rulesets:
+            return NOT_FOUND
+        self.rulesets[key] = {**self.rulesets[key], **copy.deepcopy(body), "id": key}
+        return 200, self.rulesets[key]
+
+    def _get_pull(self, n: str) -> tuple[int, Any]:
+        pull = self.pulls.get(_int(n))
+        return (200, pull) if pull else NOT_FOUND
+
+    # -- the gh command line -------------------------------------------------
+
+    def runner(self, argv: list[str], stdin: str | None) -> tuple[int, str, str]:
+        if argv[:4] != ["gh", "api", "--include", "--method"] or len(argv) not in (6, 8):
+            return 1, "", f"fake gh: unsupported call {argv}"
+        if len(argv) == 8 and argv[6:] != ["--input", "-"]:
+            return 1, "", f"fake gh: unsupported call {argv}"
+        method, target = argv[4], argv[5]
+        body = json.loads(stdin) if len(argv) == 8 else None
+        base = f"repos/{self.owner}/{self.repo}"
+        if target == base:
+            status, data = self.handle(method, "", body)
+        elif target.startswith(base + "/"):
+            status, data = self.handle(method, target[len(base) + 1:], body)
+        else:
+            status, data = NOT_FOUND
+        reason = HTTPStatus(status).phrase
+        text = "" if data is None else json.dumps(data)
+        out = f"HTTP/1.1 {status} {reason}\nContent-Type: application/json; charset=utf-8\n\n{text}"
+        if 200 <= status < 300:
+            return 0, out, ""
+        message = data.get("message", reason) if isinstance(data, dict) else reason
+        return 1, out, f"gh: {message} (HTTP {status})"
+
+    # -- persistence ---------------------------------------------------------
+
+    def dump(self) -> dict:
+        data = {
+            "owner": self.owner, "repo": self.repo, "private": self.private, "admin": self.admin,
+            "paid_security": self.paid_security,
+            "refuse": sorted(list(r) for r in self.refuse),
+            "fail_after": [[m, p, n] for (m, p), n in self.fail_after.items()],
+            "calls": [list(c) for c in self.calls],
+            "labels": self.labels, "repo_settings": self.repo_settings,
+            "vulnerability_alerts": self.vulnerability_alerts,
+            "private_vulnerability_reporting": self.private_vulnerability_reporting,
+        }
+        for name in INT_KEYED:
+            data[name] = {str(k): v for k, v in getattr(self, name).items()}
+        return copy.deepcopy(data)
+
+    @classmethod
+    def load(cls, data: dict) -> "FakeGitHub":
+        data = copy.deepcopy(data)
+        fake = cls(data["owner"], data["repo"], private=data["private"], admin=data["admin"],
+                   paid_security=data["paid_security"])
+        fake.refuse = {tuple(r) for r in data["refuse"]}
+        fake.fail_after = {(m, p): n for m, p, n in data["fail_after"]}
+        fake.calls = [tuple(c) for c in data["calls"]]
+        fake.labels = data["labels"]
+        fake.repo_settings = data["repo_settings"]
+        fake.vulnerability_alerts = data["vulnerability_alerts"]
+        fake.private_vulnerability_reporting = data["private_vulnerability_reporting"]
+        for name in INT_KEYED:
+            setattr(fake, name, {int(k): v for k, v in data[name].items()})
+        return fake
+
+
+def _int(text: str) -> int | None:
+    return int(text) if text.isdigit() else None
+
+
+def _page(items: list, query: dict) -> list:
+    per_page = int(query.get("per_page", 30))
+    page = int(query.get("page", 1))
+    return items[(page - 1) * per_page:page * per_page]

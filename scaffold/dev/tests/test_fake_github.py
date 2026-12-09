@@ -1,0 +1,53 @@
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from dev.fake_github import FakeGitHub
+
+
+class Fake(unittest.TestCase):
+    def test_issues_get_sequential_numbers_and_ids(self):
+        f = FakeGitHub()
+        self.assertEqual(f.handle("POST", "issues", {"title": "a"})[1]["number"], 1)
+        s, d = f.handle("POST", "issues", {"title": "b"})
+        self.assertEqual((s, d["number"], d["id"]), (201, 2, 1002))
+
+    def test_sub_issue_links_by_id(self):
+        f = FakeGitHub(); f.handle("POST", "issues", {"title": "epic"}); f.handle("POST", "issues", {"title": "sub"})
+        self.assertEqual(f.handle("POST", "issues/1/sub_issues", {"sub_issue_id": 1002})[0], 201)
+        self.assertEqual([i["number"] for i in f.handle("GET", "issues/1/sub_issues", None)[1]], [2])
+
+    def test_pull_requests_appear_in_the_issue_listing(self):
+        f = FakeGitHub(); f.handle("POST", "milestones", {"title": "v1.0.0", "description": "d"})
+        f.add_pull(9, "Reserve a tool", "docs/x", milestone=1)
+        self.assertIn("pull_request", f.handle("GET", "issues?milestone=1&state=all&per_page=100&page=1", None)[1][0])
+
+    def test_non_admin_cannot_see_settings(self):
+        d = FakeGitHub(admin=False).handle("GET", "", None)[1]
+        self.assertIsNone(d["allow_squash_merge"]); self.assertIsNone(d["security_and_analysis"])
+
+    def test_private_repo_without_paid_security(self):
+        f = FakeGitHub(private=True)
+        s, d = f.handle("PATCH", "", {"security_and_analysis": {"secret_scanning": {"status": "enabled"}}})
+        self.assertEqual((s, d["message"]), (422, "Secret scanning is not available for this repository."))
+        self.assertEqual(f.handle("GET", "code-scanning/alerts?per_page=1", None)[0], 403)
+
+    def test_dump_and_load_round_trip(self):
+        f = FakeGitHub(); f.handle("POST", "issues", {"title": "a"})
+        self.assertEqual(FakeGitHub.load(f.dump()).issues[1]["title"], "a")
+
+    def test_shim_round_trip(self):
+        with tempfile.TemporaryDirectory() as d:
+            state = Path(d) / "s.json"; state.write_text(json.dumps(FakeGitHub().dump()))
+            shim = Path(__file__).resolve().parents[1] / "fakegh/gh"
+            out = subprocess.run([str(shim), "api", "--include", "--method", "POST", "repos/octo/demo/issues", "--input", "-"],
+                                 input='{"title":"a"}', text=True, capture_output=True, env={**os.environ, "FAKE_GH_STATE": str(state)})
+            self.assertTrue(out.stdout.startswith("HTTP/1.1 201"))
+            self.assertEqual(FakeGitHub.load(json.loads(state.read_text())).issues[1]["title"], "a")
+
+
+if __name__ == "__main__":
+    unittest.main()
