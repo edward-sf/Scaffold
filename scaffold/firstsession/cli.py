@@ -63,7 +63,25 @@ def args_render(p: argparse.ArgumentParser) -> None:
 
 
 def cmd_render(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
-    return not_implemented("render")
+    from firstsession.manifest import ManifestError, load
+    from firstsession.render import INSTALL_ONCE, render_all
+    try:
+        repo = load_repo(paths)
+    except NotInitialised as e:
+        return usage_error(str(e))
+    if not paths.manifest.is_file():
+        return usage_error(f"no roadmap manifest at {paths.manifest.relative_to(paths.root)}")
+    try:
+        m = load(paths.manifest)
+    except ManifestError as e:
+        return usage_error("the manifest is invalid:\n" + "\n".join(f"  {p}" for p in e.problems))
+    written = render_all(m, repo, load_lock(paths), paths)
+    for dest in written:
+        print(dest)
+    for dest in INSTALL_ONCE:
+        if dest not in written:
+            print(f"kept  {dest}")
+    return 0
 
 
 # -- check ---------------------------------------------------------------------

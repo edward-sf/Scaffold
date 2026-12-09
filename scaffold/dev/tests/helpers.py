@@ -8,11 +8,15 @@ from dev.fake_github import FakeGitHub
 from firstsession.github import GitHub
 from firstsession.manifest import Manifest, load
 from firstsession.paths import Paths
-from firstsession.state import RepoIdentity, save_repo
+from firstsession.state import IssueRef, Lock, RepoIdentity, save_repo
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 TEMPLATE_ROOT = Path(__file__).resolve().parents[3]
 SKIPPED = ("scaffold/dev/", "scaffold/session/")
+
+LOCK = Lock(1, {"v0.1.0": IssueRef(1, 1001), "scaffold": IssueRef(2, 1002), "reserve": IssueRef(3, 1003),
+                "v1.0.0": IssueRef(4, 1004), "release": IssueRef(5, 1005)})
+REPO = RepoIdentity("octo", "demo", False, "main")
 
 
 def _git(cwd: Path, *args: str) -> str:
