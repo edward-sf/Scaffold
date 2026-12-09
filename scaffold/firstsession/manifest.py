@@ -170,7 +170,7 @@ class _Validator:
             location = f"areas[{i}]"
             t = self.table(raw, location, ("name", "description"))
             name = self.text(t, "name", location)
-            if name and not _NAME.match(name):
+            if name and not _NAME.fullmatch(name):
                 self.problem(f"{location}.name", f"'{name}' must match {_NAME.pattern}")
             if name in seen:
                 self.problem(f"{location}.name", f"area name '{name}' is not unique")
@@ -192,7 +192,7 @@ class _Validator:
             location = f"phases[{i}]"
             t = self.table(raw, location, ("version", "name", "goal", "areas", "exit_criteria", "issues"))
             version = self.text(t, "version", location)
-            match = _VERSION.match(version)
+            match = _VERSION.fullmatch(version)
             if version and not match:
                 self.problem(f"{location}.version", f"'{version}' must match vMAJOR.MINOR.PATCH")
             if match:
@@ -221,7 +221,7 @@ class _Validator:
               is_scaffold: bool) -> Issue:
         t = self.table(raw, location, ("key", "title", "areas", "scope", "acceptance", "gates"))
         key = self.text(t, "key", location)
-        if key and not _NAME.match(key):
+        if key and not _NAME.fullmatch(key):
             self.problem(f"{location}.key", f"'{key}' must match {_NAME.pattern}")
         if key in keys:
             self.problem(f"{location}.key", f"issue key '{key}' is not unique")

@@ -55,6 +55,17 @@ class ManifestTests(unittest.TestCase):
             with self.subTest(expected):
                 self.assertTrue(any(expected in p for p in problems(edit)), problems(edit))
 
+    def test_patterns_reject_a_trailing_newline(self):
+        cases = {
+            "areas[1].name": lambda t: t.replace('name = "booking"', 'name = "booking\\n"'),
+            "phases[0].issues[1].key": lambda t: t.replace('key = "reserve"', 'key = "reserve\\n"'),
+            "phases[1].version": lambda t: t.replace('version = "v1.0.0"', 'version = "v1.0.0\\n"'),
+        }
+        for location, edit in cases.items():
+            with self.subTest(location):
+                found = problems(edit)
+                self.assertTrue(any(p.startswith(location) and "must match" in p for p in found), found)
+
     def test_invalid_toml_is_one_problem(self):
         self.assertEqual(len(problems(lambda t: t + "\n[[")), 1)
 
