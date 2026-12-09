@@ -1,6 +1,6 @@
 # First-session deliverables
 
-This list is the contract of the first session: it is done when every item below passes, is not available to the repository, or has been confirmed by the owner. `scaffold/first-session check` reports against these IDs.
+This list is the contract of the first session: it is done when every item below passes or is not available to the repository. The only exception is the seven repository settings `G-RULESET`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING`: when the check cannot read one of them, the owner may confirm it after turning it on, and it then counts as confirmed by the owner. No other item can be confirmed. `scaffold/first-session check` reports against these IDs.
 
 | ID | Deliverable | How it is verified |
 | :--- | :--- | :--- |

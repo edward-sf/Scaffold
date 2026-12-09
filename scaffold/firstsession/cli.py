@@ -6,9 +6,11 @@ precondition error. Each subcommand has an `args_<name>` function that defines i
 """
 
 import argparse
+import os
 import sys
 from datetime import datetime, timezone
 
+from firstsession import lifecycle
 from firstsession.deliverables import CONFIRMABLE
 from firstsession.github import Runner, run_gh
 from firstsession.paths import Paths
@@ -21,11 +23,6 @@ def usage_error(message: str) -> int:
     return 2
 
 
-def not_implemented(name: str) -> int:
-    print(f"first-session {name}: not implemented", file=sys.stderr)
-    return 2
-
-
 # -- init ----------------------------------------------------------------------
 
 def args_init(p: argparse.ArgumentParser) -> None:
@@ -33,7 +30,7 @@ def args_init(p: argparse.ArgumentParser) -> None:
 
 
 def cmd_init(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
-    return not_implemented("init")
+    return lifecycle.init(paths, runner, os.environ)
 
 
 # -- plan ----------------------------------------------------------------------
@@ -165,7 +162,6 @@ def args_check(p: argparse.ArgumentParser) -> None:
 
 
 def cmd_check(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
-    import os
     from firstsession import report
     from firstsession.check import exit_code, run
     from firstsession.github import GitHub
@@ -194,8 +190,9 @@ def args_record(p: argparse.ArgumentParser) -> None:
     kinds = p.add_subparsers(dest="kind", required=True, metavar="{gate,confirm,pr}")
     gate = kinds.add_parser("gate", help="record the owner's approval of Gate 1 or Gate 2")
     gate.add_argument("gate", choices=["1", "2"])
-    confirm = kinds.add_parser("confirm", help="record the owner's confirmation of a GitHub item")
-    confirm.add_argument("id", metavar="ID")
+    confirm = kinds.add_parser("confirm", help="record the owner's confirmation that one of the seven repository "
+                                               "settings is on, when the check cannot read it")
+    confirm.add_argument("id", metavar="ID", help=f"one of: {', '.join(CONFIRMABLE)}")
     for sub in (gate, confirm):
         sub.add_argument("--text", required=True, help="the owner's words, verbatim")
         sub.add_argument("--by", help="who approved (default: the repository owner)")
@@ -239,7 +236,7 @@ def args_finish(p: argparse.ArgumentParser) -> None:
 
 
 def cmd_finish(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
-    return not_implemented("finish")
+    return lifecycle.finish(paths, runner)
 
 
 # -- the table and the entry point ---------------------------------------------
