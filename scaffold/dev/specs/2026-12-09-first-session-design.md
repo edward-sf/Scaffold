@@ -1,7 +1,7 @@
 # Scaffold: first-session design
 
 - **Date:** 2026-12-09
-- **Status:** Draft, awaiting owner approval
+- **Status:** Approved by the owner on 2026-12-09. Refined while planning; see the note at the end of section 12.
 - **Reference project:** `edward-sf/baas.to` at `ac417d8` (docs PR #30 is `a86c41f`)
 
 ## 1. Intent
@@ -87,7 +87,7 @@ Also considered and dropped: a cookiecutter-style generator, which cannot resear
 
 ## 6. What the first session delivers
 
-This list is the contract. Each item gets a stable ID in `scaffold/DELIVERABLES.md`, and the readiness check reports against the same IDs.
+This list is the contract. Each item gets a stable ID in `scaffold/DELIVERABLES.md`, and the readiness check reports against the same IDs. The two gate approvals are checked alongside them.
 
 ### 6.1 In the repository
 
@@ -104,7 +104,7 @@ This list is the contract. Each item gets a stable ID in `scaffold/DELIVERABLES.
 | Contributing guide | `CONTRIBUTING.md` | Fixed convention text, plus project sections written to spec |
 | Security policy | `SECURITY.md` | Fixed reporting text, plus project invariants written to spec |
 | Code owners | `.github/CODEOWNERS` | Rendered by the tool from the repository owner |
-| Issue templates | `.github/ISSUE_TEMPLATE/` | Bug report, feature request and `config.yml`; product areas and URLs rendered by the tool |
+| Issue templates | `.github/ISSUE_TEMPLATE/` | Feature request shipped verbatim; bug report and `config.yml` rendered by the tool with the product's areas and URLs |
 | PR template | `.github/PULL_REQUEST_TEMPLATE.md` | Fixed sections, plus the project's invariant checklist |
 | PR conventions check | `.github/workflows/pr-conventions.yml` | Shipped verbatim; same rules as `baas.to` |
 | Secret scan | `.github/workflows/secret-scan.yml` | Shipped verbatim |
@@ -147,7 +147,7 @@ Brief ─▶ Research ─▶ Direction ─▶ GATE 1 ─▶ Roadmap ─▶ GATE 
 The instance's root `AGENTS.md` says the first session has not happened and points to the playbook. The agent runs the tool's `init`, which:
 
 - refuses to run in the template repository itself,
-- checks the prerequisites: `gh` is authenticated, the agent can push to the repository, and it can create issues. Anything missing is reported with its fix before any other work starts,
+- checks the prerequisites: `gh` is authenticated, the agent can push to the repository, issues are enabled, and the default branch is `main`. Anything missing is reported with its fix before any other work starts,
 - removes the files that exist only for developing Scaffold (section 10),
 - records the repository's owner, name, visibility and default branch.
 
@@ -214,9 +214,9 @@ The PR body follows the PR template and adds the first-session report: the readi
 
 ### Stage 8: Finish
 
-When the owner is satisfied with the PR, the agent runs `finish`. It refuses unless, at the current commit, no item fails and every unverified item has been confirmed by the owner (section 9.3). It then removes `scaffold/`, the first-session workflow and the first-session banner in one final commit, and the agent updates the report in the PR body.
+When the owner is satisfied with the PR, the agent runs `finish`. It refuses unless, at the current commit, no item fails and every unverified item has been confirmed by the owner (section 9.3). It then removes `scaffold/` and the first-session banner in one commit and the first-session workflow in a second, and the agent updates the report in the PR body.
 
-If the agent's credential cannot push a commit that deletes a workflow file, `finish` leaves that one file in place and prints how the owner deletes it on the branch.
+If the agent's credential cannot push a commit that deletes a workflow file, the agent drops that second commit with the one git command `finish` prints, and the owner deletes the file on the branch.
 
 The owner merges. The agent never approves or merges the PR. Feature work begins with the scaffold sub-issue on its own branch.
 
@@ -277,7 +277,7 @@ Every spec stands alone. Where an example helps, the spec carries a short origin
 
 **Sub-issue rules:** an imperative title; a scope of one or two sentences; acceptance criteria as a checkable list; at least one area; exactly one epic; sized for one or two focused PRs.
 
-**The scaffold sub-issue** is always first in `v0.1.0`. Its acceptance criteria, adapted to the chosen stack, must cover:
+**The scaffold sub-issue** is always first in `v0.1.0`. Its acceptance criteria, adapted to the chosen stack, must cover the following. The manifest has one named field for each, so none can be left out:
 
 - repository layout with an entry point that builds and runs;
 - a one-command local dev environment and task-runner targets for lint, format, test and build;
@@ -307,7 +307,7 @@ Until the scaffold sub-issue lands there are no verification commands to name, s
 
 ### 8.6 Markers
 
-Fixed-text files mark the parts the agent must write with a `scaffold:` comment naming the spec section. The first-session banner in `AGENTS.md` uses the same marker. The readiness check fails while any marker remains, so unfinished work can always be found with one search.
+Fixed-text files mark the parts the agent must write with a `scaffold:` comment naming the spec section. The readiness check fails while any such marker remains, so unfinished work can always be found with one search. The first-session banner in `AGENTS.md` is marked the same way but stays until the end: `finish` removes it and aborts if any marker is left afterwards.
 
 ## 9. The tool
 
@@ -335,6 +335,7 @@ A TOML file in the session state, written by the agent and holding:
 | `apply` | Makes the changes in section 6.2. Idempotent: it finds existing objects through the lock file, falling back to an exact title match within the milestone. After a manifest edit it updates titles, bodies and labels and adds new issues. It never closes or deletes anything; removed entries are listed for the owner to close. Refuses without a recorded Gate 2 approval. |
 | `render` | Writes `docs/ROADMAP.md`, `CODEOWNERS` and the rendered parts of the issue templates. |
 | `check` | The readiness check. Also the way to see progress and resume. |
+| `record` | Stores a gate approval, an owner confirmation or the docs PR number in the session state. |
 | `finish` | Stage 8, as described in section 7. |
 
 The tool never merges, approves, force-pushes, closes or deletes.
@@ -378,7 +379,7 @@ Structure checks tolerate wording. They confirm that each required section exist
 ├── .github/
 │   ├── copilot-instructions.md   Points to AGENTS.md
 │   ├── dependabot.yml
-│   ├── ISSUE_TEMPLATE/  PULL_REQUEST_TEMPLATE.md
+│   ├── ISSUE_TEMPLATE/feature_request.yml
 │   └── workflows/
 │       ├── pr-conventions.yml    kept
 │       ├── secret-scan.yml       kept
@@ -388,7 +389,7 @@ Structure checks tolerate wording. They confirm that each required section exist
     ├── PLAYBOOK.md
     ├── DELIVERABLES.md
     ├── specs/                    one per written deliverable
-    ├── templates/                fixed-text files with markers, and the ruleset JSON
+    ├── templates/                fixed-text files with markers, rendered files, and the ruleset JSON
     ├── <the tool>
     ├── session/                  brief, research notes, manifest, lock, recorded approvals
     └── dev/                      Scaffold's own design docs, plans and tests; removed by init
@@ -456,6 +457,8 @@ Files that need project values, such as `CODEOWNERS`, live in `scaffold/template
 - Pinned action SHAs and the scanner version, looked up when building.
 - Label colours, and the test framework within the standard library.
 - Verification, by calling the API or running a workflow, of: the `is_template` field in workflow event data, the REST sub-issue endpoints, ruleset import, and CodeQL's support for workflow files.
+
+**Refined while planning.** The implementation plan (`scaffold/dev/plans/2026-12-09-first-session.md`) lists nine refinements, and the sections above already reflect them: the banner's exemption from the marker check, the `record` command, which files are rendered from templates, the named scaffold gates, the two-commit `finish`, the `main` prerequisite, the checked gate approvals, CodeQL's scope in the template, and CodeQL staying advisory during the first session.
 
 ## 13. Observed on `edward-sf/Scaffold`, 2026-12-09
 
