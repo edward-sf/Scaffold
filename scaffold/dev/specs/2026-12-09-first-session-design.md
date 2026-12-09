@@ -59,13 +59,19 @@ Scaffold is a template repository. A repository created from it (an *instance*) 
 ## 4. Constraints
 
 1. **Templates copy files only.** "Use this template" copies the default branch's files. Labels, milestones, issues, rulesets and security settings are not copied, so the process must create them in every instance.
-2. **The agent may lack admin rights.** In the Claude Code cloud session used to write this design, issues, labels and milestones were reachable, while code-scanning settings returned 403 and merge and security settings were not readable. Ruleset and security changes therefore need a path the owner can run.
-3. **GitHub features vary by visibility and plan.** Code scanning and native secret scanning are free on public repositories and paid on private ones.
-4. **REST only.** Some agent environments block GitHub GraphQL. The tool uses REST endpoints exclusively.
-5. **Sessions are ephemeral.** Working state is committed and pushed so another session can resume.
-6. **Harness-assigned branches.** Some harnesses pin the agent to a branch name that breaks the naming convention.
-7. **Template workflows also run in Scaffold itself**, because they live in its `.github/workflows/`.
-8. **The agent's knowledge may be stale.** Peer facts, GitHub API behavior and pinned versions are checked against live sources during the work, not recalled.
+2. **What an agent can reach varies, step by step.** In the Claude Code cloud session used to write this design:
+   - before the Claude GitHub App was installed on the repository, pushes were refused and merge and security settings could not be read;
+   - after it was installed, those settings could be read, but the Dependabot alert endpoints were still refused, by the session's proxy rather than by GitHub;
+   - the token GitHub gives a workflow has no administration rights at all.
+
+   So any single step may be refused for the agent, and every such step needs a path the owner can run.
+3. **An agent's credential may not be allowed to change workflow files.** GitHub requires a separate permission for commits that touch `.github/workflows/`.
+4. **GitHub features vary by visibility and plan.** Code scanning and native secret scanning are free on public repositories and paid on private ones.
+5. **REST only.** Some agent environments block GitHub GraphQL. The tool uses REST endpoints exclusively.
+6. **Sessions are ephemeral.** Working state is committed and pushed so another session can resume.
+7. **Harness-assigned branches.** Some harnesses pin the agent to a branch name that breaks the naming convention, and may refuse pushes to any other branch.
+8. **Template workflows also run in Scaffold itself**, because they live in its `.github/workflows/`.
+9. **The agent's knowledge may be stale.** Peer facts, GitHub API behavior and pinned versions are checked against live sources during the work, not recalled. `docs.github.com` was unreachable from the session that wrote this design, so GitHub API behavior is confirmed by calling the API.
 
 ## 5. Approaches
 
@@ -141,6 +147,7 @@ Brief ─▶ Research ─▶ Direction ─▶ GATE 1 ─▶ Roadmap ─▶ GATE 
 The instance's root `AGENTS.md` says the first session has not happened and points to the playbook. The agent runs the tool's `init`, which:
 
 - refuses to run in the template repository itself,
+- checks the prerequisites: `gh` is authenticated, the agent can push to the repository, and it can create issues. Anything missing is reported with its fix before any other work starts,
 - removes the files that exist only for developing Scaffold (section 10),
 - records the repository's owner, name, visibility and default branch.
 
@@ -199,13 +206,17 @@ Issues are created before the PR is opened, so the first epic is issue #1, as in
 
 ### Stage 7: Docs PR
 
-The agent pushes a `docs/` branch and opens one PR with a Conventional Commit title. If the harness has assigned a branch name that breaks the convention, the agent asks the owner for permission to push a conforming branch. It never weakens the check.
+The agent pushes a `docs/` branch and opens one PR with a Conventional Commit title. The naming rule is as strict as in `baas.to`: only Dependabot and Renovate branches are exempt.
+
+If the harness has assigned a branch name that breaks the convention, the agent asks the owner for permission to push a conforming branch. If the harness still refuses the push, the tool prints the commands with which the owner creates the conforming branch from the agent's branch and opens the PR from it. Until the PR's head branch conforms, the check reports the PR item as failing. The agent never weakens the check. A later session resuming the work asks for the same permission to continue on the docs branch.
 
 The PR body follows the PR template and adds the first-session report: the readiness check's output, any steps still waiting on the owner, both recorded approvals, and anything unavailable on this repository.
 
 ### Stage 8: Finish
 
-When the readiness check passes and the owner is satisfied with the PR, the agent runs `finish`. It refuses unless the check passes at the current commit, then removes `scaffold/`, the first-session workflow and the first-session banner in one final commit, and the agent updates the report in the PR body.
+When the owner is satisfied with the PR, the agent runs `finish`. It refuses unless, at the current commit, no item fails and every unverified item has been confirmed by the owner (section 9.3). It then removes `scaffold/`, the first-session workflow and the first-session banner in one final commit, and the agent updates the report in the PR body.
+
+If the agent's credential cannot push a commit that deletes a workflow file, `finish` leaves that one file in place and prints how the owner deletes it on the branch.
 
 The owner merges. The agent never approves or merges the PR. Feature work begins with the scaffold sub-issue on its own branch.
 
@@ -221,15 +232,18 @@ You:    Approved.
 Agent:  Roadmap preview: 5 phases, 19 sub-issues. This will create 24 issues,
         8 labels, 1 milestone and 1 ruleset. Approve to proceed.               <- Gate 2
 You:    Approved.
-Agent:  PR #25 is open. Readiness: 31 passed, 0 failed.
-        Two steps need you, because my token lacks the rights: [commands]
-You:    Done.
-Agent:  All checks pass. Scaffold is removed. The PR is ready for you to merge.
+Agent:  PR #25 is open. Readiness: 29 passed, 0 failed, 2 I cannot verify.
+        Two steps need you, because they were refused for me: [commands]
+You:    Done, both are on.
+Agent:  29 verified, 2 confirmed by you. Scaffold is removed.
+        The PR is ready for you to merge.
 ```
 
 ## 8. Deliverable specs
 
-Each written deliverable has a spec in `scaffold/specs/` giving its required content and the bar it must meet. `baas.to` is cited as the worked example by link to a pinned commit; its text is not copied into the template. The agent writes to the spec. It does not fill in a skeleton.
+Each written deliverable has a spec in `scaffold/specs/` giving its required content and the bar it must meet. The agent writes to the spec. It does not fill in a skeleton.
+
+Every spec stands alone. Where an example helps, the spec carries a short original one from a neutral domain, so that an agent does not imitate the specifics of a financial product. `baas.to` is public, and the specs link to its documents at a pinned commit as supporting material, but no spec depends on the agent being able to open those links.
 
 ### 8.1 `docs/PRODUCT.md`
 
@@ -334,11 +348,15 @@ The tool never merges, approves, force-pushes, closes or deletes.
 | Pass | Verified. |
 | Fail | Missing or wrong. |
 | Not available | GitHub does not offer the feature to this repository, for example code scanning on a private repository without the paid feature. The reason is shown, and the gap is recorded in `SECURITY.md`. |
-| Unverified | The token in use cannot read the setting. The owner is named as the one who must confirm it. |
+| Unverified | The credential in use could not read the setting. The owner is named as the one who must confirm it. |
+| Confirmed by owner | An unverified item the owner has confirmed. The owner's words are recorded verbatim against the item's ID in the session state, in the same way as the gate approvals. |
 
-An unverified item is never counted as a pass. The check exits non-zero on any failure.
+An unverified item is never counted as a pass, and a confirmed item is always reported as confirmed, not as verified.
 
-It runs in two places: locally, by the agent or the owner; and as a workflow on the docs PR, so the owner has evidence that does not depend on the agent's account of its own work. The workflow is not a required status check, because it is removed by `finish` and a required check that no longer exists would block every later PR.
+- `check` exits non-zero if any item fails.
+- `finish` is stricter: it also refuses while any item is unverified and unconfirmed.
+
+The check runs in two places: locally, by the agent or the owner; and as a workflow on the docs PR, so the owner has evidence that does not depend on the agent's account of its own work. The workflow's token cannot read administration settings, so its run verifies the files, the issues and whatever else it can read, fails only on failures, and lists the rest as unverified. The workflow is not a required status check, because it is removed by `finish` and a required check that no longer exists would block every later PR.
 
 What it checks:
 
@@ -365,8 +383,7 @@ Structure checks tolerate wording. They confirm that each required section exist
 │       ├── pr-conventions.yml    kept
 │       ├── secret-scan.yml       kept
 │       ├── codeql.yml            kept
-│       ├── first-session.yml     readiness check; removed by finish
-│       └── scaffold-ci.yml       tests for the tool; removed by init
+│       └── first-session.yml     readiness check, and the tool's own tests; removed by finish
 └── scaffold/                     removed by finish
     ├── PLAYBOOK.md
     ├── DELIVERABLES.md
@@ -380,12 +397,12 @@ Structure checks tolerate wording. They confirm that each required section exist
 **Three lifetimes:**
 
 1. **Kept for the life of the project:** everything in section 6.1.
-2. **First session only:** `scaffold/` and `first-session.yml`. They exist on the docs branch while the work is in progress and are removed by `finish`. Because the docs PR is squash-merged, they never reach `main`.
-3. **Template development only:** `scaffold/dev/` and `scaffold-ci.yml`. Removed by `init`, so an agent running a first session never reads Scaffold's own design documents.
+2. **First session only:** `scaffold/` and `first-session.yml`. They are removed by `finish` in the last commit of the docs PR, so they leave `main` when that PR merges.
+3. **Template development only:** `scaffold/dev/`. Removed by `init`, so an agent running a first session never reads Scaffold's own design documents.
 
 Files that need project values, such as `CODEOWNERS`, live in `scaffold/templates/` until rendered, so the template repository itself never shows broken files. Files that are the same for every project sit at their final paths from the start.
 
-**Workflows in the template itself.** The PR conventions check, secret scan and CodeQL run in Scaffold too, so Scaffold follows its own conventions. `first-session.yml` runs only where the repository is not a template, and `scaffold-ci.yml` only where it is.
+**Workflows in the template itself.** The PR conventions check, secret scan and CodeQL run in Scaffold too, so Scaffold follows its own conventions. `first-session.yml` holds two jobs: the readiness check, which runs only where the repository is not a template, and the tool's tests, which run only where it is. Keeping both in one file means the first session changes a workflow file exactly once, in the `finish` commit.
 
 **Resuming.** The session state is committed and pushed on the docs branch. A new session reads the banner in `AGENTS.md`, runs `check` and continues from the first stage whose deliverables are not yet passing.
 
@@ -393,10 +410,10 @@ Files that need project values, such as `CODEOWNERS`, live in `scaffold/template
 
 ## 11. Verifying Scaffold itself
 
-1. **Tool tests,** run by `scaffold-ci.yml` against a fake GitHub with no network access. They cover manifest validation, `plan` output, `apply` idempotency and resumption after partial failure, refused admin steps producing owner instructions, `render` against a golden file, each `check` result for each deliverable, and `finish` refusing on a failing check and removing exactly the right files. A further test asserts that the IDs in `DELIVERABLES.md` and the IDs the check reports are the same set.
+1. **Tool tests,** run by the template-only job in `first-session.yml` against a fake GitHub with no network access. They cover manifest validation, `plan` output, `apply` idempotency and resumption after partial failure, refused steps producing owner instructions, `render` against a golden file, each `check` result for each deliverable, and `finish` refusing on a failing or unconfirmed item and removing exactly the right files. A further test asserts that the IDs in `DELIVERABLES.md` and the IDs the check reports are the same set.
 2. **Rehearsal with the `baas.to` seed.** A fresh agent runs the playbook against the August seed README in a scratch copy, with GitHub writes in dry-run. It passes if the research confronts the Python, Celery and Supabase proposal with peer evidence and the file deliverables pass `check`. It does not have to choose Go.
 3. **Rehearsal with a one-line prompt,** "I want to make a habit tracking app", to exercise the brief stage.
-4. **Live rehearsal** in a throwaway repository created from the template, exercising real issue creation, sub-issue linking, the ruleset and the admin fallback. This creates a repository, so it runs only when the owner asks for it.
+4. **Live rehearsal** in a throwaway repository created from the template, exercising real issue creation, sub-issue linking, the ruleset and the owner fallback for refused steps. This creates a repository, so it runs only when the owner asks for it.
 
 ## 12. Decisions
 
@@ -421,17 +438,30 @@ Files that need project values, such as `CODEOWNERS`, live in `scaffold/template
 8. CodeQL ships as a workflow analysing workflow files, not through GitHub's default setup, because a workflow needs no admin rights and can be reviewed.
 9. Secret scanning in CI uses gitleaks, as `baas.to` does, installed as a pinned, checksum-verified binary so that it also works in organisation-owned repositories.
 10. Actions are pinned to commit SHAs. `baas.to` pins to major version tags.
-11. When a harness assigns a non-conforming branch, the agent asks for permission to push a conforming one.
+11. The branch naming rule stays as strict as in `baas.to`. When a harness assigns a non-conforming branch, the agent asks for permission to push a conforming one, and the owner creates it if the harness still refuses.
 12. The first session may extend `.gitignore` and `.editorconfig` for the chosen stack, as `baas.to` PR #30 did. These record the decision without being code.
 13. `SECURITY.md` keeps the 48-hour acknowledgment from `baas.to` as its default wording.
 14. Scaffold's own PRs follow the same branch and title conventions.
+15. An item the agent cannot verify blocks `finish` until the owner confirms it, and is reported as confirmed by the owner, never as verified.
+16. The readiness check and the tool's own tests share one workflow file, so the first session changes a workflow file only once.
+17. Specs stand alone, with short original examples. `baas.to` links are supporting material.
 
 **Left to the builder**
 
 - The tool's internal structure and the exact wording of the playbook and specs, provided they carry the content above.
 - How structure checks recognise a required section.
-- Which settings each kind of token can read or write, found by probing the API, and therefore which checks can return Unverified.
+- Which settings each kind of credential can read or write, found by probing the API, and therefore which checks can return Unverified.
+- Whether the agent's credential can push workflow changes, found by trying while building Scaffold.
 - Whether CodeQL results can be made a merge requirement in the ruleset without blocking PRs; if not, CodeQL stays advisory and the docs say so.
 - Pinned action SHAs and the scanner version, looked up when building.
 - Label colours, and the test framework within the standard library.
-- Verification against current GitHub documentation of: the `is_template` field in workflow event data, the REST sub-issue endpoints, ruleset import, and CodeQL's support for workflow files.
+- Verification, by calling the API or running a workflow, of: the `is_template` field in workflow event data, the REST sub-issue endpoints, ruleset import, and CodeQL's support for workflow files.
+
+## 13. Observed on `edward-sf/Scaffold`, 2026-12-09
+
+A read-only probe with the Claude GitHub App installed, recorded here because it grounds constraint 2:
+
+- The repository is public and already marked as a template.
+- Secret scanning and push protection are enabled. Dependabot security updates and private vulnerability reporting are off.
+- No ruleset applies to `main`. Merge commits and rebase merges are allowed, head branches are not deleted on merge, and the squash commit title is not set to the PR title.
+- Readable by the agent: merge settings, security settings, rulesets, the code-scanning setup. Refused by the session's proxy: the Dependabot alert and security-update endpoints.
