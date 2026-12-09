@@ -32,6 +32,18 @@ def job_ifs(text, job):                  # values of the `if:` lines set on `job
     return ifs
 
 
+def block_keys(text, key):               # keys set directly under the top-level `key:` block
+    lines = text.splitlines()
+    keys = []
+    for line in lines[lines.index(f"{key}:") + 1:]:
+        if line.strip() and not line.startswith(" "):
+            break                        # the next top-level key ends the block
+        found = re.match(r"  ([\w-]+):", line)
+        if found:
+            keys.append(found.group(1))
+    return keys
+
+
 class ShippedFiles(unittest.TestCase):
     def test_actions_are_pinned_to_commit_shas(self):
         for wf in WF.glob("*.yml"):
@@ -69,6 +81,9 @@ class ShippedFiles(unittest.TestCase):
             " && github.actor != 'dependabot[bot]' }}"])
         self.assertEqual(job_ifs(text, "tool-tests"), [
             "${{ github.event_name == 'pull_request' && github.event.pull_request.base.repo.is_template }}"])
+
+    def test_first_session_runs_on_pull_requests_only(self):
+        self.assertEqual(block_keys((WF / "first-session.yml").read_text(), "on"), ["pull_request"])
 
     def test_shipped_hashes_match(self):
         lines = (ROOT / "scaffold/templates/shipped.sha256").read_text().splitlines()
