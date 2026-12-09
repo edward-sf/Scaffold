@@ -35,6 +35,15 @@ Some harnesses pin you to a branch name such as `claude/<random words>`, and may
    ```
 
    Ask them to open the pull request from `docs/first-session`. If a pull request from the non-conforming branch is already recorded, `scaffold/first-session check` prints the same command, with the commit filled in, as the detail of `G-PR`.
+4. From then on, keep committing and pushing to the branch your harness allows. Your pushes do not reach `docs/first-session`, so after each push the pull request needs, give the owner the command that moves the docs branch forward to your new head commit. This includes both commits that `finish` makes:
+
+   ```
+   gh api -X PATCH repos/<owner>/<repo>/git/refs/heads/docs/first-session -f sha=<your new head commit>
+   ```
+
+   Tell the owner that the update is fast-forward only: without `force`, GitHub refuses any update that is not a fast-forward, so the command cannot overwrite anything on the branch. The pull request stays open from `docs/first-session` and picks up each update. Leave out `force` yourself too, because a forced update could throw away commits.
+
+   The owner's credential needs permission to write repository contents, and also workflow files when the update includes `finish`'s second commit, which deletes `.github/workflows/first-session.yml`. Give the owner one command for each of `finish`'s commits, the first commit's command first, so that the first commit still lands if the second update is refused. If GitHub refuses that second update, the owner deletes `.github/workflows/first-session.yml` on `docs/first-session` themselves, as the finish step describes.
 
 Until the pull request's head branch conforms, `G-PR` fails. Never weaken, skip or edit a check or a workflow to get past it: the conventions it enforces are the ones every later pull request must follow. A later session that resumes the work asks the owner for the same permission before it continues on the docs branch.
 
