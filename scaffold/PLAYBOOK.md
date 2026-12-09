@@ -14,14 +14,14 @@ Run every command from the repository root. A card's **Read:** names a spec in `
 
 - **Write no product code, build files or language CI in this session.** The stack is not settled before Gate 1, and the code scaffold is the first sub-issue of `v0.1.0`, reviewed on its own. The docs pull request holds documents only; `F-PATHS` fails on anything else.
 - **Stop at each gate until the owner approves, and record their words with `record gate`.** Everything after a gate builds on its decision, and Gate 2 authorises issues that cannot be deleted through the API. Record only an approval the owner gave, in their words: the record is your statement of what they said.
-- **Never weaken, skip or edit a check or a shipped workflow to make it pass.** They enforce the conventions every later pull request must follow, and the owner relies on them as evidence that does not depend on your account of your own work.
+- **Never weaken, skip or edit a check or a shipped workflow to make it pass.** They enforce the conventions every later pull request must follow, and the owner relies on them as evidence that does not depend on your account of your own work. The one exception is deleting `.github/workflows/codeql.yml` when code scanning is not available, as "When a feature is not available" describes.
 - **Never approve or merge the pull request, and never close or delete an issue.** The owner's merge is their review of the direction, and an approval from the agent that wrote it is no review at all. Issues are the roadmap's record; only the owner removes any.
 - **Say plainly what you could not verify. Do not present an unverified setting as on.** An unverified item reported as passing is exactly what the check exists to prevent. The owner confirms it, and it is reported as confirmed, never as verified.
 - **Commit and push the session state after every stage.** A session can end at any time, and the next one resumes only from what is pushed. The session state is `scaffold/session/`, committed on the same branch as the documents.
 
 ## Where am I?
 
-If `scaffold/session/` does not exist, an earlier session may have pushed its work to another branch: run `git fetch origin` and look for `docs/first-session`, or ask the owner which branch an earlier session used. If there is one, continue from its head (`git switch docs/first-session`; if your harness pins you to a branch of its own, `specs/pr.md` says how to start it there). If there is none, start at Stage 0.
+If `scaffold/session/` does not exist, an earlier session may have pushed its work to another branch: run `git fetch origin` and look for the earlier session's branch. That is `docs/first-session`, or, if the earlier session's harness pinned it to a branch of its own, that branch, which the owner can name. If there is one, resume from its head: `git switch <that branch>`, or, if your harness pins you to a branch of its own, start that branch from it as `specs/pr.md` describes. If there is none, start at Stage 0.
 
 Otherwise run `scaffold/first-session check`. The first stage with a failing item is where to resume:
 
@@ -112,10 +112,11 @@ Otherwise run `scaffold/first-session check`. The first stage with a failing ite
 - **Inputs:** the Gate 2 record and the manifest.
 - **Read:** nothing.
 - **Do:**
-  1. Run `scaffold/first-session apply`. It creates the labels, the milestone, the epics and the sub-issues and links them, then applies the `Protect main` ruleset, the merge settings and the security features. It never closes or deletes anything and can be run again after an error. Steps it lists under "Needs the owner" are covered in "When a step is refused"; issues it lists as no longer in the manifest are for the owner to close.
+  1. Run `scaffold/first-session apply`. It creates the labels, the milestone, the epics and the sub-issues and links them, then applies the `Protect main` ruleset, the merge settings and the security features. It never closes or deletes anything and can be run again after an error. Steps it lists under "Needs the owner:" are covered in "When a step is refused"; issues it lists under "In the lock but not in the manifest:" are for the owner to close.
   2. Run `scaffold/first-session render` again, so that `docs/ROADMAP.md` links to the real issues.
-  3. Run `scaffold/first-session check`. If it reports a feature as not available, follow "When a feature is not available".
-  4. Commit and push `docs/ROADMAP.md` with the rest of the session state, including `scaffold/session/protect-main.json`: a refused ruleset step tells the owner to import that file.
+  3. Run `scaffold/first-session check`. If it reports a feature as not available, or `F-CODEQL` fails with "remove it, code scanning cannot run here", write the gap into `SECURITY.md` as "When a feature is not available" describes.
+  4. Commit and push `docs/ROADMAP.md` and `SECURITY.md` with the rest of the session state, including `scaffold/session/protect-main.json`: a refused ruleset step tells the owner to import that file.
+  5. Last, and only if code scanning is not available, remove `codeql.yml` in a commit of its own, as "When a feature is not available" describes.
 - **Output:** the labels, milestone, issues, ruleset and settings on GitHub; the lock in `scaffold/session/`; `docs/ROADMAP.md` with issue links.
 - **Exit:** `F-ROADMAP` passes, and every `G-` item except `G-PR` passes, is not available, or is confirmed by the owner. A step still waiting on the owner need not hold up Stage 7: the pull request body lists it, and `finish` refuses until it is settled.
 
@@ -124,10 +125,10 @@ Otherwise run `scaffold/first-session check`. The first stage with a failing ite
 - **Inputs:** everything above, committed and pushed.
 - **Read:** `specs/pr.md`.
 - **Do:**
-  1. Run `scaffold/first-session check`: every `F-` item must pass.
+  1. Run `scaffold/first-session check`: no `F-` item fails.
   2. The head branch must be `docs/` and a short name; `docs/first-session` from Stage 0 conforms. If your harness pinned you to another name, ask the owner's permission to push a conforming branch, as `specs/pr.md` describes.
-  3. Open one pull request against `main` with a Conventional Commit `docs` title, through your harness's tool or `gh api`. Record it with `scaffold/first-session record pr <number>`, then commit and push.
-  4. Write the body from the pull request template, and add the first-session report: the output of `scaffold/first-session check --format markdown`, unedited; every step still waiting on the owner; both recorded approvals; anything not available. The body closes no issue.
+  3. Open one pull request against `main` with a Conventional Commit `docs` title, through your harness's tool or `gh api`. Then record it with `scaffold/first-session record pr <number>`, and commit and push.
+  4. Then write the body from the pull request template, and add the first-session report: the output of `scaffold/first-session check --format markdown`, unedited; every step still waiting on the owner; both recorded approvals; anything not available. The body closes no issue. Set it with the `gh api` command in `specs/pr.md`.
 - **Output:** the open docs pull request, and its number in the session state.
 - **Exit:** `G-PR` passes.
 
@@ -145,18 +146,18 @@ Otherwise run `scaffold/first-session check`. The first stage with a failing ite
 
 ## When a step is refused
 
-**A GitHub step `apply` could not make.** `apply` carries on with the rest, then lists each refused step under "Needs the owner" with a command and a settings path in GitHub. Pass both on to the owner and say that your credential was refused. The ruleset step reads `scaffold/session/protect-main.json`, so push it first. If creating issues was refused, the command is `scaffold/first-session apply` itself: ask the owner to run it on a checkout of your branch and push the session state it changes, then pull it.
+**A GitHub step `apply` could not make.** `apply` carries on with the rest, then lists each refused step under "Needs the owner:" with a command and a settings path in GitHub. Pass both on to the owner and say that your credential was refused. The ruleset step reads `scaffold/session/protect-main.json`, so push it first. If creating issues was refused, the command is `scaffold/first-session apply` itself: ask the owner to run it on a checkout of your branch and push the session state it changes, then pull it.
 
-When the owner says a step is done, run `scaffold/first-session check`. If the item passes, go on; if it fails, tell the owner what the check says. If it is still unverified, it is a repository setting your credential cannot read. Once the owner tells you they have turned it on, record their words: `scaffold/first-session record confirm <ID> --text "<the owner's words>"`. It takes only the seven settings items, `G-RULESET`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING`, and the check then reports the item as confirmed by the owner, never as verified.
+When the owner says a step is done, run `scaffold/first-session check`. If the item passes, go on; if it fails, tell the owner what the check says. If every `G-` item is unverified with "GitHub could not be reached", the fault is your own `gh` access, not a setting: fix that and run the check again, and record no confirmation. Otherwise an item still unverified is a repository setting your credential cannot read. Once the owner tells you they have turned it on, record their words: `scaffold/first-session record confirm <ID> --text "<the owner's words>"`. It takes only the seven settings items, `G-RULESET`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING`, and the check then reports the item as confirmed by the owner, never as verified.
 
 **Pushes to a conforming branch.** If your harness assigned a branch such as `claude/<words>` and still refuses pushes to `docs/first-session` after the owner allowed them, keep pushing to your own branch. The owner creates `docs/first-session` at your head commit and opens the pull request from it; you record that pull request's number and ask the owner to close any you opened from your own branch. After each push, the owner moves `docs/first-session` forward with a fast-forward-only update. `specs/pr.md` gives the commands, the order for `finish`'s two commits, and how a resumed session starts its branch. Until the head branch conforms, `G-PR` fails: never weaken the check to get past it.
 
-**A commit that changes a workflow file.** Your credential may be refused a push that changes a file under `.github/workflows/`. For `finish`'s second commit, drop it with `git reset --hard HEAD~1 && git push`, as `finish` prints, and ask the owner to delete `.github/workflows/first-session.yml` on the pull request's head branch. Do the same with the commit that removes `codeql.yml`, below, and ask the owner to delete that file.
+**A commit that changes a workflow file.** Your credential may be refused a push that changes a file under `.github/workflows/`. The two commits that do so, `finish`'s second commit and the CodeQL removal at the end of Stage 6, are each made last, on a clean tree, so the refused one is your head commit. Drop it with `git reset --hard HEAD~1 && git push`, as `finish` prints, and ask the owner to delete the file, `.github/workflows/first-session.yml` or `.github/workflows/codeql.yml`, on your branch (on `docs/first-session` if your harness pinned you to another branch and the pull request is open, as `specs/pr.md` describes). Once they have, run `git pull --ff-only origin <the branch they changed>` before your next commit, so that your next push is a fast-forward. You never force-push, whatever is refused.
 
 ## When a feature is not available
 
 `NOT AVAILABLE` means GitHub does not offer the feature to this repository: private vulnerability reporting on a private repository, for example, or code scanning on a private repository without the paid feature. The check shows GitHub's reason. It is not a failure, it does not block `finish`, and there is nothing for the owner to confirm.
 
-- **Code scanning.** When `apply` finds code scanning not available, `F-CODEQL` fails until `.github/workflows/codeql.yml` is deleted, because a workflow that cannot run would fail on every pull request. Delete it in a commit of its own, `ci: remove CodeQL, code scanning is not available`, and push. `F-CODEQL` then reports not available.
+- **Code scanning.** When `apply` finds code scanning not available, `F-CODEQL` fails with "remove it, code scanning cannot run here" until `.github/workflows/codeql.yml` is deleted, because a workflow that cannot run would fail on every pull request. Delete it as the last commit of Stage 6, once everything else is committed and pushed, so that the tree is clean and the deletion is your head commit: `git rm .github/workflows/codeql.yml`, commit `ci: remove CodeQL, code scanning is not available`, and push. If the push is refused, see "When a step is refused". `F-CODEQL` then reports not available.
 - **The gap goes into `SECURITY.md`.** In its security introduction, name each feature the check reports as not available and say what covers the gap. Without private vulnerability reporting, say how to reach the maintainer privately, with a contact the owner gives you; never invent one.
 - **The pull request body** lists each one with the check's reason.

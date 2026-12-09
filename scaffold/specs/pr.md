@@ -49,12 +49,14 @@ Some harnesses pin you to a branch name such as `claude/<random words>`, and may
 
    If GitHub refuses that second update, ask the owner to delete `.github/workflows/first-session.yml` on `docs/first-session` themselves: on GitHub, open the file on that branch, delete it, and commit the deletion directly to `docs/first-session` with the message `ci: remove first-session workflow`. If it is your own push of the second commit that is refused, because your credential may not change workflow files, drop that commit with `git reset --hard HEAD~1 && git push`, give the owner the command for the first commit only, which is now `HEAD`, and ask them to delete the file in the same way.
 
-Until the pull request's head branch conforms, `G-PR` fails. Never weaken, skip or edit a check or a workflow to get past it: the conventions it enforces are the ones every later pull request must follow. A later session that resumes the work asks the owner for the same permission before it continues on the docs branch. If its harness pins it to a branch of its own, it starts that branch from the head of `docs/first-session`, before committing anything, so that its commits build on what the docs branch already has; otherwise GitHub refuses the fast-forward update:
+Until the pull request's head branch conforms, `G-PR` fails. Never weaken, skip or edit a check or a workflow to get past it: the conventions it enforces are the ones every later pull request must follow. A later session that resumes the work asks the owner for the same permission before it continues on the docs branch. If its harness pins it to a branch of its own, it starts that branch, before committing anything, from the head of the earlier session's branch: `docs/first-session`, or the earlier session's own branch when that session was pinned too. That branch may hold commits `docs/first-session` does not have yet, and it descends from `docs/first-session`, so starting from it keeps every later update a fast-forward; starting anywhere else makes GitHub refuse the fast-forward update:
 
 ```
-git fetch origin docs/first-session
+git fetch origin <the earlier session's branch>
 git checkout -B <your branch> FETCH_HEAD
 ```
+
+Never force-push, to any branch: a forced update could throw away commits the pull request needs.
 
 ### Opening and recording it
 

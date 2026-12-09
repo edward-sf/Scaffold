@@ -1,7 +1,7 @@
 <!-- scaffold:template-readme -->
 # Scaffold
 
-Scaffold is a GitHub template repository for starting a software project from a clear, well-founded direction. In a repository made from it, an AI coding agent runs a first session that turns your brief idea into a researched stack decision, a roadmap to `v1.0.0` mirrored in GitHub issues, the project's documents and a protected, security-scanned repository, all in one docs pull request for you to review and merge.
+Scaffold is a GitHub template repository for starting a software project from a clear, well-founded direction. In a repository made from it, an AI coding agent runs a first session that turns your brief idea into a researched stack decision, a roadmap to `v1.0.0` and the project's documents, carried by one docs pull request for you to review and merge, and that sets up the repository on GitHub before opening it, with issues mirroring the roadmap, branch protection and security scanning.
 
 ## Use it
 
@@ -9,7 +9,7 @@ Scaffold is a GitHub template repository for starting a software project from a 
 2. Optionally, replace this README with a short brief: what you want to build, for whom, and anything you have already decided. A few lines are enough.
 3. Open an agent session in the new repository and state your idea, such as "I want to make a habit tracking app", or say "run the first session".
 
-The agent finds its instructions through `AGENTS.md`. It asks only what your brief leaves open, stops twice for your approval, first of the direction and then of the roadmap, and hands you any step its credential is refused, with the command to run or the settings page to visit.
+The agent finds its instructions through `AGENTS.md`. It asks only what your brief leaves open and stops twice for your approval: first of the direction, then of the roadmap. Approving the roadmap (Gate 2) is what authorises the agent to create the issues and change the repository's settings, and issues cannot be deleted through the API, so any made from a roadmap you later change stay for you to close. The agent hands you any step its credential is refused, with the command to run or the settings page to visit.
 
 ## What the first session delivers
 
@@ -21,7 +21,7 @@ The full list, with how each item is checked, is in [`scaffold/DELIVERABLES.md`]
 - a product README, `AGENTS.md` with its Claude Code and Copilot entry points, `CONTRIBUTING.md`, `SECURITY.md`, a license, and issue and pull request templates;
 - workflows that check pull request conventions, scan for secrets and run CodeQL, and Dependabot for GitHub Actions;
 - a `Protect main` ruleset; merge settings that squash with the pull request title, allow no merge commits and delete merged branches; and GitHub's security features, wherever GitHub offers them to the repository;
-- one docs pull request carrying all of it, with a readiness report.
+- one docs pull request carrying the files above, opened after the GitHub setup, with a readiness report that covers both.
 
 The session ends by removing Scaffold's own files, so none of them reach `main` when you merge.
 
