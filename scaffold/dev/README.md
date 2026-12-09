@@ -17,6 +17,7 @@ scaffold/
 └── dev/               this directory; removed by init
     ├── README.md
     ├── run-tests      runs every test
+    ├── rehearse       builds a scratch instance for a rehearsal
     ├── fake_github.py an in-memory GitHub that answers the tool's `gh api` calls
     ├── fakegh/gh      a stand-in `gh` that serves a saved fake GitHub
     ├── tests/         unittest modules and their fixtures
@@ -45,7 +46,23 @@ Scaffold follows the conventions it sets up in an instance, and its `PR Conventi
 
 ## Rehearsals
 
-Task 14's `scaffold/dev/rehearse` fills in this section.
+A rehearsal runs a first session in a scratch instance against the fake GitHub, so that the playbook can be tried without a real repository. Build one in a directory outside this checkout that does not exist yet or is empty:
+
+```
+scaffold/dev/rehearse <dest> [--private] [--brief FILE]
+```
+
+It copies this checkout's files, tracked and untracked but not ignored, into `<dest>/repo`, puts `FILE` in place of `README.md` if `--brief` is given, and commits them as `Initial commit` on `main`, with a local git identity. Its `origin` is the bare repository `<dest>/origin.git`, so pushes stay on this machine. `<dest>/gh-state.json` holds the fake GitHub's `octo/demo`, public unless `--private` is given. It prints three lines and saves them in `<dest>/env.txt`:
+
+```
+export PATH=<this checkout>/scaffold/dev/fakegh:"$PATH"
+export FAKE_GH_STATE=<dest>/gh-state.json
+export GH_REPO=octo/demo
+```
+
+Run them, or `. <dest>/env.txt`, in the shell the session uses, then work in `<dest>/repo`. `gh` is then the stand-in in `fakegh/`, which answers from `gh-state.json` and saves every change back to it.
+
+The fake accepts every write: the credential has admin rights and nothing is refused, so no step reaches "Needs the owner". A `--private` repository has no paid security features, so secret scanning, push protection and private vulnerability reporting are not available there, and code scanning cannot run. The stand-in answers only the `gh api` calls the tool makes, so the docs pull request cannot be opened through it: add one to the state with `FakeGitHub.add_pull`, as `tests/test_e2e.py` does, and record its number. That test runs a whole first session this way, from `init` to `finish`.
 
 ## What this credential could do
 

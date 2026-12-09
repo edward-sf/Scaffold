@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Builds a scratch instance of this checkout in which to rehearse a first session against the fake GitHub.
+
+<dest>/repo holds this checkout's files, tracked and untracked but not ignored, committed as `Initial commit` on
+`main`, with the bare repository <dest>/origin.git as `origin`. <dest>/gh-state.json is the fake GitHub's state.
+The three `export` lines a session there needs, PATH with this checkout's stand-in `gh` first, FAKE_GH_STATE and
+GH_REPO, are printed and written to <dest>/env.txt.
+"""
+import sys
+sys.dont_write_bytecode = True
+
+import argparse  # noqa: E402
+import json  # noqa: E402
+import shlex  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+CHECKOUT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(CHECKOUT / "scaffold"))
+
+from dev.fake_github import FakeGitHub  # noqa: E402
+
+GH_REPO = "octo/demo"
+IDENTITY = (("user.name", "Scaffold Rehearsal"), ("user.email", "rehearsal@example.invalid"),
+            ("commit.gpgsign", "false"))
+
+
+class GitFailed(Exception):
+    pass
+
+
+def git(cwd: Path, *args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if done.returncode != 0:
+        raise GitFailed(f"git {' '.join(args)} failed: {done.stderr.strip()}")
+    return done.stdout
+
+
+def export(repo: Path) -> None:
+    """Copy this checkout's files, tracked and untracked but not ignored, into repo."""
+    listed = git(CHECKOUT, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    for name in sorted(set(filter(None, listed.split("\0")))):
+        src = CHECKOUT / name
+        if src.is_file():
+            dst = repo / name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+
+
+def build(dest: Path, private: bool, brief: Path | None) -> str:
+    """Build the scratch instance in dest and return the three export lines."""
+    repo = dest / "repo"
+    repo.mkdir(parents=True)
+    export(repo)
+    if brief is not None:
+        shutil.copyfile(brief, repo / "README.md")
+    git(repo, "init", "-q", "-b", "main")
+    for key, value in IDENTITY:
+        git(repo, "config", key, value)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "Initial commit")
+    origin = dest / "origin.git"
+    git(dest, "init", "-q", "--bare", str(origin))
+    git(repo, "remote", "add", "origin", str(origin))
+    state = dest / "gh-state.json"
+    state.write_text(json.dumps(FakeGitHub(private=private).dump()), encoding="utf-8")
+    return (f"export PATH={shlex.quote(str(CHECKOUT / 'scaffold/dev/fakegh'))}:\"$PATH\"\n"
+            f"export FAKE_GH_STATE={shlex.quote(str(state))}\n"
+            f"export GH_REPO={GH_REPO}\n")
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="rehearse", description=__doc__.splitlines()[0])
+    parser.add_argument("dest", type=Path, help="a new or empty directory outside this checkout")
+    parser.add_argument("--private", action="store_true", help="make the fake repository private")
+    parser.add_argument("--brief", type=Path, metavar="FILE", help="a brief to put in place of README.md")
+    args = parser.parse_args(argv)
+    dest = args.dest.resolve()
+    problem = None
+    if dest.is_relative_to(CHECKOUT):
+        problem = f"{dest} is inside the Scaffold checkout; choose a directory outside {CHECKOUT}"
+    elif dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
+        problem = f"{dest} already exists and is not empty"
+    elif args.brief is not None and not args.brief.is_file():
+        problem = f"no brief at {args.brief}"
+    if problem:
+        print(f"rehearse: {problem}", file=sys.stderr)
+        return 2
+    try:
+        exports = build(dest, args.private, args.brief)
+    except GitFailed as e:
+        print(f"rehearse: {e}", file=sys.stderr)
+        return 1
+    (dest / "env.txt").write_text(exports, encoding="utf-8")
+    sys.stdout.write(exports)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

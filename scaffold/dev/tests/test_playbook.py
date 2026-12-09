@@ -46,7 +46,8 @@ class Readmes(unittest.TestCase):
     def test_scaffold_readme(self):
         text = (PB.parents[1] / "README.md").read_text()
         self.assertTrue(text.startswith("<!-- scaffold:template-readme -->\n"))
-        for part in ["## Use it", "## What the first session delivers", "## Requirements", "scaffold/DELIVERABLES.md", "Python 3.11"]:
+        for part in ["## Use it", "## What the first session delivers", "## Requirements", "## What it will not do",
+                     "## Working on Scaffold itself", "scaffold/DELIVERABLES.md", "Python 3.11"]:
             self.assertIn(part, text)
 
 
