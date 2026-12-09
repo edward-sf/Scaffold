@@ -38,8 +38,9 @@ OWNER_STEPS = {
         "gh api -X PATCH repos/{o}/{r} -F allow_squash_merge=true -F allow_merge_commit=false "
         "-F delete_branch_on_merge=true -f squash_merge_commit_title=PR_TITLE "
         "-f squash_merge_commit_message=COMMIT_MESSAGES",
-        "Settings → General → Pull Requests: allow squash merging with the pull request title as the "
-        "default commit message, turn off merge commits, and turn on automatic deletion of head branches"),
+        "Settings → General → Pull Requests: allow squash merging and set its default commit message to "
+        "\"Pull request title and commit details\", turn off \"Allow merge commits\", and turn on "
+        "\"Automatically delete head branches\""),
     "G-SECRET-SCANNING": (
         'gh api -X PATCH repos/{o}/{r} --input - <<< \'{"security_and_analysis":{"secret_scanning":'
         '{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"}}}\'',
@@ -54,10 +55,18 @@ OWNER_STEPS = {
         "gh api -X PUT repos/{o}/{r}/private-vulnerability-reporting",
         "Settings → Advanced Security: enable private vulnerability reporting"),
 }
+# When the Protect main ruleset exists and updating it is refused; "{id}" is the ruleset's id.
+RULESET_UPDATE_STEP = (
+    "gh api -X PUT repos/{o}/{r}/rulesets/{id} --input scaffold/session/protect-main.json",
+    "Settings → Rules → Rulesets → Protect main: change it to match scaffold/session/protect-main.json")
+# Every ID the settings side can mark as not available; a completed apply replaces what is stored for them.
+SETTINGS_ITEMS = ("G-RULESET", "G-MERGE-SETTINGS", "G-SECRET-SCANNING", "G-PUSH-PROTECTION",
+                  "G-DEPENDABOT-ALERTS", "G-DEPENDABOT-UPDATES", "G-VULN-REPORTING", "F-CODEQL")
 
 # On the fixed settings paths a 404 means the same as 401 or 403: not for this credential.
 _SETTINGS_REFUSED = (401, 403, 404)
 _RULESET_FIELDS = ("name", "enforcement", "conditions", "rules")
+_LIST_KEYS = ("type", "context")    # rules are matched by type, status checks by context
 
 
 @dataclass(frozen=True)
@@ -288,6 +297,24 @@ def _secret_scanning_body() -> dict:
                                       "secret_scanning_push_protection": {"status": "enabled"}}}
 
 
+def _matches(sent: Any, stored: Any) -> bool:
+    """True when every value in `sent` equals `stored` at the same place.
+
+    Fields only `stored` has are ignored. A list of objects that all carry a `type` (rules) or a
+    `context` (status checks) is matched by that key, not by position; any other list must be equal.
+    """
+    if isinstance(sent, dict):
+        return isinstance(stored, dict) and all(k in stored and _matches(v, stored[k]) for k, v in sent.items())
+    if isinstance(sent, list) and sent and all(isinstance(x, dict) for x in sent):
+        key = next((k for k in _LIST_KEYS if all(k in x for x in sent)), None)
+        if key is not None:
+            if not isinstance(stored, list):
+                return False
+            by_key = {x.get(key): x for x in stored if isinstance(x, dict)}
+            return all(x[key] in by_key and _matches(x, by_key[x[key]]) for x in sent)
+    return sent == stored
+
+
 class _SettingsSide:
     def __init__(self, gh: GitHub, repo: RepoIdentity, dry_run: bool):
         self.gh = gh
@@ -306,30 +333,35 @@ class _SettingsSide:
             raise ApplyError(f"{step}: {_describe(r)}")
         return r
 
-    def _write(self, item: str, action: Action, method: str, path: str, body: dict | None = None,
-               unavailable_on_422: tuple[str, ...] = ()) -> None:
-        """Make the write and record its action; in a dry run only record it.
+    def _refuse(self, item: str, what: str, owner_step: tuple[str, str] | None = None) -> None:
+        """Add a Refusal for `item` with its owner step (by default OWNER_STEPS[item]) filled in."""
+        command, ui = (text.replace("{o}/{r}", f"{self.repo.owner}/{self.repo.name}")
+                       for text in owner_step or OWNER_STEPS[item])
+        self.out.refusals.append(Refusal(item, what, command, ui))
 
-        A refused write adds a Refusal for `item`. A 422 marks each of `unavailable_on_422` as not
-        available, with GitHub's message.
+    def _write(self, item: str, action: Action, method: str, path: str, body: dict | None = None, *,
+               unavailable_on_422: tuple[str, ...] = (), owner_step: tuple[str, str] | None = None) -> bool:
+        """Make the write and record its action; in a dry run only record it. True when it was refused.
+
+        A refused write adds a Refusal for `item`, with `owner_step` if given. A 422 marks each of
+        `unavailable_on_422` as not available, with GitHub's message.
         """
         if self.dry_run:
             self.out.actions.append(action)
-            return
+            return False
         r = self.gh.request(method, path, body)
         step = f"{action.kind} {action.target}"
         if r.status in _SETTINGS_REFUSED:
-            command, ui = (text.replace("{o}/{r}", f"{self.repo.owner}/{self.repo.name}")
-                           for text in OWNER_STEPS[item])
-            self.out.refusals.append(Refusal(item, f"{step} was refused ({_describe(r)})", command, ui))
-            return
+            self._refuse(item, f"{step} was refused ({_describe(r)})", owner_step)
+            return True
         if r.status == 422 and unavailable_on_422:
             for unavailable in unavailable_on_422:
                 self.out.unavailable[unavailable] = r.message or _describe(r)
-            return
+            return False
         if not r.ok:
             raise ApplyError(f"{step}: {_describe(r)}")
         self.out.actions.append(action)
+        return False
 
     # -- steps ---------------------------------------------------------------
 
@@ -341,9 +373,13 @@ class _SettingsSide:
         if current is None:
             self._write("G-RULESET", Action("create", target), "POST", "rulesets", desired)
             return
-        stored = self._read(f"read ruleset {current['id']}", f"rulesets/{current['id']}")
-        if stored is None or any(stored.data.get(k) != desired[k] for k in _RULESET_FIELDS):
-            self._write("G-RULESET", Action("update", target), "PUT", f"rulesets/{current['id']}", desired)
+        ruleset_id = current["id"]
+        stored = self._read(f"read ruleset {ruleset_id}", f"rulesets/{ruleset_id}")
+        sent = {k: desired[k] for k in _RULESET_FIELDS}
+        if stored is None or not _matches(sent, stored.data):
+            update = tuple(text.replace("{id}", str(ruleset_id)) for text in RULESET_UPDATE_STEP)
+            self._write("G-RULESET", Action("update", target), "PUT", f"rulesets/{ruleset_id}", desired,
+                        owner_step=update)
 
     def sync_repository_settings(self) -> None:
         """Merge settings, secret scanning with push protection, Dependabot alerts and security updates."""
@@ -360,9 +396,16 @@ class _SettingsSide:
             self._write("G-SECRET-SCANNING", Action("set", "secret scanning and push protection"), "PATCH", "",
                         _secret_scanning_body(), unavailable_on_422=("G-SECRET-SCANNING", "G-PUSH-PROTECTION"))
         alerts = self._read("read Dependabot alerts", "vulnerability-alerts")
+        alerts_refused = False
         if alerts is None or alerts.status != 204:
-            self._write("G-DEPENDABOT-ALERTS", Action("set", "Dependabot alerts"), "PUT", "vulnerability-alerts")
-        if not enabled("dependabot_security_updates"):
+            alerts_refused = self._write("G-DEPENDABOT-ALERTS", Action("set", "Dependabot alerts"), "PUT",
+                                         "vulnerability-alerts")
+        if enabled("dependabot_security_updates"):
+            return
+        if alerts_refused:     # security updates depend on the alerts, so do not attempt them
+            self._refuse("G-DEPENDABOT-UPDATES", "set Dependabot security updates was not attempted, because "
+                                                 "it needs Dependabot alerts and enabling them was refused")
+        else:
             self._write("G-DEPENDABOT-UPDATES", Action("set", "Dependabot security updates"), "PUT",
                         "automated-security-fixes")
 
@@ -412,8 +455,10 @@ def reconcile(gh: GitHub, m: Manifest, repo: RepoIdentity, paths: Paths, *, dry_
     """The issues side, then the settings side, with their outcomes merged.
 
     The lock is loaded from and saved to the session state as it changes. Unless this is a dry run, the
-    features found not available are merged into unavailable.json. Without an ADR (possible only in a
-    plan), the epic bodies point at the ADR_PLACEHOLDER path.
+    features found not available are merged into unavailable.json, after dropping what was stored for
+    the SETTINGS_ITEMS, which this completed run has settled afresh. An error raised on either side
+    leaves unavailable.json as it was. Without an ADR (possible only in a plan), the epic bodies point
+    at the ADR_PLACEHOLDER path.
     """
     issues = reconcile_issues(gh, m, load_lock(paths), find_adr(paths) or ADR_PLACEHOLDER, dry_run=dry_run,
                               save=lambda lock: save_lock(paths, lock))
@@ -421,5 +466,6 @@ def reconcile(gh: GitHub, m: Manifest, repo: RepoIdentity, paths: Paths, *, dry_
     out = Outcome(issues.actions + settings.actions, issues.refusals + settings.refusals,
                   {**issues.unavailable, **settings.unavailable}, issues.orphans + settings.orphans)
     if not dry_run:
-        save_unavailable(paths, {**load_unavailable(paths), **out.unavailable})
+        kept = {k: v for k, v in load_unavailable(paths).items() if k not in SETTINGS_ITEMS}
+        save_unavailable(paths, {**kept, **out.unavailable})
     return out

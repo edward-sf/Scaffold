@@ -5,9 +5,32 @@ from pathlib import Path
 
 from dev.fake_github import FakeGitHub
 from dev.tests.helpers import client, fixture_manifest, make_instance
-from firstsession.apply import reconcile_settings
+from firstsession.apply import Action, reconcile_settings
 from firstsession.desired import MERGE_SETTINGS
 from firstsession.state import RepoIdentity
+
+
+def add_github_extras(fake):
+    """Fields GitHub may return that the tool does not send, with the rules in another order."""
+    r = fake.rulesets[1]
+    r.update({"source_type": "Repository", "source": "octo/demo"})
+    for rule in r["rules"]:
+        if rule["type"] == "pull_request":
+            rule["parameters"].update({"allowed_merge_methods": ["squash"], "required_reviewers": [],
+                                       "require_extra_approval_for_unattributed_changes": False})
+        if rule["type"] == "required_status_checks":
+            rule["parameters"]["do_not_enforce_on_create"] = False
+            for check in rule["parameters"]["required_status_checks"]:
+                check["integration_id"] = 15368
+            rule["parameters"]["required_status_checks"].reverse()
+    r["rules"].reverse()
+
+
+def rule(fake, kind):
+    return next(r for r in fake.rulesets[1]["rules"] if r["type"] == kind)
+
+
+def writes(fake): return [(m, p) for m, p, b in fake.calls if m != "GET"]
 
 
 class ApplySettings(unittest.TestCase):
@@ -41,9 +64,41 @@ class ApplySettings(unittest.TestCase):
     def test_refused_steps_continue_with_owner_instructions(self):
         fake = FakeGitHub(); fake.refuse |= {("POST", "rulesets"), ("PUT", "vulnerability-alerts")}
         out = self.go(fake)
-        self.assertEqual([r.item for r in out.refusals], ["G-RULESET", "G-DEPENDABOT-ALERTS"])
+        self.assertEqual([r.item for r in out.refusals], ["G-RULESET", "G-DEPENDABOT-ALERTS", "G-DEPENDABOT-UPDATES"])
         self.assertEqual(out.refusals[0].command,
                          "gh api -X POST repos/octo/demo/rulesets --input scaffold/session/protect-main.json")
+        self.assertTrue(fake.handle("GET", "private-vulnerability-reporting", None)[1]["enabled"])
+
+    def test_refused_ruleset_update_gives_the_update_command(self):
+        fake = FakeGitHub(); self.go(fake); fake.rulesets[1]["enforcement"] = "disabled"
+        fake.refuse.add(("PUT", "rulesets/")); out = self.go(fake)
+        self.assertEqual([(r.item, r.command, r.ui) for r in out.refusals], [(
+            "G-RULESET",
+            "gh api -X PUT repos/octo/demo/rulesets/1 --input scaffold/session/protect-main.json",
+            "Settings → Rules → Rulesets → Protect main: change it to match scaffold/session/protect-main.json")])
+
+    def test_fields_github_adds_are_ignored(self):
+        fake = FakeGitHub(); self.go(fake); add_github_extras(fake); fake.calls.clear(); out = self.go(fake)
+        self.assertEqual((writes(fake), out.actions), ([], []))
+
+    def test_a_changed_value_we_send_is_put_back_despite_the_extras(self):
+        def fewer_approvals(fake): rule(fake, "pull_request")["parameters"]["required_approving_review_count"] = 1
+        def no_secret_scan(fake):
+            checks = rule(fake, "required_status_checks")["parameters"]["required_status_checks"]
+            checks[:] = [c for c in checks if c["context"] != "Secret scan"]
+        for change in (fewer_approvals, no_secret_scan):
+            with self.subTest(change.__name__):
+                fake = FakeGitHub(); self.go(fake); add_github_extras(fake); change(fake); fake.calls.clear()
+                out = self.go(fake)
+                self.assertEqual(writes(fake), [("PUT", "rulesets/1")])
+                self.assertEqual(out.actions, [Action("update", 'ruleset "Protect main"')])
+
+    def test_security_updates_wait_for_refused_alerts(self):
+        fake = FakeGitHub(); fake.refuse.add(("PUT", "vulnerability-alerts")); out = self.go(fake)
+        self.assertNotIn(("PUT", "automated-security-fixes"), writes(fake))
+        self.assertEqual([r.item for r in out.refusals], ["G-DEPENDABOT-ALERTS", "G-DEPENDABOT-UPDATES"])
+        self.assertEqual(out.refusals[1].command, "gh api -X PUT repos/octo/demo/automated-security-fixes")
+        self.assertEqual(out.refusals[1].ui, "Settings → Advanced Security: enable Dependabot security updates")
         self.assertTrue(fake.handle("GET", "private-vulnerability-reporting", None)[1]["enabled"])
 
     def test_private_repo_without_paid_features(self):
