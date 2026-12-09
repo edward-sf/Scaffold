@@ -10,6 +10,7 @@ from pathlib import Path
 from dev.fake_github import FakeGitHub
 
 SHIM = Path(__file__).resolve().parents[1] / "fakegh/gh"
+TOKENS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
 
 
 class ShimCase(unittest.TestCase):
@@ -25,8 +26,11 @@ class ShimCase(unittest.TestCase):
         return FakeGitHub.load(json.loads(self.state.read_text()))
 
     def gh(self, *args: str, stdin: str = "") -> subprocess.CompletedProcess:
-        return subprocess.run([str(SHIM), *args], cwd=self.dir, input=stdin, text=True, capture_output=True,
-                              env={**os.environ, "FAKE_GH_STATE": str(self.state)})
+        """The shim, with the environment a rehearsal's env.txt sets up."""
+        env = {name: value for name, value in os.environ.items() if name not in TOKENS}
+        env.update(FAKE_GH_STATE=str(self.state), GH_REPO="octo/demo", GH_HOST="fake.invalid",
+                   GH_CONFIG_DIR=str(self.dir / "gh-config"))
+        return subprocess.run([str(SHIM), *args], cwd=self.dir, input=stdin, text=True, capture_output=True, env=env)
 
     def call(self, *args: str, stdin: str = "") -> tuple:
         """The (method, path, body) the fake received from `gh <args>`, which must succeed."""
@@ -105,6 +109,15 @@ class Options(ShimCase):
                 self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
                 self.assertIn(named, done.stderr)
         self.assertEqual(len(self.fake().calls), 1)                         # none of them reached the fake
+
+    def test_a_state_that_cannot_be_read_exits_2_with_one_line(self):
+        for text in ("not JSON", '{"owner": "octo"}'):
+            with self.subTest(text=text):
+                self.state.write_text(text)
+                done = self.gh("api", "repos/octo/demo/issues/1")
+                self.assertEqual((done.returncode, done.stdout), (2, ""))
+                self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
+                self.assertIn("fake gh: cannot load", done.stderr)
 
 
 class PrSpecCommands(ShimCase):
