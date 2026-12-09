@@ -14,6 +14,7 @@ from dev.tests.helpers import FIXTURES, write_valid_docs
 from firstsession.paths import Paths
 
 DEV = Path(__file__).resolve().parents[1]
+TITLE = "docs: establish product spec and roadmap"
 
 
 def child_env() -> dict[str, str]:
@@ -72,12 +73,22 @@ class EndToEnd(unittest.TestCase):
             expect(0, "record", "gate", "2", "--text", "Approved.")
             expect(0, "apply")
             expect(0, "render")
-            state = FakeGitHub.load(json.loads((dest / "gh-state.json").read_text()))
-            state.add_pull(6, "docs: establish product spec and roadmap", "docs/first-session")
-            (dest / "gh-state.json").write_text(json.dumps(state.dump()))
-            expect(0, "record", "pr", "6")
-            commit("docs: establish product spec and roadmap")
+            gh = shutil.which("gh", path=env["PATH"])
+            self.assertEqual(gh, str(DEV / "fakegh/gh"))                       # never the real gh
+            body = dest / "pr-body.md"                                          # outside the repository
+            body.write_text("Establishes the product's direction.\n")
+            opened = run(gh, "api", "-X", "POST", "repos/octo/demo/pulls", "-f", f"title={TITLE}",
+                         "-f", "head=docs/first-session", "-f", "base=main", "-F", f"body=@{body}")
+            self.assertEqual(opened.returncode, 0, opened.stderr)
+            number = json.loads(opened.stdout)["number"]
+            expect(0, "record", "pr", str(number))
+            commit(TITLE)
             self.assertIn("35 passed, 0 failed", expect(0, "check").stdout)
+            body.write_text(expect(0, "check", "--format", "markdown").stdout)
+            updated = run(gh, "api", "-X", "PATCH", f"repos/octo/demo/pulls/{number}", "-F", f"body=@{body}")
+            self.assertEqual(updated.returncode, 0, updated.stderr)
+            state = FakeGitHub.load(json.loads((dest / "gh-state.json").read_text()))
+            self.assertEqual(state.pulls[number]["body"], body.read_text())
             expect(0, "finish")
             tracked = run("git", "ls-files").stdout.split()
             self.assertFalse([t for t in tracked if t.startswith("scaffold/") or t.endswith("first-session.yml")])

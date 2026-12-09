@@ -97,9 +97,52 @@ class Fake(unittest.TestCase):
         with self.assertRaises(GhError):
             f.handle("PATCH", "issues/1", {"title": "c"})
 
+    def test_opening_a_pull_request(self):
+        f = FakeGitHub(); f.handle("POST", "issues", {"title": "epic"})
+        opened = {"title": "docs: a", "head": "docs/first-session", "base": "main"}
+        s, d = f.handle("POST", "pulls", {**opened, "body": "Hi"})
+        self.assertEqual((s, d["number"], d["state"], d["head"]["ref"], d["base"]["ref"], d["body"]),
+                         (201, 2, "open", "docs/first-session", "main", "Hi"))
+        self.assertRegex(d["head"]["sha"], r"^[0-9a-f]{40}$")
+        self.assertEqual(f.pulls[2]["body"], "Hi")
+        self.assertIsNone(f.handle("POST", "pulls", {"title": "b", "head": "docs/b", "base": "main"})[1]["body"])
+        self.assertEqual(f.handle("GET", "issues/2", None)[1]["body"], "Hi")
+        self.assertEqual(f.handle("POST", "pulls", {"title": "c", "base": "main"})[0], 422)        # no head
+        self.assertEqual(f.handle("POST", "pulls", opened)[0], 422)                                # already open
+
+    def test_updating_and_listing_pull_requests(self):
+        f = FakeGitHub(); f.handle("POST", "pulls", {"title": "a", "head": "docs/a", "base": "main"})
+        s, d = f.handle("PATCH", "pulls/1", {"title": "docs: b", "body": "report"})
+        self.assertEqual((s, d["title"], d["body"], f.pulls[1]["body"]), (200, "docs: b", "report", "report"))
+        self.assertEqual(f.handle("PATCH", "pulls/9", {"body": "x"})[0], 404)
+        self.assertEqual(f.handle("PATCH", "pulls/1", {"state": "closed"})[1]["state"], "closed")
+        self.assertEqual(f.handle("POST", "pulls", {"title": "c", "head": "docs/a", "base": "main"})[0], 201)
+        f.handle("POST", "pulls", {"title": "d", "head": "docs/d", "base": "main"})
+
+        def listed(query: str) -> list[int]:
+            return [p["number"] for p in f.handle("GET", f"pulls?{query}", None)[1]]
+        self.assertEqual(listed(""), [2, 3])
+        self.assertEqual(listed("state=closed"), [1])
+        self.assertEqual(listed("state=all&head=octo:docs/a"), [1, 2])
+        self.assertEqual(listed("head=octo:docs/a"), [2])
+        self.assertEqual(listed("head=other:docs/a"), [])
+
+    def test_branches_are_created_then_moved(self):
+        f = FakeGitHub(); ref, first, second = "refs/heads/docs/first-session", "1" * 40, "2" * 40
+        s, d = f.handle("POST", "git/refs", {"ref": ref, "sha": first})
+        self.assertEqual((s, d["ref"], d["object"]["sha"]), (201, ref, first))
+        self.assertEqual(f.handle("POST", "git/refs", {"ref": ref, "sha": second})[0], 422)               # exists
+        self.assertEqual(f.handle("POST", "git/refs", {"ref": "refs/heads/x", "sha": "abc"})[0], 422)     # not a sha
+        s, d = f.handle("PATCH", "git/refs/heads/docs/first-session", {"sha": second})
+        self.assertEqual((s, d["object"]["sha"], f.refs), (200, second, {ref: second}))
+        self.assertEqual(f.handle("PATCH", "git/refs/heads/missing", {"sha": second})[0], 422)
+
     def test_dump_and_load_round_trip(self):
         f = FakeGitHub(); f.handle("POST", "issues", {"title": "a"})
-        self.assertEqual(FakeGitHub.load(f.dump()).issues[1]["title"], "a")
+        f.handle("POST", "pulls", {"title": "b", "head": "docs/b", "base": "main", "body": "x"})
+        f.handle("POST", "git/refs", {"ref": "refs/heads/docs/b", "sha": "1" * 40})
+        loaded = FakeGitHub.load(f.dump())
+        self.assertEqual((loaded.issues[1]["title"], loaded.pulls[2]["body"], loaded.refs), ("a", "x", f.refs))
 
     def test_shim_round_trip(self):
         with tempfile.TemporaryDirectory() as d:

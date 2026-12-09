@@ -62,7 +62,9 @@ export GH_REPO=octo/demo
 
 Run them, or `. <dest>/env.txt`, in the shell the session uses, then work in `<dest>/repo`. `gh` is then the stand-in in `fakegh/`, which answers from `gh-state.json` and saves every change back to it.
 
-The fake accepts every write: the credential has admin rights and nothing is refused, so no step reaches "Needs the owner". A `--private` repository has no paid security features, so secret scanning, push protection and private vulnerability reporting are not available there, and code scanning cannot run. The stand-in answers only the `gh api` calls the tool makes, so the docs pull request cannot be opened through it: add one to the state with `FakeGitHub.add_pull`, as `tests/test_e2e.py` does, and record its number. That test runs a whole first session this way, from `init` to `finish`.
+The fake accepts every write: the credential has admin rights and nothing is refused, so no step reaches "Needs the owner". A `--private` repository has no paid security features, so secret scanning, push protection and private vulnerability reporting are not available there, and code scanning cannot run.
+
+The stand-in takes `gh api [options] <path>` for any path under `repos/`, with `-X`, `-f`, `-F` (`@file` and `@-` included), `--input`, `-i` and `-H`, as `gh` does. So the agent opens the docs pull request and updates its body itself, with the commands in `specs/pr.md`, and nothing is added to the state by hand. The owner's commands there, which create and move `docs/first-session`, work too, but the fake knows nothing of what is pushed to `origin.git` and cannot tell a fast-forward. Any other command or option, such as `gh pr create` or `--jq`, exits 2 and says what is not supported. `tests/test_e2e.py` runs a whole first session this way, from `init` to `finish`.
 
 ## What this credential could do
 

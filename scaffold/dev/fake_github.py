@@ -2,6 +2,7 @@
 
 import copy
 import json
+import re
 from http import HTTPStatus
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -9,8 +10,10 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from firstsession.github import GhError
 
 PULL_HEAD_SHA = "0123456789abcdef0123456789abcdef01234567"
+_SHA = re.compile(r"[0-9a-f]{40}")
 NOT_FOUND = (404, {"message": "Not Found"})
 INVALID = (422, {"message": "Validation Failed"})
+NOT_AN_OBJECT = (400, {"message": "fake GitHub: the request body is not a JSON object"})
 REFUSED = "Resource not accessible by integration"
 NO_SECRET_SCANNING = "Secret scanning is not available for this repository."
 NO_CODE_SCANNING = "Code Security must be enabled for this repository to use code scanning."
@@ -80,6 +83,7 @@ class FakeGitHub:
         self.sub_issues: dict[int, list[int]] = {}
         self.rulesets: dict[int, dict] = {}
         self.pulls: dict[int, dict] = {}
+        self.refs: dict[str, str] = {}            # "refs/heads/<branch>" -> sha, only those made through the API
         self.vulnerability_alerts = False
         self.private_vulnerability_reporting = False
         self.repo_settings: dict = {
@@ -106,12 +110,14 @@ class FakeGitHub:
     # -- state helpers -------------------------------------------------------
 
     def add_pull(self, number: int, title: str, head_ref: str, state: str = "open",
-                 milestone: int | None = None) -> None:
+                 milestone: int | None = None, *, base_ref: str = "main", body: str | None = None) -> None:
         self.pulls[number] = {
             "number": number,
             "title": title,
+            "body": body,
             "state": state,
             "head": {"ref": head_ref, "sha": PULL_HEAD_SHA},
+            "base": {"ref": base_ref},
             "milestone": self._milestone_ref(milestone),
         }
 
@@ -125,7 +131,7 @@ class FakeGitHub:
 
     def _pull_as_issue(self, pull: dict) -> dict:
         n = pull["number"]
-        return {"number": n, "id": 1000 + n, "title": pull["title"], "body": None,
+        return {"number": n, "id": 1000 + n, "title": pull["title"], "body": pull.get("body"),
                 "state": pull["state"], "labels": [], "milestone": pull["milestone"],
                 "pull_request": {"url": f"https://api.github.com/repos/{self.owner}/{self.repo}/pulls/{n}"}}
 
@@ -168,6 +174,8 @@ class FakeGitHub:
         return status, copy.deepcopy(data)
 
     def _route(self, method: str, parts: list[str], query: dict, body: dict) -> tuple[int, Any]:
+        if parts[:2] == ["git", "refs"]:
+            return self._git_ref(method, parts[2:], body)
         route = (method, len(parts), parts[0] if parts else "")
         tail = parts[1:]
         handlers = {
@@ -197,7 +205,10 @@ class FakeGitHub:
                 lambda: (200, {"enabled": self.private_vulnerability_reporting}),
             ("PUT", 1, "private-vulnerability-reporting"): lambda: self._set("private_vulnerability_reporting"),
             ("GET", 2, "code-scanning"): lambda: self._get_code_scanning_alerts(tail[0]),
+            ("GET", 1, "pulls"): lambda: self._get_pulls(query),
+            ("POST", 1, "pulls"): lambda: self._post_pull(body),
             ("GET", 2, "pulls"): lambda: self._get_pull(tail[0]),
+            ("PATCH", 2, "pulls"): lambda: self._patch_pull(tail[0], body),
         }
         handler = handlers.get(route)
         return handler() if handler else NOT_FOUND
@@ -374,6 +385,54 @@ class FakeGitHub:
         pull = self.pulls.get(_int(n))
         return (200, pull) if pull else NOT_FOUND
 
+    def _get_pulls(self, query: dict) -> tuple[int, Any]:
+        """Filtered by `state` (default open) and by `head`, as `owner:branch` or a bare branch."""
+        state = query.get("state", "open")
+        owner, _, ref = query.get("head", "").rpartition(":")
+        found = [p for _, p in sorted(self.pulls.items()) if (state == "all" or p["state"] == state)
+                 and (not ref or (p["head"]["ref"] == ref and owner in ("", self.owner)))]
+        return 200, _page(found, query)
+
+    def _post_pull(self, body: dict) -> tuple[int, Any]:
+        """An open pull request numbered with the issues. The fake has no branches: the head is not looked up."""
+        title, head, base = body.get("title"), body.get("head"), body.get("base")
+        if not (title and isinstance(head, str) and head and base):
+            return INVALID
+        ref = head.removeprefix(f"{self.owner}:")
+        if any(p["state"] == "open" and p["head"]["ref"] == ref for p in self.pulls.values()):
+            return INVALID
+        number = max(set(self.issues) | set(self.pulls), default=0) + 1
+        self.add_pull(number, title, ref, base_ref=base, body=body.get("body"))
+        return 201, self.pulls[number]
+
+    def _patch_pull(self, n: str, body: dict) -> tuple[int, Any]:
+        pull = self.pulls.get(_int(n))
+        if pull is None:
+            return NOT_FOUND
+        if body.get("state", "open") not in ("open", "closed"):
+            return INVALID
+        pull.update({key: body[key] for key in ("title", "body", "state") if key in body})
+        return 200, pull
+
+    # -- branches ------------------------------------------------------------
+
+    def _git_ref(self, method: str, name: list[str], body: dict) -> tuple[int, Any]:
+        """POST git/refs creates a ref; PATCH git/refs/<name> moves one made that way. The fake has no commits, so
+        a sha is checked for its form only and a move is never refused as not a fast-forward."""
+        if method == "POST" and not name:
+            ref, status = body.get("ref"), 201
+            valid = isinstance(ref, str) and ref.startswith("refs/") and ref.count("/") >= 2 and ref not in self.refs
+        elif method == "PATCH" and name:
+            ref, status = "/".join(["refs", *name]), 200
+            valid = ref in self.refs
+        else:
+            return NOT_FOUND
+        sha = body.get("sha")
+        if not (valid and isinstance(sha, str) and _SHA.fullmatch(sha)):
+            return INVALID
+        self.refs[ref] = sha
+        return status, {"ref": ref, "object": {"type": "commit", "sha": sha}}
+
     # -- the gh command line -------------------------------------------------
 
     def runner(self, argv: list[str], stdin: str | None) -> tuple[int, str, str]:
@@ -382,9 +441,16 @@ class FakeGitHub:
         if len(argv) == 8 and argv[6:] != ["--input", "-"]:
             return 1, "", f"fake gh: unsupported call {argv}"
         method, target = argv[4], argv[5]
-        body = json.loads(stdin) if len(argv) == 8 else None
+        body = None
+        if len(argv) == 8:
+            try:
+                body = json.loads(stdin or "")
+            except json.JSONDecodeError:
+                pass
         base = f"repos/{self.owner}/{self.repo}"
-        if target == base:
+        if len(argv) == 8 and not isinstance(body, dict):
+            status, data = NOT_AN_OBJECT
+        elif target == base:
             status, data = self.handle(method, "", body)
         elif target.startswith(base + "/"):
             status, data = self.handle(method, target[len(base) + 1:], body)
@@ -408,7 +474,7 @@ class FakeGitHub:
             "fail_after": [[m, p, n, self.fail_after.succeeded[(m, p)]]
                            for (m, p), n in self.fail_after.items()],
             "calls": [list(c) for c in self.calls],
-            "labels": self.labels, "repo_settings": self.repo_settings,
+            "labels": self.labels, "refs": self.refs, "repo_settings": self.repo_settings,
             "vulnerability_alerts": self.vulnerability_alerts,
             "private_vulnerability_reporting": self.private_vulnerability_reporting,
         }
@@ -427,6 +493,7 @@ class FakeGitHub:
             fake.fail_after.succeeded[(m, p)] = succeeded
         fake.calls = [tuple(c) for c in data["calls"]]
         fake.labels = data["labels"]
+        fake.refs = data["refs"]
         fake.repo_settings = data["repo_settings"]
         fake.vulnerability_alerts = data["vulnerability_alerts"]
         fake.private_vulnerability_reporting = data["private_vulnerability_reporting"]
