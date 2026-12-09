@@ -16,7 +16,9 @@ class Templates(unittest.TestCase):
     def test_contributing_states_atomicity_and_branch_ownership(self):
         text = (self.T / "CONTRIBUTING.md").read_text()
         for s in ["Each sub-issue is sized for one or two focused pull requests.",
-                  "No branch carries work for two issues.", "Each pull request closes exactly one sub-issue."]:
+                  "No branch carries work for two issues.", "Each pull request addresses exactly one sub-issue.",
+                  "The pull request that completes it uses `Closes #<number>`; when a sub-issue needs a second "
+                  "pull request, the earlier one uses `Refs #<number>`."]:
             self.assertIn(s, text)
 
     def test_markers(self):

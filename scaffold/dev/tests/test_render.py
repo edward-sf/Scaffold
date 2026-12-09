@@ -8,6 +8,7 @@ from pathlib import Path
 
 from dev.tests.helpers import FIXTURES, LOCK, REPO, fixture_manifest, make_instance
 from firstsession.cli import main
+from firstsession.manifest import Area
 from firstsession.render import DERIVED, INSTALL_ONCE, TemplateError, fill, render_all, roadmap
 from firstsession.state import Lock, save_lock
 
@@ -35,13 +36,28 @@ class Render(unittest.TestCase):
         m = dataclasses.replace(m, phases=(dataclasses.replace(m.phases[0], issues=(m.phases[0].issues[0], issue)), m.phases[1]))
         self.assertIn(f"— {title}\n", roadmap(m, REPO, LOCK))
 
+    def test_chart_labels_escape_quotes_and_entities(self):
+        m = fixture_manifest(); name = 'The "core" loop #amp;'
+        m = dataclasses.replace(m, phases=(dataclasses.replace(m.phases[0], name=name), m.phases[1]))
+        text = roadmap(m, REPO, LOCK)
+        self.assertIn('M1["v0.1.0 (#1)\\nThe #quot;core#quot; loop #35;amp;"]', text)
+        self.assertIn(f"## Phase 1 — `v0.1.0`: {name} ([#1]", text)
+
+    def test_bug_report_description_takes_any_project_name(self):
+        m = fixture_manifest(); name = "Lendwell: tools #2"
+        m = dataclasses.replace(m, project=dataclasses.replace(m.project, name=name))
+        text = fill((Path(__file__).resolve().parents[2] / "templates/ISSUE_TEMPLATE/bug_report.yml").read_text(), m, REPO)
+        self.assertIn(f"\ndescription: >-\n  Report a bug in {name}\nlabels:", text)
+
     def test_render_all(self):
+        m = fixture_manifest(); m = dataclasses.replace(m, areas=(*m.areas, Area("cafe", "Café ☕ and 🔧 repairs")))
         with tempfile.TemporaryDirectory() as d:
-            p = make_instance(Path(d)); written = render_all(fixture_manifest(), REPO, LOCK, p)
+            p = make_instance(Path(d)); written = render_all(m, REPO, LOCK, p)
             self.assertEqual(sorted(written), sorted([*DERIVED, *INSTALL_ONCE]))
             self.assertEqual((p.root / ".github/CODEOWNERS").read_text().splitlines()[-1], "* @octo")
-            self.assertIn('        - "booking: Catalogue, reservations and returns"',
-                          (p.root / ".github/ISSUE_TEMPLATE/bug_report.yml").read_text())
+            bug_report = (p.root / ".github/ISSUE_TEMPLATE/bug_report.yml").read_text(encoding="utf-8")
+            self.assertIn('        - "booking: Catalogue, reservations and returns"', bug_report)
+            self.assertIn('        - "cafe: Café ☕ and 🔧 repairs"', bug_report)
             self.assertIn("https://github.com/octo/demo/security/advisories/new",
                           (p.root / ".github/ISSUE_TEMPLATE/config.yml").read_text())
             self.assertIn("Lendwell", (p.root / "CONTRIBUTING.md").read_text())

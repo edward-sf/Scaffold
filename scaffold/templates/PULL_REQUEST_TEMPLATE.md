@@ -2,7 +2,7 @@
 <!-- Briefly describe what this PR changes and why. -->
 
 ## Linked Issue
-<!-- Use "Closes #<number>" for sub-issues this PR completes, or "Refs #<number>" for partial progress. -->
+<!-- Use `Closes #<number>` for the sub-issue this PR completes, or `Refs #<number>` if a later PR will complete it. -->
 Closes #
 
 ## Type of Change

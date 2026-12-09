@@ -30,6 +30,11 @@ class TemplateError(Exception):
     """A template holds a token that `fill` does not know."""
 
 
+def _chart_text(text: str) -> str:
+    """Text for a quoted Mermaid label: `#` and `"` become entity codes, which Mermaid shows as the characters."""
+    return text.replace("#", "#35;").replace('"', "#quot;")
+
+
 def roadmap(m: Manifest, repo: RepoIdentity, lock: Lock) -> str:
     """`docs/ROADMAP.md`. Issue and milestone references appear only where the lock has a number."""
     ga, url, phases = MILESTONE_TITLE, repo.html_url, m.phases
@@ -54,7 +59,7 @@ def roadmap(m: Manifest, repo: RepoIdentity, lock: Lock) -> str:
     for i, p in enumerate(phases, 1):
         n = number(p.version)
         label = p.version if n is None else f"{p.version} (#{n})"
-        nodes.append(f'M{i}["{label}\\n{p.name}"]')
+        nodes.append(f'M{i}["{label}\\n{_chart_text(p.name)}"]')
     out.append(f"    {nodes[0]} --> {nodes[1]}")
     out += [f"    M{i} --> {node}" for i, node in enumerate(nodes[2:], 2)]
     out += ["```", ""]
@@ -77,7 +82,8 @@ def roadmap(m: Manifest, repo: RepoIdentity, lock: Lock) -> str:
 def fill(template_text: str, m: Manifest, repo: RepoIdentity) -> str:
     """Replace `{{owner}}`, `{{repo}}`, `{{name}}` and `{{areas}}`; raise TemplateError on any other token."""
     values = {"owner": repo.owner, "repo": repo.name, "name": m.project.name,
-              "areas": "\n".join("        - " + json.dumps(f"{a.name}: {a.description}") for a in m.areas)}
+              "areas": "\n".join("        - " + json.dumps(f"{a.name}: {a.description}", ensure_ascii=False)
+                                 for a in m.areas)}
 
     def replace(match: re.Match) -> str:
         if match.group(1) not in values:

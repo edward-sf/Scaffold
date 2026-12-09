@@ -25,11 +25,13 @@ All feature and maintenance branches must follow:
 <type>/<issue-number>-<short-kebab-summary>
 ```
 
-For small maintenance or documentation tasks without a dedicated issue, `<issue-number>-` may be omitted:
+For small maintenance or documentation changes that have no sub-issue, and only for those, `<issue-number>-` is omitted:
 
 ```text
 <type>/<short-kebab-summary>
 ```
+
+A pull request from such a branch closes no issue.
 
 ### Allowed Prefixes (`<type>`)
 
@@ -77,7 +79,7 @@ All pre-GA work is tracked under the single **`v1.0.0`** GitHub Milestone:
 - **Sub-Issues:** Linked natively under their parent phase issue.
 - **Linking PRs:** Reference the sub-issue in your PR description using `Closes #<number>` (so merging closes the sub-issue automatically and updates parent progress).
 
-Each sub-issue is sized for one or two focused pull requests. Each sub-issue owns one branch, named `<type>/<issue-number>-<short-kebab-summary>`. No branch carries work for two issues. Each pull request closes exactly one sub-issue.
+Each sub-issue is sized for one or two focused pull requests. Each sub-issue owns one branch, named `<type>/<issue-number>-<short-kebab-summary>`. No branch carries work for two issues. Each pull request addresses exactly one sub-issue. The pull request that completes it uses `Closes #<number>`; when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`.
 
 ---
 
@@ -86,7 +88,7 @@ Each sub-issue is sized for one or two focused pull requests. Each sub-issue own
 Before requesting review or merging a PR, verify:
 
 1. Branch name and PR title pass the `PR Conventions` check.
-2. PR links the relevant issue (`Closes #N` or `Refs #N`).
+2. PR links its one sub-issue with `Closes #N`, or `Refs #N` if a later PR will complete it.
 3. Tests cover both happy paths and failure/edge cases, and pass.
 
 <!-- scaffold:write documents.md#contributing-invariants -->
