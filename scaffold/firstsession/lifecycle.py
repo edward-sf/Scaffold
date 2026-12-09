@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from firstsession import check, report
 from firstsession.git import Git
 from firstsession.github import GhError, GhMissing, GitHub, Runner
-from firstsession.markers import find_markers, strip_banner
+from firstsession.markers import BANNER_BEGIN, BANNER_END, find_markers, strip_banner
 from firstsession.paths import Paths
 from firstsession.state import NotInitialised, RepoIdentity, load_repo, save_repo
 
@@ -137,13 +137,16 @@ def finish(paths: Paths, runner: Runner) -> int:
 
 
 def _markers(paths: Paths, tracked: list[str]) -> list[str]:
-    """`<path>:<line>: <text>` of every marker line in the tracked files."""
+    """`<path>:<line>: <text>` of every marker line in the tracked files, in line order. Once the banner has been
+    stripped, a banner line that is left counts as a marker too: no trace of the first session may survive."""
     found = []
     for rel in tracked:
         path = paths.root / rel
         if path.is_file():
             text = path.read_text(encoding="utf-8", errors="replace")
-            found += [f"{rel}:{n}: {line.strip()}" for n, line in find_markers(text)]
+            banner = [(n, line) for n, line in enumerate(text.splitlines(), 1)
+                      if line.strip() in (BANNER_BEGIN, BANNER_END)]
+            found += [f"{rel}:{n}: {line.strip()}" for n, line in sorted(banner + find_markers(text))]
     return found
 
 

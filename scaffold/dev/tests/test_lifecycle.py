@@ -13,6 +13,7 @@ from dev.tests.helpers import make_instance
 from firstsession.cli import main
 from firstsession.git import Git
 from firstsession.lifecycle import finish, init
+from firstsession.markers import BANNER_BEGIN, BANNER_END
 from firstsession.state import RepoIdentity, load_repo, save_repo, save_unavailable
 
 IDENTITY = (("user.name", "Scaffold Tests"), ("user.email", "tests@example.invalid"), ("commit.gpgsign", "false"))
@@ -128,6 +129,16 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
         g = Git(self.p.root); g.run("rm", "-q", ".github/workflows/codeql.yml"); g.run("add", "-A"); g.run("commit", "-qm", "ci: drop codeql")
         with captured():
             self.assertEqual(finish(self.p, self.fake.runner), 0)
+
+    def test_a_banner_that_survives_aborts(self):
+        agents = self.p.root / "AGENTS.md"
+        agents.write_text("".join(line for line in agents.read_text().splitlines(keepends=True) if line.strip() != BANNER_END))
+        g = Git(self.p.root); g.run("commit", "-qam", "docs: lose the banner's end"); head = g.run("rev-parse", "HEAD").stdout
+        with captured() as (_, err):
+            self.assertEqual(finish(self.p, self.fake.runner), 1)
+        self.assertIn(f"AGENTS.md:1: {BANNER_BEGIN}", err.getvalue())
+        self.assertEqual(g.run("rev-parse", "HEAD").stdout, head); self.assertTrue(g.is_clean())
+        self.assertTrue((self.p.scaffold / "first-session").is_file()); self.assertIn(BANNER_BEGIN, agents.read_text())
 
     def test_a_commit_git_refuses_puts_everything_back(self):
         g = Git(self.p.root); head = g.run("rev-parse", "HEAD").stdout

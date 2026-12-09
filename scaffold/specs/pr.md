@@ -98,7 +98,7 @@ The workflow job `First-session readiness` runs the same check on the pull reque
 Update the report in the body whenever it changes:
 
 - after the owner completes a refused step, run `scaffold/first-session check` again;
-- when the check reports a repository setting as unverified, because your credential could not read it, and the owner tells you they have turned it on, record their words with `scaffold/first-session record confirm <ID> --text "<the owner's words>"`, where the ID is the setting's, such as `G-DEPENDABOT-ALERTS`, and run the check again; the item is then reported as confirmed by the owner, never as verified. `record confirm` takes only the seven repository settings: `G-RULESET`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING`;
+- only the seven repository settings `G-RULESET`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING` can be confirmed by the owner, and only after the owner has turned the setting on. When the check reports one of them as unverified and the owner confirms it is on, record their words with `scaffold/first-session record confirm <ID> --text "<the owner's words>"` and run the check again; the item is then reported as confirmed by the owner, never as verified. No other item can be confirmed: an unverified item outside these seven must be read;
 - after `finish`, replace the report with the final one it prints.
 
 Update the body through the REST API as well:
