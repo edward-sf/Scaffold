@@ -1,0 +1,172 @@
+"""The command line of scaffold/first-session.
+
+Exit codes: 0 success; 1 a check fails, `finish` refuses, or `apply` hits an error; 2 a usage or
+precondition error. Each subcommand has an `args_<name>` function that defines its arguments and a
+`cmd_<name>(args, paths, runner) -> int` handler, registered in COMMANDS.
+"""
+
+import argparse
+import sys
+from datetime import datetime, timezone
+
+from firstsession.deliverables import by_id
+from firstsession.github import Runner, run_gh
+from firstsession.paths import Paths
+from firstsession.state import (Approval, NotInitialised, load_approvals, load_lock, load_repo,
+                                save_approvals, save_lock)
+
+
+def usage_error(message: str) -> int:
+    print(f"first-session: {message}", file=sys.stderr)
+    return 2
+
+
+def not_implemented(name: str) -> int:
+    print(f"first-session {name}: not implemented", file=sys.stderr)
+    return 2
+
+
+# -- init ----------------------------------------------------------------------
+
+def args_init(p: argparse.ArgumentParser) -> None:
+    pass
+
+
+def cmd_init(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
+    return not_implemented("init")
+
+
+# -- plan ----------------------------------------------------------------------
+
+def args_plan(p: argparse.ArgumentParser) -> None:
+    pass
+
+
+def cmd_plan(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
+    return not_implemented("plan")
+
+
+# -- apply ---------------------------------------------------------------------
+
+def args_apply(p: argparse.ArgumentParser) -> None:
+    pass
+
+
+def cmd_apply(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
+    return not_implemented("apply")
+
+
+# -- render --------------------------------------------------------------------
+
+def args_render(p: argparse.ArgumentParser) -> None:
+    pass
+
+
+def cmd_render(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
+    return not_implemented("render")
+
+
+# -- check ---------------------------------------------------------------------
+
+def args_check(p: argparse.ArgumentParser) -> None:
+    pass
+
+
+def cmd_check(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
+    return not_implemented("check")
+
+
+# -- record --------------------------------------------------------------------
+
+def _positive_int(value: str) -> int:
+    if not value.isdigit() or int(value) < 1:
+        raise argparse.ArgumentTypeError(f"not a pull request number: {value!r}")
+    return int(value)
+
+
+def args_record(p: argparse.ArgumentParser) -> None:
+    kinds = p.add_subparsers(dest="kind", required=True, metavar="{gate,confirm,pr}")
+    gate = kinds.add_parser("gate", help="record the owner's approval of Gate 1 or Gate 2")
+    gate.add_argument("gate", choices=["1", "2"])
+    confirm = kinds.add_parser("confirm", help="record the owner's confirmation of a GitHub item")
+    confirm.add_argument("id", metavar="ID")
+    for sub in (gate, confirm):
+        sub.add_argument("--text", required=True, help="the owner's words, verbatim")
+        sub.add_argument("--by", help="who approved (default: the repository owner)")
+    pr = kinds.add_parser("pr", help="record the number of the docs pull request")
+    pr.add_argument("number", type=_positive_int, metavar="NUMBER")
+
+
+def cmd_record(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
+    try:
+        repo = load_repo(paths)
+    except NotInitialised as e:
+        return usage_error(str(e))
+    if args.kind == "pr":
+        lock = load_lock(paths)
+        lock.pr = args.number
+        save_lock(paths, lock)
+        print(f"Recorded docs pull request #{args.number}.")
+        return 0
+    if not args.text.strip():
+        return usage_error("--text must not be empty")
+    if args.kind == "confirm":
+        try:
+            group = by_id(args.id).group
+        except KeyError:
+            return usage_error(f"unknown deliverable ID {args.id}; record confirm takes an ID in the github group")
+        if group != "github":
+            return usage_error(f"{args.id} is in the {group} group; record confirm takes an ID in the github group")
+    by = args.by or repo.owner
+    at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    approvals = load_approvals(paths)
+    if args.kind == "gate":
+        approvals.gates[args.gate] = Approval(args.text, by, at)
+        what = f"Gate {args.gate} approval"
+    else:
+        approvals.confirmations[args.id] = Approval(args.text, by, at)
+        what = f"owner confirmation of {args.id}"
+    save_approvals(paths, approvals)
+    print(f"Recorded {what} by {by}.")
+    return 0
+
+
+# -- finish --------------------------------------------------------------------
+
+def args_finish(p: argparse.ArgumentParser) -> None:
+    pass
+
+
+def cmd_finish(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
+    return not_implemented("finish")
+
+
+# -- the table and the entry point ---------------------------------------------
+
+COMMANDS = {
+    "init": ("set up the session (Stage 0)", args_init, cmd_init),
+    "plan": ("validate the manifest and print what apply would change", args_plan, cmd_plan),
+    "apply": ("make the GitHub changes", args_apply, cmd_apply),
+    "render": ("write the rendered files", args_render, cmd_render),
+    "check": ("the readiness check", args_check, cmd_check),
+    "record": ("store a gate approval, an owner confirmation or the docs PR number", args_record, cmd_record),
+    "finish": ("end the first session (Stage 8)", args_finish, cmd_finish),
+}
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="first-session")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="{" + ",".join(COMMANDS) + "}")
+    for name, (help_text, add_args, handler) in COMMANDS.items():
+        sub = commands.add_parser(name, help=help_text)
+        add_args(sub)
+        sub.set_defaults(handler=handler)
+    return parser
+
+
+def main(argv: list[str] | None = None, *, paths: Paths | None = None, runner: Runner = run_gh) -> int:
+    try:
+        args = build_parser().parse_args(argv)
+    except SystemExit as e:
+        return e.code if isinstance(e.code, int) else 2
+    return args.handler(args, paths or Paths.discover(), runner)
