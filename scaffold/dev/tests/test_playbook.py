@@ -120,7 +120,8 @@ class Readmes(unittest.TestCase):
         for phrase in ["protect-main.json", "squash_merge_commit_message=COMMIT_MESSAGES", "sub-issue endpoints",
                        "already has a parent", "`replace_parent: true`", "colours exactly as sent",
                        "secondary rate limit", "`new_name`", "Rulesets on a private repository", "\"upgrade\"",
-                       "Code scanning", "`GITHUB_TOKEN`", "none of the four workflows has run on GitHub yet"]:
+                       "Code scanning", "`GITHUB_TOKEN`", "The workflows in an instance",
+                       "all four workflows ran"]:
             self.assertIn(phrase, unverified)
         limits = " ".join(text.split("## Known limitations\n")[1].split("\n## ")[0].split())
         for phrase in ["Organisation-owned repositories", "`* @<org>`", "`/security/advisories/new`",
