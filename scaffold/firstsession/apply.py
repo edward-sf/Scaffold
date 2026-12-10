@@ -43,8 +43,8 @@ OWNER_STEPS = {
         "\"Pull request title and commit details\", turn off \"Allow merge commits\", and turn on "
         "\"Automatically delete head branches\""),
     "G-SECRET-SCANNING": (
-        'gh api -X PATCH repos/{o}/{r} --input - <<< \'{"security_and_analysis":{"secret_scanning":'
-        '{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"}}}\'',
+        "gh api -X PATCH repos/{o}/{r} -f 'security_and_analysis[secret_scanning][status]=enabled' "
+        "-f 'security_and_analysis[secret_scanning_push_protection][status]=enabled'",
         "Settings → Advanced Security: enable secret scanning and push protection"),
     "G-DEPENDABOT-ALERTS": (
         "gh api -X PUT repos/{o}/{r}/vulnerability-alerts",

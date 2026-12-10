@@ -8,6 +8,7 @@ from pathlib import Path
 # A push of HEAD to this branch, with --dry-run, tells whether the remote would accept a push; nothing is created.
 ACCESS_CHECK = "HEAD:refs/heads/first-session-access-check"
 PUSH_CHECK_TIMEOUT = 60  # seconds
+PUSH_CHECK_TIMED_OUT = "the push check timed out"    # how can_push's message begins when the check took too long
 
 _GITHUB_REMOTE = re.compile(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
                             r"([^/\s]+)/([^/\s]+?)(?:\.git)?")
@@ -57,5 +58,5 @@ class Git:
                                     env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "SSH_ASKPASS_REQUIRE": "never"},
                                     start_new_session=os.name == "posix", timeout=PUSH_CHECK_TIMEOUT)
         except subprocess.TimeoutExpired:
-            return False, f"the push check timed out after {PUSH_CHECK_TIMEOUT} seconds"
+            return False, f"{PUSH_CHECK_TIMED_OUT} after {PUSH_CHECK_TIMEOUT} seconds"
         return result.returncode == 0, (result.stderr or result.stdout).strip()

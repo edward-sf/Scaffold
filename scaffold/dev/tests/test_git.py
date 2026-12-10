@@ -6,7 +6,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-from firstsession.git import Git, parse_remote
+from firstsession.git import PUSH_CHECK_TIMED_OUT, Git, parse_remote
 
 
 def new_repo(root: Path) -> Git:
@@ -82,6 +82,7 @@ class PushCheck(unittest.TestCase):
         self.g.run("config", "core.sshCommand", str(fake_ssh(Path(self.tmp.name) / "slow-ssh", "slow-ssh", sleep=3)))
         with unittest.mock.patch("firstsession.git.PUSH_CHECK_TIMEOUT", 0.5):
             self.assertEqual(self.g.can_push(), (False, "the push check timed out after 0.5 seconds"))
+        self.assertTrue("the push check timed out after 0.5 seconds".startswith(PUSH_CHECK_TIMED_OUT))
 
 
 if __name__ == "__main__":

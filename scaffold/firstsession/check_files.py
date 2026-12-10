@@ -1,7 +1,7 @@
 """The readiness check of the file deliverables: one Result per F- item of DELIVERABLES.
 
 An item whose file holds a marker fails with "has unwritten sections", whatever else holds. Items that need the
-roadmap manifest fail with "no roadmap manifest yet" while there is none. Status and Result are defined here.
+roadmap manifest fail with NO_MANIFEST while there is no valid one. Status and Result are defined here.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ class Result:
 
 
 _UNWRITTEN = "has unwritten sections"
-_NO_MANIFEST = "no roadmap manifest yet"
+NO_MANIFEST = "the roadmap manifest is missing or invalid; run scaffold/first-session plan to see why"
 _RENDER = "run: scaffold/first-session render"
 _HYGIENE = (".editorconfig", ".gitattributes", ".gitignore")
 _WORKFLOWS = ("pr-conventions.yml", "secret-scan.yml", "codeql.yml", "first-session.yml")
@@ -188,7 +188,7 @@ class _Checker:
 
     def roadmap(self, rel: str) -> _Verdict:
         if self.m is None:
-            return _verdict([_NO_MANIFEST])
+            return _verdict([NO_MANIFEST])
         keys = [key for phase in self.m.phases for key in (phase.version, *(i.key for i in phase.issues))]
         absent = (["milestone"] if self.lock.milestone is None else []) + [k for k in keys if k not in self.lock.issues]
         problems = [f"not created yet: {', '.join(absent)}"] if absent else []
@@ -228,7 +228,7 @@ class _Checker:
     def fixed_text(self, rel: str) -> _Verdict:
         """The template's fixed chunks appear in its order, and each place it has a write line holds written text."""
         if self.m is None:
-            return _verdict([_NO_MANIFEST])
+            return _verdict([NO_MANIFEST])
         text = self.text(rel)
         if text is None:
             return _verdict([f"{rel} is missing"])
@@ -252,11 +252,11 @@ class _Checker:
                          for start, end, before in gaps if not _has_text(text[start:end])])
 
     def rendered(self, rel: str) -> _Verdict:
-        return _verdict([_NO_MANIFEST] if self.m is None else self.not_rendered(rel))
+        return _verdict([NO_MANIFEST] if self.m is None else self.not_rendered(rel))
 
     def issue_templates(self, config: str, bug_report: str, feature_request: str) -> _Verdict:
         if self.m is None:
-            return _verdict([_NO_MANIFEST])
+            return _verdict([NO_MANIFEST])
         return _verdict(self.not_rendered(config) + self.not_rendered(bug_report) + self.not_shipped(feature_request))
 
     def shipped(self, rel: str) -> _Verdict:

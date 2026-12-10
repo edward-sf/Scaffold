@@ -8,7 +8,7 @@ import sys
 from collections.abc import Mapping
 
 from firstsession import check, report
-from firstsession.git import Git
+from firstsession.git import PUSH_CHECK_TIMED_OUT, Git
 from firstsession.github import GhError, GhMissing, GitHub, Runner
 from firstsession.markers import BANNER_BEGIN, BANNER_END, find_markers, strip_banner
 from firstsession.paths import Paths
@@ -36,13 +36,19 @@ def _error(message: str) -> None:
 
 def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
     """Check the prerequisites, then remove scaffold/dev/ and record the repository's identity. Changes nothing
-    unless every prerequisite holds; running it again is harmless."""
+    unless every prerequisite holds; running it again is harmless. GH_REPO, when set, must name the same repository
+    as a GitHub `origin`."""
     git = Git(paths.root)
     where = _repository(env, git)
     if where is None:
         _error("cannot tell which GitHub repository this is; set GH_REPO=owner/name")
         return 2
     owner, name = where
+    origin = git.origin()
+    if origin is not None and "/".join(origin).lower() != f"{owner}/{name}".lower():   # GitHub ignores letter case
+        _error(f"GH_REPO names {owner}/{name}, but origin is {origin[0]}/{origin[1]} on GitHub; set GH_REPO to the "
+               "repository this checkout belongs to, or unset it")
+        return 2
     try:
         answer = GitHub(owner, name, runner).request("GET", "")
     except GhMissing:
@@ -67,7 +73,9 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
     pushable, message = git.can_push()
     if not pushable:
         first_line = message.partition("\n")[0]
-        problems.append(f"this agent cannot push to the repository: {first_line}; give its credential write access")
+        remedy = ("check the network and that `origin` is reachable, then run init again"
+                  if first_line.startswith(PUSH_CHECK_TIMED_OUT) else "give its credential write access")
+        problems.append(f"this agent cannot push to the repository: {first_line}; {remedy}")
     if problems:
         for problem in problems:
             _error(problem)

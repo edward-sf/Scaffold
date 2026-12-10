@@ -1,3 +1,4 @@
+import copy
 import dataclasses
 import unittest
 
@@ -47,6 +48,19 @@ class ApplyIssues(unittest.TestCase):
         out, _ = run(fake, lock=lock)
         self.assertEqual([(a.kind, a.target) for a in out.actions], [("update", 'issue "Reserve a tool"')])
         self.assertEqual(writes(fake), [("PATCH", "issues/3")])
+
+    def test_labels_the_manifest_does_not_know_are_kept(self):
+        fake = FakeGitHub(); _, lock = run(fake)
+        fake.labels["priority:high"] = {"name": "priority:high", "description": "the owner's own", "color": "d73a4a"}
+        fake.issues[3]["labels"] = [{"name": "priority:high"}]                  # area:booking removed by hand
+        owners = (copy.deepcopy(fake.labels["priority:high"]), copy.deepcopy(fake.issues[1]["labels"]))
+        fake.calls.clear()
+        out, _ = run(fake, lock=lock)
+        self.assertEqual(writes(fake), [("PATCH", "issues/3")])
+        self.assertEqual([b for m, p, b in fake.calls if m == "PATCH"], [{"labels": ["area:booking", "priority:high"]}])
+        self.assertEqual((fake.labels["priority:high"], fake.issues[1]["labels"]), owners)
+        fake.calls.clear(); run(fake, lock=lock)
+        self.assertEqual(writes(fake), [])
 
     def test_lost_lock_adopts_by_title(self):
         fake = FakeGitHub(); run(fake); fake.calls.clear()

@@ -55,6 +55,13 @@ class Check(AppliedInstance, unittest.TestCase):
         self.assertEqual(ids["G-RULESET"].status, Status.FAIL)          # a failure is never confirmed
         self.assertEqual(ids["G-LABELS"].status, Status.UNVERIFIED)     # only settings are confirmed
 
+    def test_an_invalid_manifest_is_reported_as_missing_or_invalid(self):
+        self.p.manifest.write_text(self.p.manifest.read_text().replace('name = "devops"', 'name = "DevOps"', 1))
+        results = {r.id: r for r in run(self.p, client(self.fake))}
+        said = "the roadmap manifest is missing or invalid; run scaffold/first-session plan to see why"
+        for id in ("F-ROADMAP", "F-CONTRIBUTING", "F-CODEOWNERS", "G-LABELS", "G-EPICS", "G-RULESET"):
+            self.assertEqual((results[id].status, results[id].detail), (Status.FAIL, said), id)
+
     def test_exit_code_and_blocking(self):
         r = [Result("F-README", Status.PASS, ""), Result("G-RULESET", Status.UNVERIFIED, "x"), Result("G-PR", Status.NOT_AVAILABLE, "y")]
         self.assertEqual((exit_code(r), [b.id for b in blocking(r)]), (0, ["G-RULESET"]))

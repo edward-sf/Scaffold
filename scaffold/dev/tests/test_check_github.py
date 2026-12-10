@@ -63,7 +63,8 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
                          {"G-EPICS": Status.FAIL, "G-SUB-ISSUES": Status.FAIL, "G-VULN-REPORTING": Status.NOT_AVAILABLE, "G-PR": Status.FAIL})
         self.assertIn("GitHub could not be reached", r["G-LABELS"].detail)
         r = self.res(gh=None, m=None)
-        self.assertEqual({id for id, x in r.items() if x.detail == "no roadmap manifest yet"},
+        self.assertEqual({id for id, x in r.items() if x.detail == "the roadmap manifest is missing or invalid; "
+                                                                   "run scaffold/first-session plan to see why"},
                          {"G-LABELS", "G-MILESTONE", "G-EPICS", "G-SUB-ISSUES", "G-RULESET"})
 
     def test_unreadable_repository(self):
@@ -152,6 +153,15 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
         self.assertIn("git/refs", r.detail); self.assertIn(self.fake.pulls[6]["head"]["sha"], r.detail)
         self.fake.pulls[6]["head"]["ref"] = "docs/first-session"; self.fake.pulls[6]["title"] = "Add docs"
         self.assertEqual(self.res()["G-PR"].status, Status.FAIL)
+
+    def test_the_pr_targets_the_default_branch(self):
+        self.fake.pulls[6]["base"]["ref"] = "develop"
+        r = self.res()["G-PR"]
+        self.assertEqual((r.status, r.detail), (Status.FAIL, 'the base branch is "develop", not the default branch "main"'))
+        del self.fake.pulls[6]["base"]
+        self.assertEqual(self.res()["G-PR"].status, Status.FAIL)
+        self.repo = RepoIdentity("octo", "demo", False, "develop"); self.fake.pulls[6]["base"] = {"ref": "develop"}
+        self.assertEqual(self.res()["G-PR"].status, Status.PASS)
 
     def test_pr_details(self):
         self.fake.pulls[6]["state"] = "closed"

@@ -70,16 +70,22 @@ def args_plan(p: argparse.ArgumentParser) -> None:
     pass
 
 
+def _repository_line(repo) -> None:
+    """The first line plan and apply print: where the changes go."""
+    print(f"Repository: {repo.owner}/{repo.name}")
+
+
 def cmd_plan(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
     loaded = _repo_and_manifest(paths)
     if isinstance(loaded, int):
         return loaded
+    _repository_line(loaded[0])
     outcome = _reconcile(paths, runner, *loaded, dry_run=True)
     if outcome is None:
         return 1
     for action in outcome.actions:
         print(f"{action.kind}  {action.target}")
-    print("Nothing is written by plan.")
+    print("Nothing is written to GitHub by plan.")
     return 0
 
 
@@ -104,6 +110,7 @@ def cmd_apply(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
         for what in missing:
             usage_error(f"apply needs {what}")
         return 2
+    _repository_line(loaded[0])
     outcome = _reconcile(paths, runner, *loaded, dry_run=False)
     if outcome is None:
         return 1

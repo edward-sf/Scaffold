@@ -13,7 +13,7 @@ import re
 from typing import Callable
 
 from firstsession.apply import SETTINGS_ITEMS, VULN_REPORTING_PRIVATE
-from firstsession.check_files import Result, Status
+from firstsession.check_files import NO_MANIFEST, Result, Status
 from firstsession.deliverables import CONFIRMABLE, DELIVERABLES
 from firstsession.desired import (MERGE_SETTINGS, MILESTONE_TITLE, REQUIRED_CHECKS, RULESET_NAME, epic_body,
                                   epic_labels, epic_title, issue_body, issue_labels, labels)
@@ -23,7 +23,7 @@ from firstsession.state import Approval, Approvals, IssueRef, Lock, RepoIdentity
 
 _UNREACHABLE = "GitHub could not be reached"
 _NOT_RETURNED = "not returned to this credential"
-_NO_MANIFEST = "no roadmap manifest yet"
+_NO_MANIFEST = NO_MANIFEST
 _NO_ADR = "no docs/adr/0001-*.md to compare epic bodies against"
 _NO_PR = "no docs pull request recorded; open it, then run: scaffold/first-session record pr <number>"
 _GATE_STEP = ("no recorded approval; record the owner's words with: "
@@ -380,6 +380,9 @@ class _Checker:
         pull = r.data
         if pull.get("state") != "open":
             f.fail(f"pull request #{self.pr} is {pull.get('state')}")
+        base = (pull.get("base") or {}).get("ref")
+        if base != self.repo.default_branch:
+            f.fail(f'the base branch is "{base}", not the default branch "{self.repo.default_branch}"')
         head = pull.get("head") or {}
         ref, sha = head.get("ref") or "", head.get("sha")
         if not _DOCS_BRANCH.fullmatch(ref):

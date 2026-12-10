@@ -4,7 +4,8 @@
 It takes the tool's calls and the `gh api [options] <path>` an agent types by hand, with -X/--method,
 -f/--raw-field, -F/--field, --input, -i/--include and -H/--header (accepted and ignored). As in gh, the method is GET,
 or POST when a field or an input is given; fields make up a JSON body, except that they go to the query string of a
-GET or of a request whose body is an input. The path is under repos/, with or without a leading slash, and may name
+GET or of a request whose body is an input. A field named key[subkey]... nests objects in the body, as in gh; array
+fields, key[]=value, are not supported. The path is under repos/, with or without a leading slash, and may name
 the repository as {owner}/{repo}. Anything else exits 2 with one line saying what is not supported.
 """
 import sys
@@ -27,6 +28,7 @@ WITH_VALUE = {"-X": "--method", "--method": "--method", "-f": "--raw-field", "--
               "-F": "--field", "--field": "--field", "--input": "--input", "-H": "--header", "--header": "--header"}
 INCLUDE = ("-i", "--include")
 _INTEGER = re.compile(r"[+-]?[0-9]+")
+_NESTED = re.compile(r"([^\[\]]+)((?:\[[^\[\]]+\])+)")      # key[subkey]..., each name non-empty
 
 
 class Refused(Exception):
@@ -72,8 +74,8 @@ def parse(args: list[str]) -> Call:
             key, eq, item = value.partition("=")
             if not eq:
                 raise Refused(f"{name} takes key=value, not {value}")
-            if "[" in key:
-                raise Refused(f"nested and array fields such as {key} are not supported")
+            if ("[" in key or "]" in key) and not _NESTED.fullmatch(key):
+                raise Refused(f"array fields and field names such as {key} are not supported")
             call.fields.append((key, item, option == "--field"))
     if len(paths) != 1:
         raise Refused(f"api takes one endpoint path, not {len(paths)}")
@@ -105,6 +107,23 @@ def typed(value: str):
     return read(value[1:]) if value.startswith("@") else value
 
 
+def nest(values: dict) -> dict:
+    """The JSON body of the fields: a key[subkey]... name puts its value in nested objects."""
+    body: dict = {}
+    for key, value in values.items():
+        match = _NESTED.fullmatch(key)
+        names = [match.group(1), *re.findall(r"\[([^\[\]]+)\]", match.group(2))] if match else [key]
+        target = body
+        for name in names[:-1]:
+            target = target.setdefault(name, {})
+            if not isinstance(target, dict):
+                raise Refused(f"the field {key} nests under {name}, which another field gives a value")
+        if isinstance(target.get(names[-1]), dict):
+            raise Refused(f"the field {key} gives a value to {names[-1]}, which other fields nest under")
+        target[names[-1]] = value
+    return body
+
+
 def _in_query(value) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -122,7 +141,7 @@ def request(call: Call, fake: FakeGitHub) -> tuple[str, str, str | None]:
     elif method == "GET":
         body, query = None, values
     else:
-        body, query = (json.dumps(values) if values else None), {}
+        body, query = (json.dumps(nest(values)) if values else None), {}
     if query:
         path += ("&" if "?" in path else "?") + urlencode(sorted((k, _in_query(v)) for k, v in query.items()))
     return method, path, body

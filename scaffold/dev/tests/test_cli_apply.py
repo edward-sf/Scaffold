@@ -27,8 +27,15 @@ class CliApply(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(main(["plan"], paths=self.p, runner=fake.runner), 0)
         self.assertIn('create  issue "[v0.1.0] Foundation"', out.getvalue())
-        self.assertIn("Nothing is written by plan.", out.getvalue())
+        self.assertEqual(out.getvalue().splitlines()[0], "Repository: octo/demo")
+        self.assertEqual(out.getvalue().splitlines()[-1], "Nothing is written to GitHub by plan.")
         self.assertEqual([c for c in fake.calls if c[0] != "GET"], [])
+
+    def test_apply_names_the_repository_first(self):
+        main(["record", "gate", "2", "--text", "ok"], paths=self.p)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["apply"], paths=self.p, runner=FakeGitHub().runner), 0)
+        self.assertEqual(out.getvalue().splitlines()[0], "Repository: octo/demo")
 
     def test_apply_needs_gate_2(self):
         fake = FakeGitHub()

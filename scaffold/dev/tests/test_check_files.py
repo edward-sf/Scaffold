@@ -66,6 +66,44 @@ class CheckFiles(unittest.TestCase):
             path = self.p.root / rel; path.write_text(path.read_text().replace(old, new))
         self.assertEqual([self.status(i) for i in items], [Status.PASS, Status.PASS])
 
+    def test_each_remaining_item_fails_on_what_it_checks(self):
+        def write(rel, text): (self.p.root / rel).write_text(text)
+        def append(rel, text): write(rel, (self.p.root / rel).read_text() + text)
+        def remove(rel): (self.p.root / rel).unlink()
+        def edit_fixed(rel): write(rel, (self.p.root / rel).read_text().replace("## Type of Change", "## Kind of Change"))
+        cases = [
+            ("F-CLAUDE", "CLAUDE.md", lambda: write("CLAUDE.md", "Read AGENTS.md first.\n"),
+             "no line that is exactly @AGENTS.md"),
+            ("F-CLAUDE", "CLAUDE.md", lambda: remove("CLAUDE.md"), "CLAUDE.md is missing"),
+            ("F-COPILOT", ".github/copilot-instructions.md",
+             lambda: write(".github/copilot-instructions.md", "Follow the guide.\n\nBe careful.\n\nTest everything.\n"),
+             "does not mention AGENTS.md"),
+            ("F-COPILOT", ".github/copilot-instructions.md",
+             lambda: write(".github/copilot-instructions.md", "See AGENTS.md.\n"), "fewer than three non-blank lines"),
+            ("F-CODEOWNERS", ".github/CODEOWNERS", lambda: append(".github/CODEOWNERS", "/docs/ @someone\n"),
+             "is not what the tool renders"),
+            ("F-ISSUE-TEMPLATES", ".github/ISSUE_TEMPLATE/config.yml",
+             lambda: append(".github/ISSUE_TEMPLATE/config.yml", "# edited\n"), "config.yml is not what the tool renders"),
+            ("F-ISSUE-TEMPLATES", ".github/ISSUE_TEMPLATE/feature_request.yml",
+             lambda: append(".github/ISSUE_TEMPLATE/feature_request.yml", "# edited\n"),
+             "feature_request.yml differs from the shipped file"),
+            ("F-PR-TEMPLATE", ".github/PULL_REQUEST_TEMPLATE.md", lambda: edit_fixed(".github/PULL_REQUEST_TEMPLATE.md"),
+             "the template's fixed text was changed or moved"),
+            ("F-SECRET-SCAN", ".github/workflows/secret-scan.yml",
+             lambda: append(".github/workflows/secret-scan.yml", "# edit\n"), "differs from the shipped file"),
+            ("F-DEPENDABOT", ".github/dependabot.yml", lambda: append(".github/dependabot.yml", "# edit\n"),
+             "differs from the shipped file"),
+            ("F-HYGIENE", ".gitattributes", lambda: remove(".gitattributes"), "missing: .gitattributes"),
+        ]
+        for id, rel, change, detail in cases:
+            with self.subTest(id=id, detail=detail):
+                path = self.p.root / rel; before = path.read_bytes()
+                self.assertEqual(self.status(id), Status.PASS)
+                change()
+                r = {x.id: x for x in self.results()}[id]
+                self.assertEqual(r.status, Status.FAIL); self.assertIn(detail, r.detail)
+                path.write_bytes(before)
+
     def test_modified_shipped_workflow_fails(self):
         with (self.p.root / ".github/workflows/pr-conventions.yml").open("a") as f: f.write("# edit\n")
         self.assertEqual(self.status("F-PR-CONVENTIONS"), Status.FAIL)

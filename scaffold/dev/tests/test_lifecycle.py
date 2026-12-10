@@ -11,7 +11,7 @@ from dev.fake_github import NO_CODE_SCANNING, NO_SECRET_SCANNING, RULESETS_NEED_
 from dev.tests import helpers
 from dev.tests.helpers import make_instance
 from firstsession.cli import main
-from firstsession.git import Git
+from firstsession.git import PUSH_CHECK_TIMED_OUT, Git
 from firstsession.lifecycle import _put_back, finish, init
 from firstsession.markers import BANNER_BEGIN, BANNER_END
 from firstsession.state import RepoIdentity, load_repo, save_repo, save_unavailable
@@ -92,6 +92,25 @@ class Init(unittest.TestCase):
         with captured():
             self.assertEqual(init(self.p, FakeGitHub("acme", "widget").runner, {}), 0)
         self.assertEqual(load_repo(self.p), RepoIdentity("acme", "widget", False, "main"))
+
+    def test_refuses_a_gh_repo_that_is_not_the_origin(self):
+        g = Git(self.p.root); g.run("remote", "set-url", "origin", "https://github.com/acme/widget.git")
+        g.run("remote", "set-url", "--push", "origin", str(self.bare))
+        fake = FakeGitHub()
+        with captured() as (_, err):
+            self.assertEqual(init(self.p, fake.runner, {"GH_REPO": "octo/demo"}), 2)
+        self.assertIn("GH_REPO names octo/demo, but origin is acme/widget on GitHub", err.getvalue())
+        self.assertEqual(fake.calls, []); self.assertTrue(self.p.dev.exists()); self.assertFalse(self.p.repo.exists())
+        with captured():
+            self.assertEqual(init(self.p, FakeGitHub("Acme", "Widget").runner, {"GH_REPO": "Acme/Widget"}), 0)
+
+    def test_a_push_check_that_times_out_says_to_check_the_network(self):
+        timed_out = f"{PUSH_CHECK_TIMED_OUT} after 60 seconds"
+        with unittest.mock.patch.object(Git, "can_push", return_value=(False, timed_out)), captured() as (_, err):
+            self.assertEqual(init(self.p, FakeGitHub().runner, {"GH_REPO": "octo/demo"}), 2)
+        self.assertIn(f"{timed_out}; check the network and that `origin` is reachable, then run init again",
+                      err.getvalue())
+        self.assertNotIn("write access", err.getvalue())
 
     def test_gh_missing(self):
         def gh_missing(argv, stdin):

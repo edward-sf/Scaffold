@@ -2,14 +2,18 @@
 
 import json
 import os
+import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 from dev.fake_github import FakeGitHub
+from firstsession.apply import OWNER_STEPS, RULESET_UPDATE_STEP
 
 SHIM = Path(__file__).resolve().parents[1] / "fakegh/gh"
+TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
 TOKENS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
 
 
@@ -59,6 +63,11 @@ class Options(ShimCase):
         self.assertEqual(call[2], {"a": "true", "b": "3", "c": True, "d": False, "e": None, "f": -4, "g": "1.5",
                                    "body": 'Line one\n"two"\n', "h": "from stdin\n", "i": "x=y"})
 
+    def test_nested_fields_make_objects(self):
+        call = self.call("api", "-X", "PATCH", "repos/octo/demo/issues/1", "-f", "a[b][c]=x", "-F", "a[b][d]=true",
+                         "-f", "a[e]=1", "-f", "title=t")
+        self.assertEqual(call[2], {"a": {"b": {"c": "x", "d": True}, "e": "1"}, "title": "t"})
+
     def test_fields_go_to_the_query_of_a_get_or_beside_an_input(self):
         self.assertEqual(self.call("api", "-X", "GET", "repos/octo/demo/issues", "-f", "state=all", "-F", "per_page=1",
                                    "-F", "draft=true"),
@@ -99,6 +108,8 @@ class Options(ShimCase):
                             ([], "gh"),
                             (["api", "licenses/mit"], "licenses/mit"),
                             (["api", "repos/octo/demo/issues", "-f", "labels[]=epic"], "labels[]"),
+                            (["api", "repos/octo/demo/issues", "-f", "a[b=x"], "a[b"),
+                            (["api", "repos/octo/demo/issues", "-f", "a=1", "-f", "a[b]=2"], "a[b]"),
                             (["api", "repos/octo/demo/issues", "-f", "title"], "title"),
                             (["api", "repos/octo/demo/issues", "-X"], "-X"),
                             (["api", "repos/octo/demo/issues", "-F", "body=@missing.md"], "missing.md"),
@@ -145,6 +156,30 @@ class PrSpecCommands(ShimCase):
                         "-f", f"sha={second}")
         self.assertEqual((created.returncode, moved.returncode), (0, 0), created.stderr + moved.stderr)
         self.assertEqual(self.fake().refs, {"refs/heads/docs/first-session": second})
+
+
+class OwnerSteps(ShimCase):
+    """The commands `apply` gives the owner for a refused step, as the owner would type them."""
+
+    def owner_gh(self, command: str) -> subprocess.CompletedProcess:
+        argv = shlex.split(command.replace("{o}/{r}", "octo/demo").replace("{id}", "1"))
+        self.assertEqual(argv[0], "gh")
+        return self.gh(*argv[1:])
+
+    def test_the_stand_in_takes_every_owner_step(self):
+        (self.dir / "scaffold/session").mkdir(parents=True)
+        shutil.copy(TEMPLATES / "protect-main.json", self.dir / "scaffold/session/protect-main.json")
+        for item, (command, _) in [*OWNER_STEPS.items(), ("G-RULESET", RULESET_UPDATE_STEP)]:
+            with self.subTest(item=item, command=command):
+                done = self.owner_gh(command)
+                self.assertNotEqual(done.returncode, 2, done.stderr)
+
+    def test_the_secret_scanning_step_turns_on_both_features(self):
+        done = self.owner_gh(OWNER_STEPS["G-SECRET-SCANNING"][0])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        security = self.fake().repo_settings["security_and_analysis"]
+        self.assertEqual((security["secret_scanning"], security["secret_scanning_push_protection"]),
+                         ({"status": "enabled"}, {"status": "enabled"}))
 
 
 if __name__ == "__main__":
