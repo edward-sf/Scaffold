@@ -57,6 +57,15 @@ class CheckFiles(unittest.TestCase):
         path = self.p.root / "CONTRIBUTING.md"; path.write_text(path.read_text().replace("`feat`", "`feature`"))
         self.assertEqual(self.status("F-CONTRIBUTING"), Status.FAIL)
 
+    def test_renaming_the_product_passes_once_the_filled_in_name_is_replaced(self):
+        old, new, items = self.m.project.name, "Toolwell", ("F-CONTRIBUTING", "F-SECURITY")
+        self.m = dataclasses.replace(self.m, project=dataclasses.replace(self.m.project, name=new))
+        self.assertEqual(render_all(self.m, REPO, self.lock, self.p).count("CONTRIBUTING.md"), 0)   # installed once
+        self.assertEqual([self.status(i) for i in items], [Status.FAIL, Status.FAIL])
+        for rel in ("CONTRIBUTING.md", "SECURITY.md"):
+            path = self.p.root / rel; path.write_text(path.read_text().replace(old, new))
+        self.assertEqual([self.status(i) for i in items], [Status.PASS, Status.PASS])
+
     def test_modified_shipped_workflow_fails(self):
         with (self.p.root / ".github/workflows/pr-conventions.yml").open("a") as f: f.write("# edit\n")
         self.assertEqual(self.status("F-PR-CONVENTIONS"), Status.FAIL)

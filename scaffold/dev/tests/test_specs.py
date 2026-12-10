@@ -105,6 +105,15 @@ class Specs(unittest.TestCase):
             self.assertIn(phrase, text)
         self.assertNotIn("ask for one", text)
 
+    def test_renaming_the_product_keeps_the_installed_files_passing(self):
+        brief = section("brief.md", "Required content")
+        for phrase in ["`CONTRIBUTING.md` and `SECURITY.md`", "filled into their fixed text",
+                       "`F-CONTRIBUTING` and `F-SECURITY` pass", "After `finish`", "ordinary edit"]:
+            self.assertIn(phrase, brief)
+        fixed = section("documents.md", "Required content").split("### Fixed text and marked places")[1].split("\n### ")[0]
+        for phrase in ["renames the product", "the one change to fixed text that is allowed"]:
+            self.assertIn(phrase, fixed)
+
     def test_brief_spec_records_the_confirmation_verbatim_under_its_heading(self):
         for part in ["Required content", "The bar", "Example"]:
             self.assertIn("`## Confirmation`", section("brief.md", part), part)

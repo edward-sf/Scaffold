@@ -14,7 +14,7 @@ The invariants you write in three places, the checklist in `CONTRIBUTING.md`, th
 
 ### Fixed text and marked places
 
-`render` installs `CONTRIBUTING.md`, `SECURITY.md` and `.github/PULL_REQUEST_TEMPLATE.md` once, with the product's name filled in, and never overwrites them afterwards. Their fixed text must stay as installed: it states the conventions that the `PR Conventions` check and the `Protect main` ruleset enforce, and the readiness check compares it with the template. Do not reword, reorder or tidy it. If a fixed sentence seems wrong for the project, tell the owner instead of editing it.
+`render` installs `CONTRIBUTING.md`, `SECURITY.md` and `.github/PULL_REQUEST_TEMPLATE.md` once, with the product's name filled in, and never overwrites them afterwards. Their fixed text must stay as installed: it states the conventions that the `PR Conventions` check and the `Protect main` ruleset enforce, and the readiness check compares it with the template. Do not reword, reorder or tidy it. If a fixed sentence seems wrong for the project, tell the owner instead of editing it. When the owner renames the product, replacing the old name wherever `render` filled it into the fixed text is the one change to fixed text that is allowed: the check compares these files with the template filled in with the manifest's current name, and `render` does not install them again. `specs/brief.md` gives the steps.
 
 Each place marked with a line such as `<!-- scaffold:write documents.md#security-intro -->` must be replaced with written text: delete the marker line and write in its place. Deleting a marker without writing in its place fails the check.
 
