@@ -1,5 +1,7 @@
 # Scaffold First Session Implementation Plan
 
+> **Note, after execution:** rulings made while executing this plan changed some details, among them the first-session workflow's guards and trigger, the names of the agent-guide fixtures, and the commands and records added after review. The design, `scaffold/dev/specs/2026-12-09-first-session-design.md`, is the current reference; this plan is kept as written.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build the Scaffold template: a staged playbook, deliverable specs, an idempotent GitHub setup tool and a readiness check that together take a new repository from a brief idea to "ready for feature work".

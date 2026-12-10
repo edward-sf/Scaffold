@@ -1,7 +1,7 @@
 # Scaffold: first-session design
 
 - **Date:** 2026-12-09
-- **Status:** Approved by the owner on 2026-12-09. Refined while planning; see the note at the end of section 12.
+- **Status:** Approved by the owner on 2026-12-09. Refined while planning and while building; see the notes at the end of section 12. It is the current reference for the template.
 - **Reference project:** `edward-sf/baas.to` at `ac417d8` (docs PR #30 is `a86c41f`)
 
 ## 1. Intent
@@ -147,9 +147,10 @@ Brief ─▶ Research ─▶ Direction ─▶ GATE 1 ─▶ Roadmap ─▶ GATE 
 The instance's root `AGENTS.md` says the first session has not happened and points to the playbook. The agent runs the tool's `init`, which:
 
 - refuses to run in the template repository itself,
-- checks the prerequisites: `gh` is authenticated, the agent can push to the repository, issues are enabled, and the default branch is `main`. Anything missing is reported with its fix before any other work starts,
+- checks the prerequisites: `gh` is authenticated, the agent can push to the repository, issues are enabled, and the default branch is `main`. Anything missing is reported with its fix before any other work starts. A `GH_REPO` that names another repository than a GitHub `origin` is refused, naming both,
 - removes the files that exist only for developing Scaffold (section 10),
-- records the repository's owner, name, visibility and default branch.
+- records the repository's owner, name, visibility and default branch,
+- tells the owner of a private repository which features the GitHub Free plan offers only to public repositories (rulesets, secret scanning and push protection, code scanning), and that the first session records any GitHub declines as not available (section 9.3).
 
 ### Stage 1: Brief
 
@@ -208,9 +209,9 @@ Issues are created before the PR is opened, so the first epic is issue #1, as in
 
 The agent pushes a `docs/` branch and opens one PR with a Conventional Commit title. The naming rule is as strict as in `baas.to`: only Dependabot and Renovate branches are exempt.
 
-If the harness has assigned a branch name that breaks the convention, the agent asks the owner for permission to push a conforming branch. If the harness still refuses the push, the tool prints the commands with which the owner creates the conforming branch from the agent's branch and opens the PR from it. Until the PR's head branch conforms, the check reports the PR item as failing. The agent never weakens the check. A later session resuming the work asks for the same permission to continue on the docs branch.
+If the harness has assigned a branch name that breaks the convention, the agent asks the owner for permission to push a conforming branch. If the harness still refuses the push, the agent keeps pushing to its own branch. The owner creates `docs/first-session` at the agent's head commit, with the command the agent gives and the check prints, and opens the PR from it; the agent records that PR's number. After each later push the PR needs, the agent gives the owner the command that moves `docs/first-session` forward to its new head commit: `gh api -X PATCH repos/<owner>/<repo>/git/refs/heads/docs/first-session -f sha=<head>`, without `force`, so GitHub refuses any update that is not a fast-forward and nothing on the branch can be overwritten. This includes `finish`'s two commits, one command each, the first first. The second deletes a workflow file, so the owner's credential needs permission to write workflows; otherwise the owner deletes `.github/workflows/first-session.yml` on `docs/first-session` themselves. Until the PR's head branch conforms, the check reports the PR item as failing. The agent never weakens the check. A later session resuming the work asks for the same permission to continue on the docs branch, and if its harness pins it too, starts its own branch from the head of the earlier session's branch, so that every update stays a fast-forward.
 
-The PR body follows the PR template and adds the first-session report: the readiness check's output, any steps still waiting on the owner, both recorded approvals, and anything unavailable on this repository.
+The agent opens the PR with a draft body and records its number, then sets the full body. It follows the PR template and adds the first-session report: the readiness check's output, any steps still waiting on the owner, both recorded approvals, and anything unavailable on this repository.
 
 ### Stage 8: Finish
 
@@ -301,8 +302,9 @@ Until the scaffold sub-issue lands there are no verification commands to name, s
 ### 8.5 Other documents
 
 - **`README.md`:** name and tagline, why it exists, an architecture diagram, core capabilities labelled as `v1.0.0` scope, the tech stack, a documentation index and the license. It states the project's current status and does not present planned capabilities as existing.
-- **`CONTRIBUTING.md`:** the convention sections ship as fixed text, because they must match what the PR conventions check and the ruleset enforce. They cover branch protection, branch naming, commits and PR titles, the issue and milestone workflow, and versioning. The agent writes the examples, the invariant checklist and the compatibility guarantees for `v1.0.0`.
-- **`SECURITY.md`:** supported versions, private reporting and what to include ship as fixed text. The agent writes the security invariants in scope.
+- **`CONTRIBUTING.md`:** the convention sections ship as fixed text, because they must match what the PR conventions check and the ruleset enforce. They cover branch protection, branch naming, commits and PR titles, the issue and milestone workflow, and versioning. The branch-protection section claims the `Protect main` ruleset only where GitHub offers rulesets to the repository and points to `SECURITY.md` for any protection it does not offer. The agent writes the examples, the invariant checklist and the compatibility guarantees for `v1.0.0`.
+- **`SECURITY.md`:** supported versions, private reporting and what to include ship as fixed text. The agent writes the security introduction, which states every feature the check reports as not available and what covers the gap, and the security invariants in scope.
+- **Fixed text and the rename exception.** `render` installs `CONTRIBUTING.md`, `SECURITY.md` and the PR template once, with the product's name filled in, and the check compares their fixed text with the template filled in with the manifest's current name. The agent never edits fixed text, with one exception: when the owner renames the product, the agent replaces the old name wherever `render` filled it into the fixed text of `CONTRIBUTING.md` and `SECURITY.md`, so that the check passes again. After `finish`, renaming is an ordinary edit.
 - **Atomicity and branch ownership,** stated in `CONTRIBUTING.md` and `AGENTS.md`: one milestone, one epic per phase, sub-issues under epics. Each sub-issue owns one branch named `<type>/<issue>-<slug>`. No branch carries work for two issues. Each PR addresses exactly one sub-issue: the PR that completes it uses `Closes #<number>`, and when a sub-issue needs a second PR, the earlier one uses `Refs #<number>`. A branch without an issue number is only for small maintenance or documentation changes that have no sub-issue; its PR closes no issue.
 
 ### 8.6 Markers
@@ -331,11 +333,11 @@ A TOML file in the session state, written by the agent and holding:
 | Command | Behavior |
 | :--- | :--- |
 | `init` | Stage 0, as described in section 7. |
-| `plan` | Validates the manifest and prints everything `apply` would create or change. Writes nothing. |
-| `apply` | Makes the changes in section 6.2. Idempotent: it finds existing objects through the lock file, falling back to an exact title match within the milestone. After a manifest edit it updates titles, bodies and labels and adds new issues. It never closes or deletes anything; removed entries are listed for the owner to close. Refuses without a recorded Gate 2 approval. |
+| `plan` | Validates the manifest and prints, after the repository's `owner/name`, everything `apply` would create or change. Writes nothing to GitHub; it writes the resolved ruleset to the session state, for the owner to import. |
+| `apply` | Prints the repository's `owner/name` first, then makes the changes in section 6.2. Idempotent: it finds existing objects through the lock file, falling back to an exact title match within the milestone. After a manifest edit it updates titles, bodies and labels and adds new issues. It links each sub-issue the lock owns with `replace_parent: true`, as GitHub's REST reference documents for adding a sub-issue, so a sub-issue moved to another phase moves to its new epic. A settings write GitHub declines because the repository's plan does not offer the feature is recorded as not available (section 9.3), not handed to the owner. It never closes or deletes anything; removed entries are listed for the owner to close. Refuses without a recorded Gate 2 approval. |
 | `render` | Writes `docs/ROADMAP.md`, `CODEOWNERS` and the rendered parts of the issue templates. |
 | `check` | The readiness check. Also the way to see progress and resume. |
-| `record` | Stores a gate approval, an owner confirmation or the docs PR number in the session state. |
+| `record` | Stores a gate approval, an owner confirmation, GitHub's answer that a feature is not available (`record unavailable`, section 9.3) or the docs PR number in the session state. |
 | `finish` | Stage 8, as described in section 7. |
 
 The tool never merges, approves, force-pushes, closes or deletes.
@@ -348,11 +350,15 @@ The tool never merges, approves, force-pushes, closes or deletes.
 | :--- | :--- |
 | Pass | Verified. |
 | Fail | Missing or wrong. |
-| Not available | GitHub does not offer the feature to this repository, for example code scanning on a private repository without the paid feature. The reason is shown, and the gap is recorded in `SECURITY.md`. |
+| Not available | GitHub does not offer the feature to this repository: private vulnerability reporting on a private repository, or, on a private repository on the GitHub Free plan, the `Protect main` ruleset, secret scanning with push protection, and code scanning. The reason is shown, and the gap is recorded in `SECURITY.md`. |
 | Unverified | The credential in use could not read the setting. The owner is named as the one who must confirm it. |
-| Confirmed by owner | An unverified item the owner has confirmed. The owner's words are recorded verbatim against the item's ID in the session state, in the same way as the gate approvals. |
+| Confirmed by owner | An unverified repository setting the owner has confirmed. The owner's words are recorded verbatim against the item's ID in the session state, in the same way as the gate approvals. |
 
 An unverified item is never counted as a pass, and a confirmed item is always reported as confirmed, not as verified.
+
+**What can be confirmed.** Only the seven repository settings can: `G-RULESET`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING`, and only while the check cannot read them. Every other item must be read, and one the check cannot read stays unverified until it can.
+
+**What is not available.** A feature is not available only when GitHub says so; a refusal of the credential in use is not that answer. GitHub declining a feature because of the repository's plan, such as a ruleset write on a private repository answered with 403 or 422 and a message about upgrading or making the repository public, is recorded as not available with GitHub's message, never handed to the owner as a refusal and never confirmed. `apply` records the answers it gets itself. Where the agent's credential is refused and the owner, running the step, gets GitHub's answer, the agent records the owner's quote of it with `record unavailable <ID> --text "<GitHub's message>"`, which takes only the seven settings items and `F-CODEQL`, and only on a private repository. `apply` keeps such a record while its own write for the item is refused, and replaces it once it settles the item. An item recorded as not available reads so only while the feature is absent, off or unreadable: a ruleset or merge setting that is there and readable but set up wrong fails, because GitHub does offer it.
 
 - `check` exits non-zero if any item fails.
 - `finish` is stricter: it also refuses while any item is unverified and unconfirmed.
@@ -364,7 +370,7 @@ What it checks:
 - **Files:** every deliverable in 6.1 exists; required sections are present and not empty; no markers remain; no file sits outside the paths allowed by 6.3.
 - **Consistency:** every phase and sub-issue in the manifest exists on GitHub with the right title, labels, milestone and parent; links in `docs/ROADMAP.md` resolve to those issues; the scaffold sub-issue is first in `v0.1.0`.
 - **Protection and security:** the ruleset is active on the default branch with the required rules; merge settings and security features are as specified, as far as the token can read them.
-- **The PR:** the branch name and title conform.
+- **The PR:** the branch name and title conform, and it targets the default branch.
 
 Structure checks tolerate wording. They confirm that each required section exists and has content, not that a heading matches a fixed string, so a product can name its sections in its own terms as `baas.to` does.
 
@@ -403,7 +409,7 @@ Structure checks tolerate wording. They confirm that each required section exist
 
 Files that need project values, such as `CODEOWNERS`, live in `scaffold/templates/` until rendered, so the template repository itself never shows broken files. Files that are the same for every project sit at their final paths from the start.
 
-**Workflows in the template itself.** The PR conventions check, secret scan and CodeQL run in Scaffold too, so Scaffold follows its own conventions. `first-session.yml` holds two jobs: the readiness check, which runs only where the repository is not a template, and the tool's tests, which run only where it is. Keeping both in one file means the first session changes a workflow file exactly once, in the `finish` commit.
+**Workflows in the template itself.** The PR conventions check, secret scan and CodeQL run in Scaffold too, so Scaffold follows its own conventions. `first-session.yml` holds two jobs: the readiness check, which runs only where the repository is not a template, and the tool's tests, which run only where it is. Keeping both in one file means the first session changes a workflow file exactly once, in the `finish` commit. The workflow runs on pull requests to `main` only, cancelling a superseded run. Each job's guard reads the documented `github.event.pull_request.base.repo.is_template` field of the pull request event: the readiness job runs where it is false, and not for Dependabot's pull requests; the tests run where it is true. `main` is protected, so every change reaches it through a pull request, and the tests do not run again after a merge.
 
 **Resuming.** The session state is committed and pushed on the docs branch. A new session reads the banner in `AGENTS.md`, runs `check` and continues from the first stage whose deliverables are not yet passing.
 
@@ -459,6 +465,8 @@ Files that need project values, such as `CODEOWNERS`, live in `scaffold/template
 - Verification, by calling the API or running a workflow, of: the `is_template` field in workflow event data, the REST sub-issue endpoints, ruleset import, and CodeQL's support for workflow files.
 
 **Refined while planning.** The implementation plan (`scaffold/dev/plans/2026-12-09-first-session.md`) lists nine refinements, and the sections above already reflect them: the banner's exemption from the marker check, the `record` command, which files are rendered from templates, the named scaffold gates, the two-commit `finish`, the `main` prerequisite, the checked gate approvals, CodeQL's scope in the template, and CodeQL staying advisory during the first session.
+
+**Refined while building.** Rulings made while building and reviewing the template changed some details, and the sections above now record them: the owner-created `docs/first-session` branch with fast-forward-only updates (section 7, Stage 7), the rename exception to fixed text (8.5), `replace_parent` when linking (9.2), confirmations limited to the seven settings items and `record unavailable` for what GitHub does not offer (9.2, 9.3), and the first-session workflow running on pull requests only, guarded by `pull_request.base.repo.is_template` (10). Where the implementation plan differs, this design is the current reference.
 
 ## 13. Observed on `edward-sf/Scaffold`, 2026-12-09
 

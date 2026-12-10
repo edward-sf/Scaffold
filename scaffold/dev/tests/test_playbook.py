@@ -114,6 +114,32 @@ class Readmes(unittest.TestCase):
                        "not available", "`SECURITY.md`"]:
             self.assertIn(phrase, requirements)
 
+    def test_dev_readme_lists_what_live_github_has_not_confirmed_and_the_known_limits(self):
+        text = (PB.parent / "dev/README.md").read_text()
+        unverified = " ".join(text.split("## Not yet verified against live GitHub\n")[1].split("\n## ")[0].split())
+        for phrase in ["protect-main.json", "squash_merge_commit_message=COMMIT_MESSAGES", "sub-issue endpoints",
+                       "already has a parent", "`replace_parent: true`", "colours exactly as sent",
+                       "secondary rate limit", "`new_name`", "Rulesets on a private repository", "\"upgrade\"",
+                       "Code scanning", "`GITHUB_TOKEN`", "none of the four workflows has run on GitHub yet"]:
+            self.assertIn(phrase, unverified)
+        limits = " ".join(text.split("## Known limitations\n")[1].split("\n## ")[0].split())
+        for phrase in ["Organisation-owned repositories", "`* @<org>`", "`/security/advisories/new`",
+                       "private repository", "Dependabot", "until the docs pull request is merged",
+                       "`scaffold/templates/shipped.sha256`"]:
+            self.assertIn(phrase, limits)
+
+    def test_the_design_records_the_rulings_and_the_plan_defers_to_it(self):
+        design = " ".join((PB.parent / "dev/specs/2026-12-09-first-session-design.md").read_text().split())
+        for phrase in ["fast-forward", "-f sha=<head>", "the rename exception", "`replace_parent: true`",
+                       "record unavailable <ID>", "Only the seven repository settings can",
+                       "`github.event.pull_request.base.repo.is_template`", "pull requests to `main` only",
+                       "the `Protect main` ruleset, secret scanning with push protection, and code scanning",
+                       "a ruleset or merge setting that is there and readable but set up wrong fails"]:
+            self.assertIn(phrase, design)
+        plan = (PB.parent / "dev/plans/2026-12-09-first-session.md").read_text().split("\n## ")[0]
+        self.assertIn("rulings made while executing this plan changed some details", plan)
+        self.assertIn("is the current reference", plan)
+
 
 if __name__ == "__main__":
     unittest.main()
