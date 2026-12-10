@@ -79,7 +79,9 @@ Observed on 2026-12-09 with the Claude GitHub App installed on `edward-sf/Scaffo
 - **Pushing workflow files:** allowed. The commit that added the four files under `.github/workflows/` was pushed to a feature branch without being refused.
 - **Reading settings:** merge settings, security settings, rulesets and the code-scanning setup could be read.
 - **Refused by the session's proxy:** the Dependabot alert and Dependabot security-update endpoints.
-- **Not yet tried:** creating issues, labels, milestones, rulesets or pull requests, and changing any setting.
+- **Opening a pull request:** allowed. Pull request #1 was opened through the REST API on 2026-12-10.
+- **Changing settings, refused by the session's proxy (2026-12-10):** creating a ruleset, changing merge settings, and turning on private vulnerability reporting, Dependabot alerts or Dependabot security updates. The owner applied these by hand.
+- **Not yet tried:** creating issues, labels or milestones.
 
 ## Not yet verified against live GitHub
 
@@ -94,7 +96,9 @@ The tool has run only against the fake GitHub. Design §11.4's live rehearsal, o
 - **Rulesets on a private repository:** what GitHub answers when it declines one on the Free plan. `apply` looks for "upgrade" or "public" in the message; the fake's message is a model.
 - **Code scanning:** the messages of its 403 answers. `apply` looks for "must be enabled".
 - **The readiness job:** what the `GITHUB_TOKEN` of the `First-session readiness` job can read.
-- **The workflows:** none of the four workflows has run on GitHub yet.
+- **The workflows in an instance:** the readiness job has only been skipped, in the template. Its run in an instance, and what its `GITHUB_TOKEN` can read, are still unverified.
+
+Verified on GitHub on 2026-12-10, on pull request #1 in this repository: all four workflows ran. `PR Conventions`, `Secret scan` (the pinned gitleaks download and its checksum), `Tool tests` and `Analyze (actions)` passed, and `First-session readiness` was skipped. That confirms the pinned action SHAs and the `pull_request.base.repo.is_template` guard in the template.
 
 ## Known limitations
 
