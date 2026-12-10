@@ -32,7 +32,7 @@ A detailed seed README may need one or two questions. For a one-line brief, aim 
 
 When you have what you need, present the brief back to the owner in five parts and ask them to confirm or correct it:
 
-1. **Product statement:** its name, what it is, who it is for, why it should exist, and what makes it distinct from what those people use today. If the owner gives no name, do not spend a question on it: use a descriptive working title, marked as a working title in the playback and in every document that carries it, and list naming the product as a decision for the owner in the pull request.
+1. **Product statement:** its name, what it is, who it is for, why it should exist, and what makes it distinct from what those people use today. If the owner gives no name, do not spend a question on it: use a descriptive working title, and mark it as a working title in the playback and in the documents you write. The files and issues generated from the manifest carry the name as given, unmarked. List naming the product as a decision for the owner in the pull request; once the owner names it, change `[project] name` in the manifest, and the name wherever you wrote it, then run `render` and `apply` again.
 2. **What `v1.0.0` means:** what must be true for the owner to call the product generally available.
 3. **Constraints, sorted into fixed and open,** by the rule in the next section.
 4. **Distribution and license,** and whether anyone besides the owner will review pull requests. The license becomes the `LICENSE` file, or no file if the owner declares the project proprietary. The answer about reviewers sets how many approvals the `Protect main` ruleset requires; a solo maintainer needs zero, because GitHub does not let anyone approve their own pull request.

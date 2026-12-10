@@ -63,7 +63,7 @@ Otherwise run `scaffold/first-session check`. The first stage with a failing ite
 - **Read:** `specs/research.md`.
 - **Do:**
   1. Choose three to six production-grade peers that solve the product's core requirement, preferring open source. Never choose a peer because it uses the stack the brief proposed.
-  2. For each, record what it is, its stack, the decisions that bear on the core requirement and its published lessons, each fact with a link to a source you opened in this session. If you cannot open web pages at all, stop and tell the owner; only they can waive this.
+  2. For each, record what it is, its stack, the decisions that bear on the core requirement and its published lessons, and, if the brief gives no users' pains, the pains its users report in its issues, release notes or documentation; each fact with a link to a source you opened in this session. If you cannot open web pages at all, stop and tell the owner; only they can waive this.
   3. Synthesise: where the peers converge, where the brief's stack diverges and whether that is justified, which guarantees the domain treats as non-negotiable, and what is core and what is an extension.
   4. Name the emerging stack's quality gates. Install nothing.
   5. Commit and push `scaffold/session/research.md`.
@@ -128,7 +128,7 @@ Otherwise run `scaffold/first-session check`. The first stage with a failing ite
   1. Run `scaffold/first-session check`: no `F-` item fails.
   2. The head branch must be `docs/` and a short name; `docs/first-session` from Stage 0 conforms. If your harness pinned you to another name, ask the owner's permission to push a conforming branch, as `specs/pr.md` describes.
   3. Open one pull request against `main` with a Conventional Commit `docs` title, through your harness's tool or `gh api`. Then record it with `scaffold/first-session record pr <number>`, and commit and push.
-  4. Then write the body from the pull request template, and add the first-session report: the output of `scaffold/first-session check --format markdown`, unedited; every step still waiting on the owner; both recorded approvals; anything not available. The body closes no issue. Set it with the `gh api` command in `specs/pr.md`.
+  4. Then write the body from the pull request template, and add the first-session report: the output of `scaffold/first-session check --format markdown`, unedited; every step still waiting on the owner; every decision waiting on the owner, such as a working title you assumed at Stage 1; both recorded approvals; anything not available. The body closes no issue. Set it with the `gh api` command in `specs/pr.md`.
 - **Output:** the open docs pull request, and its number in the session state.
 - **Exit:** `G-PR` passes.
 

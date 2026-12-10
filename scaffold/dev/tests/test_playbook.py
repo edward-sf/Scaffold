@@ -48,6 +48,12 @@ class Playbook(unittest.TestCase):
         for phrase in ["`## Confirmation` heading", "written only with the owner's words"]:
             self.assertIn(phrase, resume)
 
+    def test_stage_2_and_stage_7_name_the_pains_and_the_decisions_waiting_on_the_owner(self):
+        cards = self.cards()
+        for phrase in ["pains its users report", "issues, release notes or documentation"]:
+            self.assertIn(phrase, cards["Stage 2: Research"])
+        self.assertIn("every decision waiting on the owner", cards["Stage 7: Docs PR"])
+
     def test_exit_conditions_name_real_items(self):
         for id in re.findall(r"`([PFG]-[A-Z0-9-]+)`", self.text):
             by_id(id)

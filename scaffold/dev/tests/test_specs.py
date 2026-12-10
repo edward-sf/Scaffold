@@ -100,7 +100,8 @@ class Specs(unittest.TestCase):
     def test_brief_spec_keeps_questions_few_and_states_assumptions(self):
         text = section("brief.md", "Required content")
         for phrase in ["changes the product or the stack", "assumption", "at most six", "one at a time",
-                       "working title", "decision for the owner", "pull request"]:
+                       "working title", "decision for the owner", "pull request", "in the documents you write",
+                       "generated from the manifest carry the name as given", "`render` and `apply` again"]:
             self.assertIn(phrase, text)
         self.assertNotIn("ask for one", text)
 

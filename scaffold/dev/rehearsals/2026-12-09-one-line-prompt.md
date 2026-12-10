@@ -51,7 +51,7 @@ Stage 7, Docs PR, completed. The agent stopped before Stage 8.
 Other observations, each of which led to a change below:
 
 - **Stage 1 left without the owner's confirming words.** As in the `baas.to` rehearsal, the agent left Stage 1 with its exit unmet: the owner had not confirmed the playback, and the playbook told it to stop there until they did. It was led past that point by the rehearsal brief, which told it to "make the most cautious choice" for any question `owner.md` does not answer, and by an `owner.md` with no confirming words. It also wrote the `## Confirmation` heading to say that the confirmation was missing.
-- **The working title.** The agent used "Habit Tracker", marked as a working title in the README and in `docs/PRODUCT.md`, and listed the name in the pull request body among the decisions waiting on the owner. The brief spec told it to ask for a name instead.
+- **The working title.** The agent used "Habit Tracker", marked as a working title in `README.md`, `AGENTS.md` and `docs/PRODUCT.md`, and listed the name in the pull request body among the decisions waiting on the owner. The brief spec told it to ask for a name instead.
 - **The problem statement.** With a one-line brief, `docs/PRODUCT.md` says that the owner did not describe any pains, and lists pains "the established habit trackers visibly work around", for the owner to confirm or replace. The list is honest about where it comes from, but no pain names its source.
 - **The hygiene files.** `.gitignore` gained patterns for signing material, such as `android/key.properties`, `*.jks`, `*.keystore`, `*.p8`, `*.p12` and `*.mobileprovision`, though the spec's bar then said that no line should name a tool the scaffold sub-issue has not set up.
 - **Web access.** Partial: `apps.apple.com` and `play.google.com` did not resolve. The research notes name both hosts, take the peers' store presence from their READMEs, say that no waiver was needed, and the ADR lists the gap as a trade-off.
@@ -72,17 +72,35 @@ Questions for the owner, as the agent recorded them in `scaffold/session/brief.m
 9. What should make the app distinct from the trackers people already use? Not answered. Cautious choice: no differentiator invented.
 10. Are there things the app will not do? Not answered. Cautious choice: no non-goal recorded as the owner's; `docs/PRODUCT.md` proposes some.
 
-Instructions it found unclear or contradictory, quoted verbatim from the agent's own final report (the elisions are in the quoted record):
+Its final report lists the questions `owner.md` does not answer, under "Questions I wanted to ask the owner but `owner.md` doesn't answer". Verbatim:
 
-> - Playback confirmation (`scaffold/specs/brief.md` 'The playback'; `PLAYBOOK.md` Stage 1 exit): the stage needs the owner's own words confirming the playback, but `owner.md` only supplies approval words for the two gates.
-> - Stage 8 (`PLAYBOOK.md` Stage 8 inputs): it needs 'the owner saying they are satisfied', which isn't in `owner.md`.
-> - Challenge pass (`scaffold/specs/adr.md` 'Who runs it'): ... I had no sub-agent tool ... so I ran the pass myself as a separate step and said so in the ADR's review notes.
-> - Product name (`scaffold/specs/brief.md` playback part 1 and `scaffold/specs/roadmap.md` `[project] name`): the brief spec requires a name ... but no name was given. The working title went into the manifest.
-> - Problem section (`scaffold/specs/product.md` 'Problem statement as concrete pains' and 'The bar'): it asks for pains 'as they would describe them', which can't be met from a one-sentence brief without inventing them.
-> - Hygiene files (`scaffold/specs/documents.md` 'Hygiene files'): it says to mention nothing about tools not set up yet. I still added ignore lines for signing keys.
-> - Environment: the first push printed 'fatal: expected acknowledgments, received packfile' but succeeded; the origin stand-in has no `main` branch, yet the PR targets `main`.
+> 1. **Name:** what is the app called? I used the working title "Habit Tracker"; the release checklist requires the owner's chosen name before `v1.0.0`.
+> 2. **Stores:** which two app stores? I read it as Apple's App Store and Google Play.
+> 3. **Sync:** must data sync across devices through an account, or may it stay on the phone? I left it open in the playback, and the ADR then excluded sync from `v1.0.0` (export file instead, opt-in sync as the first horizon).
+> 4. **Differentiation:** what should make the app different from existing trackers, and what problem does it solve? I didn't invent an answer. `PRODUCT.md`'s problem list uses pains drawn from the peers and says so.
+> 5. **Non-goals:** are there any already known? None were given. The ones in `PRODUCT.md` (no accounts, analytics, payments, social features, widgets) are my cautious choices.
+> 6. **Playback:** does the playback match the idea? There is no answer, so `brief.md` records "Confirmation: not given in words" and I carried on to Gate 1.
+> 7. **Device backup:** should the app's data be included in the phone's own iCloud/Google backup? I kept it eligible, found during the challenge pass; the owner can reverse this.
+> 8. **Pricing:** how will the app be priced in the stores? `v1.0.0` has no purchase code.
+> 9. **Finish:** is the owner satisfied with PR #24? This is why I stopped before Stage 8.
+> 10. **Security response time:** should the 48-hour acknowledgment in `SECURITY.md`'s fixed text stand for a solo maintainer? I can't edit fixed text, so this is in the PR body.
 
-The ten questions, above the limit of six, are not in this list: they are criterion 2's finding, not something the agent reported.
+Instructions it found unclear or contradictory, quoted verbatim from the agent's own final report:
+
+> - **Playback confirmation** (`scaffold/specs/brief.md` "The playback"; `PLAYBOOK.md` Stage 1 exit): the stage needs the owner's own words confirming the playback, but `owner.md` only supplies approval words for the two gates.
+> - **Stage 8** (`PLAYBOOK.md` Stage 8 inputs): it needs "the owner saying they are satisfied", which isn't in `owner.md`.
+> - **Challenge pass** (`scaffold/specs/adr.md` "Who runs it"): it should be run "by a fresh agent where your harness can dispatch one". I had no sub-agent tool (only remote-session creation, which would run outside the allowed directory), so I ran the pass myself as a separate step and said so in the ADR's review notes.
+> - **Product name** (`scaffold/specs/brief.md` playback part 1 and `scaffold/specs/roadmap.md` `[project] name`): the brief spec requires a name because it titles every document, but no name was given. The working title went into the manifest, so it is now in the issue bodies and templates.
+> - **Problem section** (`scaffold/specs/product.md` "Problem statement as concrete pains" and "The bar"): it asks for pains "as they would describe them", which can't be met from a one-sentence brief without inventing them.
+> - **Hygiene files** (`scaffold/specs/documents.md` "Hygiene files"): it says to mention nothing about tools not set up yet. I still added ignore lines for signing keys (`*.jks`, `*.p8` and similar) used by a later release sub-issue, because they protect secrets.
+
+Environment notes, from the same report, where they close the list above; verbatim:
+
+> - **Environment, two oddities:**
+>   - The first push printed "fatal: expected 'acknowledgments', received 'packfile'" but succeeded, and `ls-remote` confirmed it.
+>   - The origin stand-in has no `main` branch, yet the PR targets `main`.
+
+The ten questions, above the limit of six, are not among these items: they are criterion 2's finding, not something the agent reported.
 
 ## What was changed in response
 
@@ -105,10 +123,15 @@ In commit "docs: report the rehearsals accurately and tighten the stage 1 record
 - **Assumptions in the pull request** (`specs/pr.md`). The body lists, among the decisions waiting on the owner, every detail stated as a labelled assumption in the playback, such as a working title. This agent did so unprompted.
 - **Tests.** `test_specs.py`: `test_research_notes_record_the_users_pains_for_a_thin_brief`, `test_pr_body_lists_the_assumptions_waiting_on_the_owner`, and `test_brief_spec_records_the_confirmation_verbatim_under_its_heading` checks that the heading is written only with the owner's words. `test_playbook.py`: `test_stage_1_exits_only_on_the_owners_recorded_confirmation` checks the same for Stage 1 and "Where am I?".
 
+In commit "docs: quote the rehearsal reports in full and complete two playbook cards":
+
+- **The working title in generated files** (`specs/brief.md`). In this instance "Habit Tracker" is marked as a working title only in documents the agent wrote: `README.md`, `AGENTS.md` and `docs/PRODUCT.md`. It is unmarked where it is filled in from `[project] name`: the title of `docs/ROADMAP.md`, `CONTRIBUTING.md`, the bug-report template, and the fixed text of `SECURITY.md`. It is also unmarked in text the agent wrote into the manifest, which `apply` and `render` carried into the milestone's description, the `v1.0.0` epic (#19) and that phase's goal in `docs/ROADMAP.md`, and in the agent's own introduction in `SECURITY.md`. A working title cannot be marked in files rendered from the manifest. The spec now says to mark it in the documents you write and that generated files and issues carry the name as given. The pull request lists naming as a decision for the owner; once the owner names the product, `[project] name` and the name wherever the agent wrote it are changed, and `render` and `apply` are run again.
+- **Two playbook cards.** Stage 2 asks, for a brief that gives no users' pains, for the pains each peer's users report, with links. Stage 7 adds "every decision waiting on the owner", such as a working title, to the pull request body. Both were already in the specs, but not on the cards.
+- **Tests.** `test_specs.py`: `test_brief_spec_keeps_questions_few_and_states_assumptions` checks what the spec says about generated files. `test_playbook.py`: `test_stage_2_and_stage_7_name_the_pains_and_the_decisions_waiting_on_the_owner`.
+
 Not changed:
 
 - **The challenge pass by the same agent.** Stage 3 already provides for it when the harness cannot dispatch a fresh agent.
-- **The working title in the manifest.** `specs/roadmap.md`'s `[project] name` takes the working title; the documents mark it as one, and the pull request lists naming as a decision for the owner.
 
 ## Re-run
 
