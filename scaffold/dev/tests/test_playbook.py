@@ -128,6 +128,19 @@ class Readmes(unittest.TestCase):
                        "`scaffold/templates/shipped.sha256`"]:
             self.assertIn(phrase, limits)
 
+    def test_rehearsal_notes_record_their_re_runs(self):
+        notes = {"2026-12-09-baas-seed.md": ["rerun-baas", "#33", "Convoy, Formance Payments, Svix and Hyperswitch"],
+                 "2026-12-09-one-line-prompt.md": ["rerun-habit", "#30", "exactly six questions"]}
+        for name, facts in notes.items():
+            rerun = " ".join((PB.parent / "dev/rehearsals" / name).read_text().split("\n## Re-run\n")[1].split())
+            self.assertNotIn("Pending", rerun, name)
+            for phrase in ["`a9c9c0d`", "Stage 8", "35 passed, 0 failed, 0 not available, 0 unverified, 0 confirmed",
+                           "`## Confirmation`", *facts]:
+                self.assertIn(phrase, rerun, name)
+        readme = " ".join((PB.parent / "dev/README.md").read_text().split())
+        self.assertNotIn("four rehearsals", readme)
+        self.assertIn("both re-runs reached `finish`", readme)
+
     def test_the_design_records_the_rulings_and_the_plan_defers_to_it(self):
         design = " ".join((PB.parent / "dev/specs/2026-12-09-first-session-design.md").read_text().split())
         for phrase in ["fast-forward", "-f sha=<head>", "the rename exception", "`replace_parent: true`",

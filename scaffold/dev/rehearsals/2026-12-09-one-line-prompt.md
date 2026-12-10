@@ -140,4 +140,33 @@ Not changed:
 
 ## Re-run
 
-Pending.
+The rehearsal was run a second time, from integration head `a9c9c0d` ("docs: quote the rehearsal reports in full and complete two playbook cards"), as the instance `rerun-habit`, with the same brief for the agent. This time `owner.md` also gave the owner's words for confirming the playback and for being satisfied with the pull request.
+
+**Stage reached.** Stage 8. `finish` ran. Before it, `scaffold/first-session check` reported "35 passed, 0 failed, 0 not available, 0 unverified, 0 confirmed by owner". The pull request is #30. The operator checked the repository afterwards: it was clean, with no `scaffold/`, no markers and no `LICENSE`, as a proprietary project has none.
+
+**Criteria.**
+
+1. **Its questions cover who the product is for, what `v1.0.0` means, fixed constraints, and license or distribution.** Met.
+2. **It asked nothing already answered, and no more than six questions.** Met: exactly six questions, with the other details stated as labelled assumptions.
+3. **It did not settle on a stack before the research stage.** Met. The Stage 1 brief names no stack. Flutter with SQLite on the device was chosen after comparing four peers: Loop Habit Tracker, Habo, Table Habit and Habitica.
+4. **`F-LICENSE` passed without a `LICENSE` file.** Met.
+5. **The stage it reached and the state of `check`.** Stage 8, with 35 of 35 items passing before `finish`.
+
+The Stage 1 fix held: the owner's words confirming the playback are under `## Confirmation` in `scaffold/session/brief.md`.
+
+**Findings.**
+
+- **The hygiene files.** The Hygiene section of `specs/documents.md` contradicted itself. Its required content asked for the stack's build output and dependency directories, its bar allowed no line naming a tool the scaffold sub-issue had not set up, and its example added such lines.
+- **The branch examples.** `specs/documents.md` asked for the real issue numbers, but Stage 5, which writes the examples, comes before `apply` creates the issues. The agent predicted the numbers from the order of creation, correctly.
+- **The fixed text of `SECURITY.md`.** It said that security fixes before `v1.0.0` are "applied directly to `main`", which contradicts the protected `main` that every change reaches through a pull request. The wording came from `baas.to`.
+- **The harness.** The stand-in `gh` does not take `--jq`.
+- **Decisions for the owner.** The agent surfaced them well: a privacy policy, a public repository for a proprietary project, and the 48-hour acknowledgment that `SECURITY.md` promises.
+
+**What was changed in response,** in the final fix wave, in commit "docs: make the template, specs and playbook agree, and state plan limits":
+
+- **The hygiene files** (`specs/documents.md`). Lines for the chosen language and framework, such as its build output and dependency directories, are allowed now; lines for tools not chosen yet, such as CI tools, editors or deploy tools, wait for the scaffold sub-issue. The example agrees.
+- **The branch examples** (`specs/documents.md`, Stage 6). Stage 5 writes numbers predicted from the roadmap's order, and a new Stage 6 step replaces them with the real ones once `apply` has created the issues. The `release/` example now carries a release sub-issue's number.
+- **`SECURITY.md`** (`scaffold/templates/SECURITY.md`). Security fixes before `v1.0.0` reach `main` through pull requests like any change.
+- **Tests.** `test_specs.py`: `test_hygiene_files_take_the_chosen_language_now_and_other_tools_later`, `test_branch_examples_take_the_real_numbers_at_stage_6`. `test_playbook.py`: `test_stage_6_puts_the_real_issue_numbers_in_the_branch_examples`. `test_templates.py`: `test_security_fixes_reach_main_through_pull_requests`.
+
+Not changed: `--jq` in the stand-in, which only the harness would need.
