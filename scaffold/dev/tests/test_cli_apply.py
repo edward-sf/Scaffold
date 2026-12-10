@@ -71,6 +71,17 @@ class CliApply(unittest.TestCase):
         self.assertNotIn("Needs the owner", out.getvalue())
         self.assertEqual(load_unavailable(self.p)["G-RULESET"], RULESETS_NEED_A_PLAN)
 
+    def test_moving_a_sub_issue_to_another_phase_keeps_apply_working(self):
+        main(["record", "gate", "2", "--text", "ok"], paths=self.p)
+        fake = FakeGitHub(); self.assertEqual(main(["apply"], paths=self.p, runner=fake.runner), 0)
+        text = self.p.manifest.read_text()
+        start = text.index('[[phases.issues]]\nkey = "reserve"'); end = text.index("[[phases]]", start)
+        block = text[start:end]
+        self.p.manifest.write_text(text.replace(block, "").replace("[release]", block + "[release]"))
+        for _ in range(2):
+            self.assertEqual(main(["apply"], paths=self.p, runner=fake.runner), 0)
+        self.assertEqual(fake.sub_issues, {1: [2], 4: [5, 3]})
+
     def test_apply_error_keeps_stored_unavailable(self):
         main(["record", "gate", "2", "--text", "ok"], paths=self.p)
         save_unavailable(self.p, {"G-SECRET-SCANNING": "an earlier 422"})

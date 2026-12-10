@@ -271,7 +271,9 @@ class _IssueSide:
                 if self.dry_run:    # the epic or the sub-issue may not exist yet
                     self.out.actions.append(action)
                     continue
-                self._write("G-EPICS", action, "POST", f"issues/{epic.number}/sub_issues", {"sub_issue_id": child.id})
+                # The lock owns the issue, so it moves here from any epic it was under before.
+                self._write("G-EPICS", action, "POST", f"issues/{epic.number}/sub_issues",
+                            {"sub_issue_id": child.id, "replace_parent": True})
 
     def find_orphans(self) -> None:
         keys = {p.version for p in self.m.phases} | {i.key for p in self.m.phases for i in p.issues}

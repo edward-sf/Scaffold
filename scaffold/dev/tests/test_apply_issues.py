@@ -80,6 +80,20 @@ class ApplyIssues(unittest.TestCase):
         self.assertEqual(out.orphans, ["#3 Reserve a tool"])
         self.assertEqual(fake.issues[3]["state"], "open"); self.assertEqual(writes(fake), [])
 
+    def test_a_sub_issue_moved_to_another_phase_moves_to_its_epic(self):
+        fake = FakeGitHub(); _, lock = run(fake); m = fixture_manifest()
+        foundation, release = m.phases
+        reserve = foundation.issues[1]
+        moved = dataclasses.replace(m, phases=(dataclasses.replace(foundation, issues=foundation.issues[:1]),
+                                               dataclasses.replace(release, issues=release.issues + (reserve,))))
+        fake.calls.clear()
+        out, _ = run(fake, m=moved, lock=lock)
+        self.assertEqual(fake.sub_issues, {1: [2], 4: [5, 3]})
+        self.assertIn(("POST", "issues/4/sub_issues", {"sub_issue_id": 1003, "replace_parent": True}), fake.calls)
+        self.assertIn(("link", '"Reserve a tool" under "[v1.0.0] Release"'), [(a.kind, a.target) for a in out.actions])
+        fake.calls.clear(); out, _ = run(fake, m=moved, lock=lock)
+        self.assertEqual((out.actions, writes(fake)), ([], []))
+
     def test_refused_issue_creation_stops_and_reports(self):
         fake = FakeGitHub(); fake.refuse.add(("POST", "issues")); out, _ = run(fake)
         self.assertEqual([(r.item, r.command) for r in out.refusals], [("G-EPICS", "scaffold/first-session apply")])

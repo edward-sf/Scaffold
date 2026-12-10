@@ -21,6 +21,18 @@ class Fake(unittest.TestCase):
         self.assertEqual(f.handle("POST", "issues/1/sub_issues", {"sub_issue_id": 1002})[0], 201)
         self.assertEqual([i["number"] for i in f.handle("GET", "issues/1/sub_issues", None)[1]], [2])
 
+    def test_a_sub_issue_moves_to_another_parent_only_with_replace_parent(self):
+        f = FakeGitHub()
+        for title in ("epic a", "epic b", "sub"):
+            f.handle("POST", "issues", {"title": title})
+        self.assertEqual(f.handle("POST", "issues/1/sub_issues", {"sub_issue_id": 1003})[0], 201)
+        self.assertEqual(f.handle("POST", "issues/1/sub_issues", {"sub_issue_id": 1003, "replace_parent": True})[0], 422)
+        for body in ({"sub_issue_id": 1003}, {"sub_issue_id": 1003, "replace_parent": False}):
+            self.assertEqual(f.handle("POST", "issues/2/sub_issues", body)[0], 422)
+        self.assertEqual(f.sub_issues, {1: [3]})
+        self.assertEqual(f.handle("POST", "issues/2/sub_issues", {"sub_issue_id": 1003, "replace_parent": True})[0], 201)
+        self.assertEqual(f.sub_issues, {1: [], 2: [3]})
+
     def test_pull_requests_appear_in_the_issue_listing(self):
         f = FakeGitHub(); f.handle("POST", "milestones", {"title": "v1.0.0", "description": "d"})
         f.add_pull(9, "Reserve a tool", "docs/x", milestone=1)

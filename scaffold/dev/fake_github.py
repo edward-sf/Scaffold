@@ -357,13 +357,18 @@ class FakeGitHub:
         return 200, _page([self.issues[n] for n in self.sub_issues.get(parent, [])], query)
 
     def _post_sub_issue(self, tail: list[str], body: dict) -> tuple[int, Any]:
+        """Link an issue under the parent. An issue that has another parent moves only with `replace_parent: true`."""
         parent = _int(tail[0])
         if tail[1] != "sub_issues" or parent not in self.issues:
             return NOT_FOUND
         child = next((n for n, i in self.issues.items() if i["id"] == body.get("sub_issue_id")), None)
-        linked = any(child in subs for subs in self.sub_issues.values())
-        if child is None or child == parent or linked:
+        current = next((p for p, subs in self.sub_issues.items() if child in subs), None)
+        if child is None or child == parent or current == parent:
             return INVALID
+        if current is not None:
+            if body.get("replace_parent") is not True:
+                return INVALID
+            self.sub_issues[current].remove(child)
         self.sub_issues.setdefault(parent, []).append(child)
         return 201, self.issues[parent]
 
