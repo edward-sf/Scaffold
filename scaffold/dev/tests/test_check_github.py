@@ -124,6 +124,27 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
         self.assertEqual(r["G-SECRET-SCANNING"].status, Status.NOT_AVAILABLE)
         self.assertEqual(r["G-VULN-REPORTING"].status, Status.NOT_AVAILABLE)
 
+    def test_a_ruleset_not_available_reads_so_only_while_absent_or_unreadable(self):
+        self.repo = RepoIdentity("octo", "demo", True, "main"); self.fake.private = True
+        declined = {"G-RULESET": "Upgrade to GitHub Pro or make this repository public to enable this feature."}
+        ruleset = self.fake.rulesets.pop(1)
+        r = self.res(unavailable=declined)["G-RULESET"]
+        self.assertEqual((r.status, r.detail), (Status.NOT_AVAILABLE, declined["G-RULESET"]))
+        self.fake.refuse.add(("GET", "rulesets"))
+        self.assertEqual(self.res(unavailable=declined)["G-RULESET"].status, Status.NOT_AVAILABLE)
+        self.fake.refuse.clear(); self.fake.rulesets[1] = {**ruleset, "enforcement": "disabled"}
+        r = self.res(unavailable=declined)["G-RULESET"]
+        self.assertEqual(r.status, Status.FAIL); self.assertIn('not active (enforcement is "disabled")', r.detail)
+        self.fake.refuse.add(("GET", "rulesets/1"))
+        self.assertEqual(self.res(unavailable=declined)["G-RULESET"].status, Status.NOT_AVAILABLE)
+
+    def test_merge_settings_read_as_different_stay_a_failure(self):
+        quoted = {"G-MERGE-SETTINGS": "quoted from GitHub"}
+        self.fake.repo_settings["allow_merge_commit"] = True
+        self.assertEqual(self.res(unavailable=quoted)["G-MERGE-SETTINGS"].status, Status.FAIL)
+        self.fake.admin = False
+        self.assertEqual(self.res(unavailable=quoted)["G-MERGE-SETTINGS"].status, Status.NOT_AVAILABLE)
+
     def test_pr_rules(self):
         self.assertEqual(self.res(pr=None)["G-PR"].status, Status.FAIL)
         self.fake.pulls[6]["head"]["ref"] = "claude/focused-goodall-ubvycr"

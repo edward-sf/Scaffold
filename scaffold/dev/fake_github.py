@@ -17,6 +17,9 @@ NOT_AN_OBJECT = (400, {"message": "fake GitHub: the request body is not a JSON o
 REFUSED = "Resource not accessible by integration"
 NO_SECRET_SCANNING = "Secret scanning is not available for this repository."
 NO_CODE_SCANNING = "Code Security must be enabled for this repository to use code scanning."
+# How the fake declines a ruleset on a private repository without a paid plan. A model, not GitHub's recorded text: the
+# tool looks only for "upgrade" or "public" in it, and the live text is on the dev README's list of what is unverified.
+RULESETS_NEED_A_PLAN = "Upgrade to GitHub Pro or make this repository public to enable this feature."
 MERGE_FIELDS = ("allow_squash_merge", "allow_merge_commit", "allow_rebase_merge",
                 "delete_branch_on_merge", "squash_merge_commit_title", "squash_merge_commit_message")
 SECURITY_FIELDS = ("secret_scanning", "secret_scanning_push_protection", "dependabot_security_updates")
@@ -68,12 +71,13 @@ class FailAfter(dict):
 
 class FakeGitHub:
     def __init__(self, owner="octo", repo="demo", *, private=False, is_template=False,
-                 admin=True, paid_security=False, default_branch="main", has_issues=True):
+                 admin=True, paid_security=False, paid_plan=False, default_branch="main", has_issues=True):
         self.owner = owner
         self.repo = repo
         self.private = private
         self.admin = admin
-        self.paid_security = paid_security
+        self.paid_security = paid_security      # secret scanning and code scanning on a private repository
+        self.paid_plan = paid_plan              # rulesets on a private repository
         self.refuse: set[tuple[str, str]] = set()
         self.fail_after = FailAfter()
         self.calls: list[tuple[str, str, dict | None]] = []
@@ -366,6 +370,8 @@ class FakeGitHub:
     # -- rulesets and pulls --------------------------------------------------
 
     def _post_ruleset(self, body: dict) -> tuple[int, Any]:
+        if self.private and not self.paid_plan:
+            return 403, {"message": RULESETS_NEED_A_PLAN}
         ruleset_id = max(self.rulesets, default=0) + 1
         self.rulesets[ruleset_id] = {**copy.deepcopy(body), "id": ruleset_id}
         return 201, self.rulesets[ruleset_id]
@@ -378,7 +384,9 @@ class FakeGitHub:
         key = _int(ruleset_id)
         if key not in self.rulesets:
             return NOT_FOUND
-        self.rulesets[key] = {**self.rulesets[key], **copy.deepcopy(body), "id": key}
+        if self.private and not self.paid_plan:
+            return 403, {"message": RULESETS_NEED_A_PLAN}
+        self.rulesets[key] ={**self.rulesets[key], **copy.deepcopy(body), "id": key}
         return 200, self.rulesets[key]
 
     def _get_pull(self, n: str) -> tuple[int, Any]:
@@ -469,7 +477,7 @@ class FakeGitHub:
     def dump(self) -> dict:
         data = {
             "owner": self.owner, "repo": self.repo, "private": self.private, "admin": self.admin,
-            "paid_security": self.paid_security,
+            "paid_security": self.paid_security, "paid_plan": self.paid_plan,
             "refuse": sorted(list(r) for r in self.refuse),
             "fail_after": [[m, p, n, self.fail_after.succeeded[(m, p)]]
                            for (m, p), n in self.fail_after.items()],
@@ -486,7 +494,7 @@ class FakeGitHub:
     def load(cls, data: dict) -> "FakeGitHub":
         data = copy.deepcopy(data)
         fake = cls(data["owner"], data["repo"], private=data["private"], admin=data["admin"],
-                   paid_security=data["paid_security"])
+                   paid_security=data["paid_security"], paid_plan=data["paid_plan"])
         fake.refuse = {tuple(r) for r in data["refuse"]}
         for m, p, limit, succeeded in data["fail_after"]:
             fake.fail_after[(m, p)] = limit

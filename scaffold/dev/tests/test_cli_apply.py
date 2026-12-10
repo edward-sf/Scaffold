@@ -6,10 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dev.fake_github import FakeGitHub
+from dev.fake_github import RULESETS_NEED_A_PLAN, FakeGitHub
 from dev.tests.helpers import FIXTURES, make_instance
 from firstsession.cli import main
-from firstsession.state import load_lock, load_unavailable, save_unavailable
+from firstsession.state import RepoIdentity, load_lock, load_unavailable, save_repo, save_unavailable
 
 
 class CliApply(unittest.TestCase):
@@ -45,15 +45,31 @@ class CliApply(unittest.TestCase):
         self.assertEqual(load_lock(self.p).issues["release"].number, 5)
         self.assertEqual(json.loads(self.p.unavailable.read_text()), {})
 
-    def test_apply_clears_stale_unavailable_settings(self):
+    def test_apply_replaces_what_it_settles(self):
         main(["record", "gate", "2", "--text", "ok"], paths=self.p)
-        stale = {"G-SECRET-SCANNING": "an earlier 422", "F-CODEQL": "an earlier 403"}
+        stale = {"G-SECRET-SCANNING": "an earlier 422", "F-CODEQL": "an earlier 403", "G-RULESET": "an earlier decline"}
         save_unavailable(self.p, stale)
         self.assertEqual(main(["plan"], paths=self.p, runner=FakeGitHub().runner), 0)
         self.assertEqual(load_unavailable(self.p), stale)
-        fake = FakeGitHub(); fake.refuse.add(("PATCH", ""))     # the secret-scanning write is now refused
-        self.assertEqual(main(["apply"], paths=self.p, runner=fake.runner), 0)
+        self.assertEqual(main(["apply"], paths=self.p, runner=FakeGitHub().runner), 0)
         self.assertEqual(load_unavailable(self.p), {})
+
+    def test_apply_keeps_what_a_refusal_left_unsettled(self):
+        main(["record", "gate", "2", "--text", "ok"], paths=self.p)
+        refused = ("G-RULESET", "G-SECRET-SCANNING", "G-PUSH-PROTECTION", "G-DEPENDABOT-ALERTS", "G-DEPENDABOT-UPDATES")
+        save_unavailable(self.p, {id: "quoted from GitHub" for id in refused + ("F-CODEQL",)})
+        fake = FakeGitHub(); fake.refuse |= {("POST", "rulesets"), ("PATCH", ""), ("PUT", "vulnerability-alerts")}
+        self.assertEqual(main(["apply"], paths=self.p, runner=fake.runner), 0)
+        self.assertEqual(load_unavailable(self.p), {id: "quoted from GitHub" for id in refused})   # code scanning runs here
+
+    def test_apply_on_a_private_repository_lists_what_github_declined(self):
+        save_repo(self.p, RepoIdentity("octo", "demo", True, "main"))
+        main(["record", "gate", "2", "--text", "ok"], paths=self.p)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["apply"], paths=self.p, runner=FakeGitHub(private=True).runner), 0)
+        self.assertIn(f"\nNot available on this repository:\n- G-RULESET: {RULESETS_NEED_A_PLAN}\n", out.getvalue())
+        self.assertNotIn("Needs the owner", out.getvalue())
+        self.assertEqual(load_unavailable(self.p)["G-RULESET"], RULESETS_NEED_A_PLAN)
 
     def test_apply_error_keeps_stored_unavailable(self):
         main(["record", "gate", "2", "--text", "ok"], paths=self.p)

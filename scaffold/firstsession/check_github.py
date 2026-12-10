@@ -81,7 +81,10 @@ def check_github(gh: GitHub | None, m: Manifest | None, repo: RepoIdentity, lock
             continue
         f = _Findings()
         status, detail = checks[d.id](f) or f.verdict(confirmable=d.id in CONFIRMABLE)
-        if d.id in SETTINGS_ITEMS and d.id in unavailable and status in (Status.FAIL, Status.UNVERIFIED):
+        # A feature recorded as not available reads so while it is absent, off or unreadable; never when it is there
+        # and readable but set up wrong, because then GitHub does offer it.
+        if d.id in SETTINGS_ITEMS and d.id in unavailable and status in (Status.FAIL, Status.UNVERIFIED) \
+                and not f.misconfigured:
             status, detail = Status.NOT_AVAILABLE, unavailable[d.id]
         results.append(Result(d.id, status, detail))
     return results
@@ -110,9 +113,15 @@ class _Findings:
     def __init__(self) -> None:
         self.problems: list[str] = []
         self.unread: dict[str, list[str]] = {}       # why -> what could not be read
+        self.misconfigured = False                    # the feature was read, and is there but set up wrong
 
     def fail(self, *problems: str) -> None:
         self.problems.extend(problems)
+
+    def wrong(self, *problems: str) -> None:
+        """Problems with a feature that was read and is there: it fails even where it is recorded as not available."""
+        self.fail(*problems)
+        self.misconfigured = True
 
     def cannot_read(self, what: str, why: str) -> None:
         whats = self.unread.setdefault(why, [])
@@ -287,7 +296,7 @@ class _Checker:
             return
         gap = self.ruleset_gap(stored.data, self.m.project.required_approvals)
         if gap:
-            f.fail(gap)
+            f.wrong(gap)
 
     def ruleset_gap(self, r: dict, approvals: int) -> str:
         """The first thing the ruleset lacks, or ""."""
@@ -324,7 +333,7 @@ class _Checker:
             elif self.settings.get(key) is None:
                 f.cannot_read(key, _NOT_RETURNED)
             elif self.settings[key] != value:
-                f.fail(f"{key} is {json.dumps(self.settings[key])}, expected {json.dumps(value)}")
+                f.wrong(f"{key} is {json.dumps(self.settings[key])}, expected {json.dumps(value)}")
 
     def security(self, f: _Findings, id: str) -> None:
         feature = _SECURITY[id]

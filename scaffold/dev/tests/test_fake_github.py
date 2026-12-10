@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dev.fake_github import FakeGitHub
+from dev.fake_github import RULESETS_NEED_A_PLAN, FakeGitHub
 from firstsession.github import GhError
 
 
@@ -35,6 +35,18 @@ class Fake(unittest.TestCase):
         s, d = f.handle("PATCH", "", {"security_and_analysis": {"secret_scanning": {"status": "enabled"}}})
         self.assertEqual((s, d["message"]), (422, "Secret scanning is not available for this repository."))
         self.assertEqual(f.handle("GET", "code-scanning/alerts?per_page=1", None)[0], 403)
+
+    def test_private_repo_on_the_free_plan_declines_rulesets(self):
+        f = FakeGitHub(private=True)
+        s, d = f.handle("POST", "rulesets", {"name": "Protect main"})
+        self.assertEqual((s, d["message"], f.rulesets), (403, RULESETS_NEED_A_PLAN, {}))
+        f.rulesets[1] = {"id": 1, "name": "Protect main", "enforcement": "disabled"}
+        self.assertEqual(f.handle("PUT", "rulesets/1", {"enforcement": "active"})[0], 403)
+        self.assertEqual(f.rulesets[1]["enforcement"], "disabled")
+        self.assertEqual(f.handle("GET", "rulesets", None), (200, [{"id": 1, "name": "Protect main"}]))
+        for fake in (FakeGitHub(), FakeGitHub(private=True, paid_plan=True)):
+            self.assertEqual(fake.handle("POST", "rulesets", {"name": "Protect main"})[0], 201)
+        self.assertTrue(FakeGitHub.load(FakeGitHub(paid_plan=True).dump()).paid_plan)
 
     def test_patching_private_changes_what_a_read_reports(self):
         f = FakeGitHub()

@@ -5,9 +5,11 @@ import unittest
 from pathlib import Path
 
 from dev.tests.helpers import make_instance
+from firstsession.apply import SETTINGS_ITEMS
 from firstsession.cli import main
 from firstsession.deliverables import CONFIRMABLE
-from firstsession.state import load_approvals, load_lock
+from firstsession.state import (RepoIdentity, load_approvals, load_lock, load_unavailable, save_repo,
+                                save_unavailable)
 
 
 class Record(unittest.TestCase):
@@ -35,6 +37,25 @@ class Record(unittest.TestCase):
 
     def test_empty_text_is_refused(self):
         self.assertEqual(main(["record", "gate", "1", "--text", "  "], paths=self.p), 2)
+        save_repo(self.p, RepoIdentity("octo", "demo", True, "main"))
+        self.assertEqual(main(["record", "unavailable", "G-RULESET", "--text", " "], paths=self.p), 2)
+        self.assertEqual(load_unavailable(self.p), {})
+
+    def test_unavailable_only_on_a_private_repository(self):
+        self.assertEqual(main(["record", "unavailable", "G-RULESET", "--text", "Upgrade to GitHub Pro"], paths=self.p), 2)
+        self.assertIn("octo/demo is public", self.err.getvalue()); self.assertEqual(load_unavailable(self.p), {})
+
+    def test_unavailable_only_for_the_settings_items_and_codeql(self):
+        save_repo(self.p, RepoIdentity("octo", "demo", True, "main"))
+        save_unavailable(self.p, {"G-VULN-REPORTING": "found by apply"})
+        for id in SETTINGS_ITEMS:
+            self.assertEqual(main(["record", "unavailable", id, "--text", f"GitHub said no to {id}."], paths=self.p), 0)
+        self.assertEqual(load_unavailable(self.p), {id: f"GitHub said no to {id}." for id in SETTINGS_ITEMS})
+        self.assertIn("Recorded F-CODEQL as not available", self.out.getvalue())
+        for id in ["F-README", "G-NOPE", "G-LABELS", "G-EPICS", "G-PR", "P-GATE-1"]:
+            self.assertEqual(main(["record", "unavailable", id, "--text", "no"], paths=self.p), 2)
+        self.assertEqual(sorted(load_unavailable(self.p)), sorted(SETTINGS_ITEMS))
+        self.assertIn(", ".join(SETTINGS_ITEMS), self.err.getvalue())
 
     def test_pr_number(self):
         self.assertEqual(main(["record", "pr", "6"], paths=self.p), 0); self.assertEqual(load_lock(self.p).pr, 6)

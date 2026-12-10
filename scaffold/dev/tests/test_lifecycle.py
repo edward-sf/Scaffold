@@ -7,7 +7,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-from dev.fake_github import FakeGitHub
+from dev.fake_github import NO_CODE_SCANNING, NO_SECRET_SCANNING, RULESETS_NEED_A_PLAN, FakeGitHub
 from dev.tests import helpers
 from dev.tests.helpers import make_instance
 from firstsession.cli import main
@@ -45,9 +45,19 @@ class Init(unittest.TestCase):
         self.assertEqual(load_repo(self.p), RepoIdentity("octo", "demo", False, "main"))
         self.assertIn("octo/demo", out.getvalue()); self.assertIn("public", out.getvalue())
         self.assertIn("Next: read Stage 1 in scaffold/PLAYBOOK.md.", out.getvalue())
+        self.assertNotIn("GitHub Free", out.getvalue())
         self.assertEqual(Git(self.bare).run("for-each-ref").stdout, "")                      # the access check pushed nothing
         with captured():
             self.assertEqual(init(self.p, FakeGitHub().runner, {"GH_REPO": "octo/demo"}), 0)     # harmless twice
+
+    def test_a_private_repository_hears_what_github_free_offers_only_to_public_ones(self):
+        with captured() as (out, _):
+            self.assertEqual(init(self.p, FakeGitHub(private=True).runner, {"GH_REPO": "octo/demo"}), 0)
+        text = " ".join(out.getvalue().split())
+        self.assertIn("Repository: octo/demo (private)", text)
+        for phrase in ("GitHub Free plan", "rulesets, secret scanning and push protection, and code scanning",
+                       "only to public repositories", "records it as not available"):
+            self.assertIn(phrase, text)
 
     def test_refuses_the_template_itself(self):
         with captured() as (_, err):
@@ -155,6 +165,32 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
         g = Git(self.p.root); g.run("rm", "-q", ".github/workflows/codeql.yml"); g.run("add", "-A"); g.run("commit", "-qm", "ci: drop codeql")
         with captured():
             self.assertEqual(finish(self.p, self.fake.runner), 0)
+
+    def test_what_github_declines_on_a_private_repository_does_not_block(self):
+        """A credential without admin rights on a private repository on GitHub Free: apply hands the settings to the
+        owner, GitHub tells the owner the plan does not offer three features, and the agent records its answers."""
+        self.fake.private, self.fake.admin = True, False
+        self.fake.rulesets.clear(); self.fake.private_vulnerability_reporting = False
+        self.fake.refuse |= {("POST", "rulesets"), ("PATCH", ""), ("PUT", "vulnerability-alerts"),
+                             ("PUT", "automated-security-fixes"), ("GET", "code-scanning")}
+        save_repo(self.p, RepoIdentity("octo", "demo", True, "main"))
+        declined = {"G-RULESET": RULESETS_NEED_A_PLAN, "G-SECRET-SCANNING": NO_SECRET_SCANNING,
+                    "G-PUSH-PROTECTION": NO_SECRET_SCANNING, "F-CODEQL": NO_CODE_SCANNING}
+        with captured() as (out, _):
+            self.assertEqual(main(["apply"], paths=self.p, runner=self.fake.runner), 0)
+            for id, text in declined.items():
+                self.assertEqual(main(["record", "unavailable", id, "--text", text], paths=self.p), 0)
+            for id in ("G-MERGE-SETTINGS", "G-DEPENDABOT-UPDATES"):
+                self.assertEqual(main(["record", "confirm", id, "--text", "It is on."], paths=self.p), 0)
+            self.assertEqual(main(["apply"], paths=self.p, runner=self.fake.runner), 0)         # the records stay
+        self.assertIn("- F-CODEQL: reading code scanning was refused", out.getvalue())
+        g = Git(self.p.root); g.run("rm", "-q", ".github/workflows/codeql.yml"); g.run("add", "-A")
+        g.run("commit", "-qm", "ci: remove CodeQL, code scanning is not available")
+        with captured() as (out, _):
+            self.assertEqual(finish(self.p, self.fake.runner), 0)
+        for id, text in declined.items():
+            self.assertIn(f"| NOT AVAILABLE | `{id}` |", out.getvalue())
+            self.assertIn(text, out.getvalue())
 
     def test_a_banner_that_survives_aborts(self):
         agents = self.p.root / "AGENTS.md"

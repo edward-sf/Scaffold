@@ -17,6 +17,10 @@ from firstsession.state import NotInitialised, RepoIdentity, load_repo, save_rep
 REFUSED = "finish refused: nothing was removed"
 SCAFFOLD_COMMIT = "chore: remove first-session scaffold"
 WORKFLOW_COMMIT = "ci: remove first-session workflow"
+PRIVATE_ON_FREE = """\
+On the GitHub Free plan, GitHub offers rulesets, secret scanning and push protection, and code scanning only to
+public repositories. If GitHub declines any of them for this private repository, the first session records it as
+not available, and SECURITY.md states the gap."""
 FINISHED = """\
 Scaffold is removed in two commits. Push them, then update the pull request body with the report above.
 If the push is refused because it changes a workflow file, run:
@@ -75,6 +79,8 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
     private = bool(data.get("private"))
     save_repo(paths, RepoIdentity(owner, name, private, data["default_branch"]))
     print(f"Repository: {owner}/{name} ({'private' if private else 'public'})")
+    if private:
+        print(PRIVATE_ON_FREE)
     print("Next: read Stage 1 in scaffold/PLAYBOOK.md.")
     return 0
 

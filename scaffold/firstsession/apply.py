@@ -3,7 +3,8 @@
 The issues side reconciles the labels, the v1.0.0 milestone, one epic per phase with its sub-issues,
 and the sub-issue links. The settings side reconciles the Protect main ruleset, the merge settings
 and the security features, and gives the owner a command and a settings-page path for each step
-GitHub refuses. Neither side closes or deletes anything.
+GitHub refuses. A feature GitHub declines because the repository's plan does not offer it is not
+available, which is not a refusal. Neither side closes or deletes anything.
 """
 
 from __future__ import annotations
@@ -54,14 +55,23 @@ OWNER_STEPS = {
     "G-VULN-REPORTING": (
         "gh api -X PUT repos/{o}/{r}/private-vulnerability-reporting",
         "Settings → Advanced Security: enable private vulnerability reporting"),
+    "F-CODEQL": (
+        "gh api repos/{o}/{r}/code-scanning/alerts",
+        "Settings → Advanced Security: see whether code scanning is offered to this repository"),
 }
+CODE_SCANNING_UNREAD = (
+    "reading code scanning was refused ({answer}). Ask the owner to check whether code scanning is available to "
+    "this repository; if GitHub tells them it is not, record its answer with: scaffold/first-session record "
+    "unavailable F-CODEQL --text \"<GitHub's message>\", and remove .github/workflows/codeql.yml as the playbook says")
 # When the Protect main ruleset exists and updating it is refused; "{id}" is the ruleset's id.
 RULESET_UPDATE_STEP = (
     "gh api -X PUT repos/{o}/{r}/rulesets/{id} --input scaffold/session/protect-main.json",
     "Settings → Rules → Rulesets → Protect main: change it to match scaffold/session/protect-main.json")
-# Every ID the settings side can mark as not available; a completed apply replaces what is stored for them.
+# Every ID that can be not available: the settings side settles each, and `record unavailable` takes only these.
 SETTINGS_ITEMS = ("G-RULESET", "G-MERGE-SETTINGS", "G-SECRET-SCANNING", "G-PUSH-PROTECTION",
                   "G-DEPENDABOT-ALERTS", "G-DEPENDABOT-UPDATES", "G-VULN-REPORTING", "F-CODEQL")
+# The items a refusal leaves unsettled, by the ID it is reported under.
+_UNSETTLED_BY = {"G-SECRET-SCANNING": ("G-SECRET-SCANNING", "G-PUSH-PROTECTION")}
 
 # On the fixed settings paths a 404 means the same as 401 or 403: not for this credential.
 _SETTINGS_REFUSED = (401, 403, 404)
@@ -339,18 +349,29 @@ class _SettingsSide:
                        for text in owner_step or OWNER_STEPS[item])
         self.out.refusals.append(Refusal(item, what, command, ui))
 
+    def _declined_for_the_plan(self, r: Response) -> bool:
+        """On a private repository, a 403 or 422 whose message mentions upgrading or making the repository public:
+        GitHub does not offer the feature to this repository on its plan."""
+        message = r.message.lower()
+        return self.repo.private and r.status in (403, 422) and ("upgrade" in message or "public" in message)
+
     def _write(self, item: str, action: Action, method: str, path: str, body: dict | None = None, *,
-               unavailable_on_422: tuple[str, ...] = (), owner_step: tuple[str, str] | None = None) -> bool:
+               unavailable_on_422: tuple[str, ...] = (), plan_gated: bool = False,
+               owner_step: tuple[str, str] | None = None) -> bool:
         """Make the write and record its action; in a dry run only record it. True when it was refused.
 
-        A refused write adds a Refusal for `item`, with `owner_step` if given. A 422 marks each of
-        `unavailable_on_422` as not available, with GitHub's message.
+        With `plan_gated`, GitHub declining the write for the repository's plan marks `item` as not available,
+        with GitHub's message. Otherwise a refused write adds a Refusal for `item`, with `owner_step` if given.
+        A 422 marks each of `unavailable_on_422` as not available, with GitHub's message.
         """
         if self.dry_run:
             self.out.actions.append(action)
             return False
         r = self.gh.request(method, path, body)
         step = f"{action.kind} {action.target}"
+        if plan_gated and self._declined_for_the_plan(r):
+            self.out.unavailable[item] = r.message
+            return False
         if r.status in _SETTINGS_REFUSED:
             self._refuse(item, f"{step} was refused ({_describe(r)})", owner_step)
             return True
@@ -371,7 +392,7 @@ class _SettingsSide:
         current = min(named, key=lambda r: r["id"], default=None)
         target = f'ruleset "{RULESET_NAME}"'
         if current is None:
-            self._write("G-RULESET", Action("create", target), "POST", "rulesets", desired)
+            self._write("G-RULESET", Action("create", target), "POST", "rulesets", desired, plan_gated=True)
             return
         ruleset_id = current["id"]
         stored = self._read(f"read ruleset {ruleset_id}", f"rulesets/{ruleset_id}")
@@ -379,7 +400,7 @@ class _SettingsSide:
         if stored is None or not _matches(sent, stored.data):
             update = tuple(text.replace("{id}", str(ruleset_id)) for text in RULESET_UPDATE_STEP)
             self._write("G-RULESET", Action("update", target), "PUT", f"rulesets/{ruleset_id}", desired,
-                        owner_step=update)
+                        plan_gated=True, owner_step=update)
 
     def sync_repository_settings(self) -> None:
         """Merge settings, secret scanning with push protection, Dependabot alerts and security updates."""
@@ -419,12 +440,17 @@ class _SettingsSide:
                         "private-vulnerability-reporting")
 
     def probe_code_scanning(self) -> None:
-        """On a private repository, record code scanning as not available when GitHub says so."""
+        """On a private repository, record code scanning as not available when GitHub says so; any other answer
+        that is not 2xx goes to the owner, who can find out."""
         if not self.repo.private:
             return
         r = self.gh.request("GET", "code-scanning/alerts?per_page=1")
+        if r.ok:
+            return
         if r.status == 403 and "must be enabled" in r.message.lower():
             self.out.unavailable["F-CODEQL"] = r.message
+        else:
+            self._refuse("F-CODEQL", CODE_SCANNING_UNREAD.format(answer=_describe(r)))
 
 
 def reconcile_settings(gh: GitHub, m: Manifest, repo: RepoIdentity, paths: Paths, *, dry_run: bool) -> Outcome:
@@ -456,9 +482,10 @@ def reconcile(gh: GitHub, m: Manifest, repo: RepoIdentity, paths: Paths, *, dry_
 
     The lock is loaded from and saved to the session state as it changes. Unless this is a dry run, the
     features found not available are merged into unavailable.json, after dropping what was stored for
-    the SETTINGS_ITEMS, which this completed run has settled afresh. An error raised on either side
-    leaves unavailable.json as it was. Without an ADR (possible only in a plan), the epic bodies point
-    at the ADR_PLACEHOLDER path.
+    the SETTINGS_ITEMS this completed run has settled afresh: every one but those a refusal left
+    unsettled, whose stored entry, such as GitHub's answer to the owner kept by `record unavailable`,
+    stays. An error raised on either side leaves unavailable.json as it was. Without an ADR (possible
+    only in a plan), the epic bodies point at the ADR_PLACEHOLDER path.
     """
     issues = reconcile_issues(gh, m, load_lock(paths), find_adr(paths) or ADR_PLACEHOLDER, dry_run=dry_run,
                               save=lambda lock: save_lock(paths, lock))
@@ -466,6 +493,7 @@ def reconcile(gh: GitHub, m: Manifest, repo: RepoIdentity, paths: Paths, *, dry_
     out = Outcome(issues.actions + settings.actions, issues.refusals + settings.refusals,
                   {**issues.unavailable, **settings.unavailable}, issues.orphans + settings.orphans)
     if not dry_run:
-        kept = {k: v for k, v in load_unavailable(paths).items() if k not in SETTINGS_ITEMS}
+        unsettled = {id for r in settings.refusals for id in _UNSETTLED_BY.get(r.item, (r.item,))}
+        kept = {k: v for k, v in load_unavailable(paths).items() if k not in SETTINGS_ITEMS or k in unsettled}
         save_unavailable(paths, {**kept, **out.unavailable})
     return out

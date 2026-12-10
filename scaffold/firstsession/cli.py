@@ -11,11 +11,12 @@ import sys
 from datetime import datetime, timezone
 
 from firstsession import lifecycle
+from firstsession.apply import SETTINGS_ITEMS
 from firstsession.deliverables import CONFIRMABLE
 from firstsession.github import Runner, run_gh
 from firstsession.paths import Paths
-from firstsession.state import (Approval, NotInitialised, load_approvals, load_lock, load_repo,
-                                save_approvals, save_lock)
+from firstsession.state import (Approval, NotInitialised, load_approvals, load_lock, load_repo, load_unavailable,
+                                save_approvals, save_lock, save_unavailable)
 
 
 def usage_error(message: str) -> int:
@@ -187,7 +188,7 @@ def _positive_int(value: str) -> int:
 
 
 def args_record(p: argparse.ArgumentParser) -> None:
-    kinds = p.add_subparsers(dest="kind", required=True, metavar="{gate,confirm,pr}")
+    kinds = p.add_subparsers(dest="kind", required=True, metavar="{gate,confirm,unavailable,pr}")
     gate = kinds.add_parser("gate", help="record the owner's approval of Gate 1 or Gate 2")
     gate.add_argument("gate", choices=["1", "2"])
     confirm = kinds.add_parser("confirm", help="record the owner's confirmation that one of the seven repository "
@@ -196,8 +197,26 @@ def args_record(p: argparse.ArgumentParser) -> None:
     for sub in (gate, confirm):
         sub.add_argument("--text", required=True, help="the owner's words, verbatim")
         sub.add_argument("--by", help="who approved (default: the repository owner)")
+    unavailable = kinds.add_parser("unavailable", help="record GitHub's answer, as the owner quotes it, that a "
+                                                       "feature is not available to this private repository")
+    unavailable.add_argument("id", metavar="ID", help=f"one of: {', '.join(SETTINGS_ITEMS)}")
+    unavailable.add_argument("--text", required=True, help="GitHub's message, verbatim")
     pr = kinds.add_parser("pr", help="record the number of the docs pull request")
     pr.add_argument("number", type=_positive_int, metavar="NUMBER")
+
+
+def _record_unavailable(args: argparse.Namespace, paths: Paths, repo) -> int:
+    if args.id not in SETTINGS_ITEMS:
+        return usage_error(f"{args.id} cannot be recorded as not available; record unavailable takes one of: "
+                           f"{', '.join(SETTINGS_ITEMS)}")
+    if not repo.private:
+        return usage_error(f"{repo.owner}/{repo.name} is public, as scaffold/session/repo.json records; GitHub offers "
+                           "these features to public repositories, so record unavailable is only for a private one")
+    unavailable = load_unavailable(paths)
+    unavailable[args.id] = args.text
+    save_unavailable(paths, unavailable)
+    print(f"Recorded {args.id} as not available: \"{args.text}\"")
+    return 0
 
 
 def cmd_record(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
@@ -213,6 +232,8 @@ def cmd_record(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
         return 0
     if not args.text.strip():
         return usage_error("--text must not be empty")
+    if args.kind == "unavailable":
+        return _record_unavailable(args, paths, repo)
     if args.kind == "confirm" and args.id not in CONFIRMABLE:
         return usage_error(f"{args.id} cannot be confirmed; record confirm takes one of: {', '.join(CONFIRMABLE)}")
     by = args.by or repo.owner
@@ -247,7 +268,8 @@ COMMANDS = {
     "apply": ("make the GitHub changes", args_apply, cmd_apply),
     "render": ("write the rendered files", args_render, cmd_render),
     "check": ("the readiness check", args_check, cmd_check),
-    "record": ("store a gate approval, an owner confirmation or the docs PR number", args_record, cmd_record),
+    "record": ("store a gate approval, an owner confirmation, a feature GitHub does not offer, or the docs PR number",
+               args_record, cmd_record),
     "finish": ("end the first session (Stage 8)", args_finish, cmd_finish),
 }
 
