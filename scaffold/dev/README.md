@@ -80,7 +80,7 @@ Observed on 2026-12-09 with the Claude GitHub App installed on `edward-sf/Scaffo
 - **Reading settings:** merge settings, security settings, rulesets and the code-scanning setup could be read.
 - **Refused by the session's proxy:** the Dependabot alert and Dependabot security-update endpoints.
 - **Opening a pull request:** allowed. Pull request #1 was opened through the REST API on 2026-12-10.
-- **Changing settings, refused by the session's proxy (2026-12-10):** creating a ruleset, changing merge settings, and turning on private vulnerability reporting, Dependabot alerts or Dependabot security updates. The owner applied these by hand.
+- **Changing settings, refused by the session's proxy (2026-12-10):** creating a ruleset, changing merge settings, and turning on private vulnerability reporting, Dependabot alerts or Dependabot security updates. The owner applies these by hand, with the commands `apply` gives for refused steps.
 - **Not yet tried:** creating issues, labels or milestones.
 
 ## Not yet verified against live GitHub
