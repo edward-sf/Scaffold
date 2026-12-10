@@ -27,7 +27,7 @@ Otherwise run `scaffold/first-session check`. The first stage with a failing ite
 
 | Failing item | Resume at |
 | :--- | :--- |
-| `P-GATE-1`, `F-PRODUCT` or `F-ADR` | Stage 3, once `scaffold/session/brief.md` holds the confirmed playback (else Stage 1) and `scaffold/session/research.md` the peers and synthesis (else Stage 2) |
+| `P-GATE-1`, `F-PRODUCT` or `F-ADR` | Stage 3, once `scaffold/session/brief.md` holds the playback and the owner's words under `## Confirmation` (else Stage 1) and `scaffold/session/research.md` the peers and synthesis (else Stage 2) |
 | `P-GATE-2` | Stage 4 |
 | any other `F-` item except `F-ROADMAP` | Stage 5 |
 | `F-ROADMAP`, or a `G-` item other than `G-PR` | Stage 6, unless it waits on a step you handed to the owner |
@@ -51,11 +51,11 @@ Otherwise run `scaffold/first-session check`. The first stage with a failing ite
 - **Read:** `specs/brief.md`.
 - **Do:**
   1. Before you ask anything, copy the brief verbatim into `scaffold/session/brief.md`, saying where each part came from.
-  2. Ask only what the brief leaves open and what would change the product or the stack, one question at a time. If the brief holds no product idea, propose two to four directions and let the owner choose.
-  3. Present the playback: the product statement; what `v1.0.0` means; the constraints, sorted into fixed and open; distribution, license and reviewers; the known non-goals. Correct it until the owner confirms it.
-  4. Add each question with its answer, the confirmed playback and the owner's words confirming it to `scaffold/session/brief.md`. Commit and push.
+  2. Ask only what the brief leaves open and what would change the product or the stack, one question at a time; state smaller details as assumptions. If the brief holds no product idea, propose two to four directions and let the owner choose.
+  3. Present the playback: the product statement; what `v1.0.0` means; the constraints, sorted into fixed and open; distribution, license and reviewers; the known non-goals; each of your assumptions labelled as one. Correct it until the owner confirms it.
+  4. Add each question with its answer and the confirmed playback to `scaffold/session/brief.md`, then the owner's words confirming it, verbatim, under a `## Confirmation` heading. Commit and push.
 - **Output:** `scaffold/session/brief.md`.
-- **Exit:** the owner confirms the playback.
+- **Exit:** the owner's confirming words are under `## Confirmation` in `scaffold/session/brief.md`. Until the owner confirms, wait for them; do not start Stage 2.
 
 ## Stage 2: Research
 
@@ -63,7 +63,7 @@ Otherwise run `scaffold/first-session check`. The first stage with a failing ite
 - **Read:** `specs/research.md`.
 - **Do:**
   1. Choose three to six production-grade peers that solve the product's core requirement, preferring open source. Never choose a peer because it uses the stack the brief proposed.
-  2. For each, record what it is, its stack, the decisions that bear on the core requirement and its published lessons, each fact with a link to a source you opened in this session. If you cannot open web pages, stop and tell the owner; only they can waive this.
+  2. For each, record what it is, its stack, the decisions that bear on the core requirement and its published lessons, each fact with a link to a source you opened in this session. If you cannot open web pages at all, stop and tell the owner; only they can waive this.
   3. Synthesise: where the peers converge, where the brief's stack diverges and whether that is justified, which guarantees the domain treats as non-negotiable, and what is core and what is an extension.
   4. Name the emerging stack's quality gates. Install nothing.
   5. Commit and push `scaffold/session/research.md`.

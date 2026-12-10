@@ -2,7 +2,8 @@
 """Builds a scratch instance of this checkout in which to rehearse a first session against the fake GitHub.
 
 <dest>/repo holds this checkout's files, tracked and untracked but not ignored, committed as `Initial commit` on
-`main`, with the bare repository <dest>/origin.git as `origin`. <dest>/gh-state.json is the fake GitHub's state.
+`main`, with the bare repository <dest>/origin.git as `origin`, to which `main` is pushed. <dest>/gh-state.json is the
+fake GitHub's state.
 The shell lines a session there needs are printed and written to <dest>/env.txt: PATH with this checkout's stand-in
 `gh` first, FAKE_GH_STATE and GH_REPO, and a guard that leaves a real `gh`, should one run instead, no token, no
 configuration and no reachable host.
@@ -84,8 +85,9 @@ def build(dest: Path, private: bool, brief: Path | None) -> str:
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "Initial commit")
     origin = dest / "origin.git"
-    git(dest, "init", "-q", "--bare", str(origin))
+    git(dest, "init", "-q", "--bare", "-b", "main", str(origin))
     git(repo, "remote", "add", "origin", str(origin))
+    git(repo, "push", "-q", "origin", "main")  # the base of the docs pull request
     state = dest / "gh-state.json"
     state.write_text(json.dumps(FakeGitHub(private=private).dump()), encoding="utf-8")
     config = dest / "gh-config"

@@ -15,6 +15,10 @@ def anchors(path):                         # GitHub-style slugs of every heading
             for h in re.findall(r"(?m)^#{1,6} (.+)$", path.read_text())}
 
 
+def section(name, heading):                # the text under a level-2 heading, up to the next one
+    return re.search(rf"(?ms)^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", (SPECS / name).read_text()).group(1)
+
+
 class Specs(unittest.TestCase):
     def test_all_eight_exist_with_the_common_parts(self):
         for name in ["brief", "research", "product", "adr", "roadmap", "agents", "documents", "pr"]:
@@ -63,6 +67,46 @@ class Specs(unittest.TestCase):
     def test_specs_stay_stack_neutral(self):
         for f in SPECS.glob("*.md"):
             self.assertNotRegex(f.read_text(), r"(?i)\b(stripe|webhook|ledger)\b", f.name)
+
+    def test_baas_is_another_project_read_for_shape_not_content(self):
+        for f in SPECS.glob("*.md"):
+            self.assertNotIn("unrelated", f.read_text().lower(), f.name)
+        for name in ["adr.md", "agents.md", "documents.md", "product.md", "research.md"]:
+            see_also = section(name, "See also")
+            for phrase in ["another project", "shape and depth", "your own brief and research",
+                           "even if its domain is close to yours", "Nothing here depends on opening",
+                           "https://github.com/edward-sf/baas.to/"]:
+                self.assertIn(phrase, see_also, name)
+
+    def test_research_spec_covers_partial_web_access(self):
+        text = section("research.md", "Required content")
+        for phrase in ["partial", "could not be opened", "no claim", "uncertain", "the ADR", "no waiver"]:
+            self.assertIn(phrase, text)
+
+    def test_brief_spec_keeps_questions_few_and_states_assumptions(self):
+        text = section("brief.md", "Required content")
+        for phrase in ["changes the product or the stack", "assumption", "at most six", "one at a time",
+                       "working title", "decision for the owner", "pull request"]:
+            self.assertIn(phrase, text)
+        self.assertNotIn("ask for one", text)
+
+    def test_brief_spec_records_the_confirmation_verbatim_under_its_heading(self):
+        for part in ["Required content", "The bar", "Example"]:
+            self.assertIn("`## Confirmation`", section("brief.md", part), part)
+        playback = section("brief.md", "Required content").split("### The playback")[1].split("\n### ")[0]
+        for phrase in ["verbatim", "`scaffold/session/brief.md`", "wait"]:
+            self.assertIn(phrase, playback)
+
+    def test_product_spec_draws_pains_from_research_when_the_brief_is_thin(self):
+        for part in ["Required content", "The bar"]:
+            text = section("product.md", part)
+            for phrase in ["research", "source", "confirm at Gate 1"]:
+                self.assertIn(phrase, text, part)
+
+    def test_hygiene_files_may_ignore_the_stacks_secrets(self):
+        text = section("documents.md", "Hygiene files")
+        for phrase in ["secrets", "signing keys", "credential files", "before", "scaffold sub-issue"]:
+            self.assertIn(phrase, text)
 
 
 if __name__ == "__main__":

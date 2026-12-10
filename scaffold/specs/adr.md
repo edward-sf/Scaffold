@@ -176,4 +176,4 @@ A fresh agent ran the challenge pass. It found that the draft's job runner serve
 
 ## See also
 
-Optional reading: `baas.to`'s ADR-0001, an ADR of this kind for an unrelated product. It predates the alternatives and review notes sections this spec adds. Nothing here depends on opening it: [docs/adr/0001-go-pgx-river-stack.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/docs/adr/0001-go-pgx-river-stack.md).
+Optional reading: `baas.to`'s ADR-0001, another project's ADR of this kind. Read it for its shape and depth, not its content: your project's decisions come from your own brief and research, even if its domain is close to yours. It predates the alternatives and review notes sections this spec adds. Nothing here depends on opening it: [docs/adr/0001-go-pgx-river-stack.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/docs/adr/0001-go-pgx-river-stack.md).

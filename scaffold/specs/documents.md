@@ -147,13 +147,15 @@ Copyright (c) 2026 Lendwell contributors
 
 **Required content.** Extend the three files for the stack the ADR chose, keeping their base lines:
 
-- `.gitignore`: the stack's build output, dependency directories, caches and local environment files, so that none of them is ever committed;
+- `.gitignore`: the stack's build output, dependency directories, caches and local environment files, and the secrets the chosen stack will produce, so that none of them is ever committed;
 - `.editorconfig`: settings for the stack's file types, matching what its formatter expects;
 - `.gitattributes`: line endings for the stack's file types, and generated or binary files marked as such.
 
 Add nothing else. Linter, formatter and build configuration belong to the scaffold sub-issue, because the first session writes no code or build files; a new dotfile at the root would also fail `F-PATHS`. These three files record the stack decision without being code.
 
-**The bar.** Each added line serves the chosen stack and says nothing about tools the scaffold sub-issue has not set up yet.
+Ignore patterns that protect secrets are the one kind of line that need not wait for the tools. If the chosen stack will produce signing keys or credential files, such as a release keystore or a service account's key file, add patterns for them now, even before the tools that make them exist: a secret committed once stays in the history. Every other line for a specific tool waits for the scaffold sub-issue that sets the tool up.
+
+**The bar.** Each added line serves the chosen stack. Apart from ignore patterns for the stack's secrets, no line names a tool the scaffold sub-issue has not set up yet.
 
 **What the check looks for.** `F-HYGIENE` passes when the three files exist.
 
@@ -297,4 +299,4 @@ Lendwell stores the names and contact details of a library's members and the his
 
 ## See also
 
-Optional reading: `baas.to`'s versions of these files, for an unrelated product. Nothing here depends on opening them: [README.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/README.md), [LICENSE](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/LICENSE), [.gitignore](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/.gitignore), [CONTRIBUTING.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/CONTRIBUTING.md), [SECURITY.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/SECURITY.md), [.github/PULL_REQUEST_TEMPLATE.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/.github/PULL_REQUEST_TEMPLATE.md).
+Optional reading: the versions of these files in `baas.to`, another project. Read them for their shape and depth, not their content: your project's decisions come from your own brief and research, even if its domain is close to yours. Nothing here depends on opening them: [README.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/README.md), [LICENSE](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/LICENSE), [.gitignore](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/.gitignore), [CONTRIBUTING.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/CONTRIBUTING.md), [SECURITY.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/SECURITY.md), [.github/PULL_REQUEST_TEMPLATE.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/.github/PULL_REQUEST_TEMPLATE.md).

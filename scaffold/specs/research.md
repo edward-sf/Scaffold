@@ -46,7 +46,7 @@ Every claim about a peer carries a link to a source you opened in this session: 
 
 If you cannot open web pages at all, stop and tell the owner before you write anything about peers. The owner may waive the requirement. If they do, record their words in the notes and mark each claim you could not check as unverified; the ADR will then state that its research was unverified and that the owner waived the requirement. Still give each peer the address of its project page, marked as not opened, so the owner can check it later.
 
-If one source will not open, say so next to the claim instead of dropping the link silently.
+If you can open some pages but not others, your access is partial, and you need no waiver as long as every claim you make is sourced. Record in the notes which hosts or sources could not be opened, and make no claim that rests on them: take each fact from a source you did open, or leave it out. Name a source that would not open where you would have cited it, instead of dropping it silently. Then say, in the notes and in the ADR's open risks, what that leaves uncertain, such as a vendor's documentation you could read only through its repository.
 
 ### Identify the quality gates
 
@@ -61,6 +61,7 @@ Write the notes in `scaffold/session/research.md`: one section per peer, then th
 ## The bar
 
 - Every claim about a peer links to a source opened in this session, or is marked unverified under a waiver the owner gave in words you recorded.
+- Every host or source that could not be opened is named in the notes, no claim rests on it, and the notes and the ADR say what it leaves uncertain.
 - Each peer solves the product's core requirement. Open-source peers are preferred, and any closed one is there because it is the domain's reference point.
 - The synthesis takes a position on the brief's proposal and gives the evidence for it.
 - Someone else could build the ADR's table of peers from these notes alone.
@@ -100,4 +101,4 @@ An excerpt from Lendwell's notes. The peer names and links are invented for this
 
 ## See also
 
-Optional reading: the Context section of `baas.to`'s ADR-0001 shows where research like this ends up, for an unrelated product. Nothing here depends on opening it: [docs/adr/0001-go-pgx-river-stack.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/docs/adr/0001-go-pgx-river-stack.md).
+Optional reading: the Context section of `baas.to`'s ADR-0001 shows where research like this ends up in another project. Read it for its shape and depth, not its content: your project's decisions come from your own brief and research, even if its domain is close to yours. Nothing here depends on opening it: [docs/adr/0001-go-pgx-river-stack.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/docs/adr/0001-go-pgx-river-stack.md).

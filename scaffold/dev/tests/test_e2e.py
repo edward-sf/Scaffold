@@ -178,9 +178,16 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(built.returncode, 0, built.stderr)
         self.assertEqual((dest / "repo/README.md").read_text(), brief.read_text())
         self.assertTrue(json.loads((dest / "gh-state.json").read_text())["private"])
-        clean = subprocess.run(["git", "status", "--porcelain"], cwd=dest / "repo", env={**os.environ, **NO_GIT_CONFIG},
-                               capture_output=True, text=True)
+        def git(*args: str) -> subprocess.CompletedProcess:
+            return subprocess.run(["git", *args], cwd=dest / "repo", env={**os.environ, **NO_GIT_CONFIG},
+                                  capture_output=True, text=True)
+
+        clean = git("status", "--porcelain")
         self.assertEqual((clean.returncode, clean.stdout), (0, ""))
+        head = git("rev-parse", "main")
+        remote = git("ls-remote", "origin", "main")                           # the docs pull request's base
+        self.assertEqual(remote.returncode, 0, remote.stderr)
+        self.assertEqual(remote.stdout, f"{head.stdout.strip()}\trefs/heads/main\n")
 
 
 if __name__ == "__main__":

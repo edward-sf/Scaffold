@@ -21,6 +21,7 @@ scaffold/
     ├── fake_github.py an in-memory GitHub that answers the tool's `gh api` calls
     ├── fakegh/gh      a stand-in `gh` that serves a saved fake GitHub
     ├── tests/         unittest modules and their fixtures
+    ├── rehearsals/    a note on each rehearsal of the first session
     ├── specs/         the first-session design
     └── plans/         the implementation plan
 ```
@@ -52,7 +53,7 @@ A rehearsal runs a first session in a scratch instance against the fake GitHub, 
 scaffold/dev/rehearse <dest> [--private] [--brief FILE]
 ```
 
-It copies this checkout's files, tracked and untracked but not ignored, into `<dest>/repo`, puts `FILE` in place of `README.md` if `--brief` is given, and commits them as `Initial commit` on `main`, with a local git identity. Its `origin` is the bare repository `<dest>/origin.git`, so pushes stay on this machine. `<dest>/gh-state.json` holds the fake GitHub's `octo/demo`, public unless `--private` is given. It prints these lines and saves them in `<dest>/env.txt`:
+It copies this checkout's files, tracked and untracked but not ignored, into `<dest>/repo`, puts `FILE` in place of `README.md` if `--brief` is given, and commits them as `Initial commit` on `main`, with a local git identity. Its `origin` is the bare repository `<dest>/origin.git`, so pushes stay on this machine, and `main` is pushed there, so the docs pull request has its base. `<dest>/gh-state.json` holds the fake GitHub's `octo/demo`, public unless `--private` is given. It prints these lines and saves them in `<dest>/env.txt`:
 
 ```
 export PATH=<this checkout>/scaffold/dev/fakegh:"$PATH"
@@ -68,6 +69,8 @@ Run them, or `. <dest>/env.txt`, in the shell the session uses, then work in `<d
 The fake accepts every write: the credential has admin rights and nothing is refused, so no step reaches "Needs the owner". A `--private` repository has no paid security features, so secret scanning, push protection and private vulnerability reporting are not available there, and code scanning cannot run.
 
 The stand-in takes `gh api [options] <path>` for any path under `repos/`, with `-X`, `-f`, `-F` (`@file` and `@-` included), `--input`, `-i` and `-H`, as `gh` does. So the agent opens the docs pull request and updates its body itself, with the commands in `specs/pr.md`, and nothing is added to the state by hand. The owner's commands there, which create and move `docs/first-session`, work too, but the fake knows nothing of what is pushed to `origin.git` and cannot tell a fast-forward. Any other command or option, such as `gh pr create` or `--jq`, exits 2 and says what is not supported. `tests/test_e2e.py` runs a whole first session this way, from `init` to `finish`.
+
+The owner is not present in a rehearsal. The operator writes the owner's standing answers to `<dest>/owner.md`, and the rehearsing agent's brief points to it; `rehearse` does not write it. Besides the answers to what the brief leaves open, `owner.md` must give the owner's words for each point where the playbook waits for the owner: confirming the playback in Stage 1, approving at Gate 1 and at Gate 2, and being satisfied with the pull request in Stage 8. Without them a rehearsal cannot reach `finish`. In the two rehearsals of 2026-12-09, whose notes are in `rehearsals/`, `owner.md` gave words for the gates only: both agents went on from Stage 1 without the owner's confirmation, and the one that reached Stage 7 stopped there. Even with the words given, an agent's own permission system may refuse to record an approval it read from a file, as one did at Gate 2; that is a limit of the harness, and the operator does not record the approval in the agent's place.
 
 ## What this credential could do
 

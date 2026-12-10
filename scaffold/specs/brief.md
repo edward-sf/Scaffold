@@ -14,30 +14,33 @@ Keep the owner's exact words. The research stage tests what they proposed, the A
 
 If `README.md` begins with the line `<!-- scaffold:template-readme -->`, it is Scaffold's own README and not part of the brief.
 
-As the stage goes on, add to the same file each question you asked with the owner's answer in their own words, and at the end the playback as the owner confirmed it. Commit and push the file, because a session can end at any time and the next one starts from what is pushed.
+As the stage goes on, add to the same file each question you asked with the owner's answer in their own words, then the playback as the owner confirmed it, and last, under a `## Confirmation` heading, the owner's words confirming it. Commit and push the file, because a session can end at any time and the next one starts from what is pushed.
 
 ### What to ask and what not to
 
-Ask only what the brief leaves open and what would change the product or the stack. Before each question, check whether any answer the owner could give would change what you build or how you would choose the stack. If no answer would, do not ask it.
+Ask only what the brief leaves open and what changes the product or the stack. Before each question, check whether any answer the owner could give would change what you build or how you would choose the stack. If no answer would, do not ask it.
 
 - Ask one question at a time. The answer to one question often settles the next, and a list of questions tends to get a short answer to each.
 - Do not ask what the brief already answers. It costs the owner time and tells them you did not read it.
 - Do not ask the owner to pick a language, framework or database unless the brief raised it. Choosing the stack is the research stage's job, and an answer given now would turn a guess into a constraint.
 - Do not ask about things the roadmap will settle, such as the order in which features arrive.
+- State smaller details as assumptions instead of asking about them. A detail with a likely answer you can state, such as which stores "two app stores" means, goes into the playback as an assumption, labelled as yours, for the owner to correct when they read it.
 
-A detailed seed README may need one or two questions. A one-line prompt usually needs three or four: who the product is for, what `v1.0.0` means, whether any constraint is fixed, and the license. If you find yourself past six, check whether the remaining questions really change the product or the stack.
+A detailed seed README may need one or two questions. For a one-line brief, aim for at most six, asked one at a time; three or four usually suffice: who the product is for, what `v1.0.0` means, whether any constraint is fixed, and the license. Before you ask a fifth or a sixth, check that its answer changes the product or the stack, and if it does not, state it as an assumption instead.
 
 ### The playback
 
 When you have what you need, present the brief back to the owner in five parts and ask them to confirm or correct it:
 
-1. **Product statement:** its name, what it is, who it is for, why it should exist, and what makes it distinct from what those people use today. If the brief gives no name, ask for one, because it titles every document and the roadmap.
+1. **Product statement:** its name, what it is, who it is for, why it should exist, and what makes it distinct from what those people use today. If the owner gives no name, do not spend a question on it: use a descriptive working title, marked as a working title in the playback and in every document that carries it, and list naming the product as a decision for the owner in the pull request.
 2. **What `v1.0.0` means:** what must be true for the owner to call the product generally available.
 3. **Constraints, sorted into fixed and open,** by the rule in the next section.
 4. **Distribution and license,** and whether anyone besides the owner will review pull requests. The license becomes the `LICENSE` file, or no file if the owner declares the project proprietary. The answer about reviewers sets how many approvals the `Protect main` ruleset requires; a solo maintainer needs zero, because GitHub does not let anyone approve their own pull request.
 5. **Non-goals** the owner already knows.
 
-The stage ends when the owner confirms. If they correct something, change the playback and show them the changed parts again. Record the confirmed playback, and the owner's words confirming it, in `scaffold/session/brief.md`.
+Label each assumption you made in place of a question, so that the owner can see and correct it.
+
+The stage ends only when the owner confirms the playback in their own words. If they correct something, change the playback and show them the changed parts again. Record the confirmed playback in `scaffold/session/brief.md`, and after it, under a `## Confirmation` heading, the owner's words confirming it, verbatim. Answers to your other questions are not a confirmation of the playback. Until the owner has confirmed it, do not start the research: wait for them.
 
 ### Fixed or open
 
@@ -60,7 +63,8 @@ Do not pick one silently. The owner owns the product's decisions, and everything
 - What `v1.0.0` means is something you could observe, not "feature complete".
 - Every fixed constraint traces to the owner's words, and every technology the owner only proposed is listed as open.
 - No stack has been chosen yet.
-- `scaffold/session/brief.md` holds the verbatim brief, each question with its answer, and the confirmed playback, and it is pushed.
+- Every detail you assumed instead of asking is labelled as an assumption in the playback.
+- `scaffold/session/brief.md` holds the verbatim brief, each question with its answer, the confirmed playback, and the owner's words confirming it under `## Confirmation`, and it is pushed.
 
 ## Example
 
@@ -78,4 +82,4 @@ The playback you present:
 > - **Distribution and license:** open source under MIT. The owner is the only reviewer, so pull requests need no approvals.
 > - **Non-goals:** payments and deposits; libraries with more than one branch.
 
-The owner replies "Yes, that's it." You add the playback and those words to `scaffold/session/brief.md`, then commit and push.
+The owner replies "Yes, that's it." You add the playback to `scaffold/session/brief.md`, and those words, verbatim, under `## Confirmation`, then commit and push.

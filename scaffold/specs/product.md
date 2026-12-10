@@ -9,7 +9,7 @@ You write it in Stage 3, together with the ADR, from the confirmed playback in `
 ## Required content
 
 1. **Name and one-sentence positioning.** The title names the product, and the first paragraph says in one sentence what it is and for whom. A reader who stops there should know whether the product is meant for them.
-2. **Problem statement as concrete pains.** List the specific things that go wrong today for the people the product serves, as they would describe them. A pain is something that happens ("a popular tool is promised to two members for the same weekend"), not an abstraction ("inefficient processes"). Concrete pains let a reader judge whether the product solves them.
+2. **Problem statement as concrete pains.** List the specific things that go wrong today for the people the product serves, as they would describe them. A pain is something that happens ("a popular tool is promised to two members for the same weekend"), not an abstraction ("inefficient processes"). Concrete pains let a reader judge whether the product solves them. When the brief does not give the users' pains, do not invent them: draw them from the peer research, such as the problems the peers' issues, release notes or documentation show people running into. Attribute each pain to its source by naming the peer and linking the page, and say that the list is drawn from the research for the owner to confirm at Gate 1.
 3. **Target users and what each needs.** Name each kind of user and the one or two things each needs from the product. Different users need different things, and the roadmap's phases are built around those needs.
 4. **Product model: what `v1.0.0` includes and what comes later.** Draw the line from the playback's definition of `v1.0.0` and from what the peers treat as core and as extension. What comes later becomes the horizons in the roadmap. If the product has editions or a business model, such as a hosted and a self-hosted edition, describe it here.
 5. **The few non-negotiable guarantees.** Three to six statements the product never breaks, numbered so that other documents can refer to them. Draw them from what the peers treat as non-negotiable and from the owner's requirements. Keep the list short: a guarantee that is not truly non-negotiable dilutes the ones that are.
@@ -21,6 +21,7 @@ Do not link to anything under `scaffold/`, because `finish` removes that directo
 ## The bar
 
 - Nothing in it would read true of a different product. If you could put another product's name on it and every sentence still held, it says nothing yet.
+- Every pain comes from the owner, or from the research with its source attributed and marked for the owner to confirm at Gate 1.
 - Every guarantee is testable: a test or a review could show whether it holds. "Reservations are reliable" is not testable; "a confirmed reservation survives a restart" is.
 - The non-goals name things a reader would otherwise assume are in scope. For a booking product, "no payments" is a useful non-goal; "no space travel" is not.
 - The guarantees can serve as the source for the invariants in `AGENTS.md`, the security invariants in `SECURITY.md`, and the checklists in `CONTRIBUTING.md` and the pull request template. A guarantee you would not want a reviewer to check on every pull request does not belong in the list.
@@ -104,4 +105,4 @@ flowchart LR
 
 ## See also
 
-Optional reading: `baas.to`'s product specification, for the shape and depth of a finished one. Its domain is unrelated to yours, so take its structure, not its content. Nothing here depends on opening it: [docs/PRODUCT.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/docs/PRODUCT.md).
+Optional reading: `baas.to`'s product specification, another project's version of this document. Read it for the shape and depth of a finished one, not for its content: your project's decisions come from your own brief and research, even if its domain is close to yours. Nothing here depends on opening it: [docs/PRODUCT.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/docs/PRODUCT.md).
