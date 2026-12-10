@@ -40,7 +40,7 @@ When you have what you need, present the brief back to the owner in five parts a
 
 Label each assumption you made in place of a question, so that the owner can see and correct it.
 
-The stage ends only when the owner confirms the playback in their own words. If they correct something, change the playback and show them the changed parts again. Record the confirmed playback in `scaffold/session/brief.md`, and after it, under a `## Confirmation` heading, the owner's words confirming it, verbatim. Answers to your other questions are not a confirmation of the playback. Until the owner has confirmed it, do not start the research: wait for them.
+The stage ends only when the owner confirms the playback in their own words. If they correct something, change the playback and show them the changed parts again. Record the confirmed playback in `scaffold/session/brief.md`, and after it, under a `## Confirmation` heading, the owner's words confirming it, verbatim. Write the heading only once you have the owner's words, so that its presence means the playback was confirmed; never write it to say that a confirmation is missing. Answers to your other questions are not a confirmation of the playback. Until the owner has confirmed it, do not start the research: wait for them.
 
 ### Fixed or open
 

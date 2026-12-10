@@ -80,7 +80,21 @@ class Specs(unittest.TestCase):
 
     def test_research_spec_covers_partial_web_access(self):
         text = section("research.md", "Required content")
-        for phrase in ["partial", "could not be opened", "no claim", "uncertain", "the ADR", "no waiver"]:
+        for phrase in ["partial", "could not be opened", "no claim", "uncertain", "the ADR's trade-offs", "no waiver"]:
+            self.assertIn(phrase, text)
+        consequences = section("adr.md", "Required content").split("### Consequences")[1].split("\n### ")[0]
+        for phrase in ["partial", "trade-offs", "could not be opened", "uncertain"]:
+            self.assertIn(phrase, consequences)
+
+    def test_research_notes_record_the_users_pains_for_a_thin_brief(self):
+        text = section("research.md", "Required content")
+        for phrase in ["pains", "issues, release notes or documentation", "link", "`docs/PRODUCT.md`"]:
+            self.assertIn(phrase, text)
+        self.assertIn("pains the research notes record", section("product.md", "Required content"))
+
+    def test_pr_body_lists_the_assumptions_waiting_on_the_owner(self):
+        text = section("pr.md", "Required content")
+        for phrase in ["decision waiting on the owner", "labelled assumption", "working title"]:
             self.assertIn(phrase, text)
 
     def test_brief_spec_keeps_questions_few_and_states_assumptions(self):
@@ -94,7 +108,7 @@ class Specs(unittest.TestCase):
         for part in ["Required content", "The bar", "Example"]:
             self.assertIn("`## Confirmation`", section("brief.md", part), part)
         playback = section("brief.md", "Required content").split("### The playback")[1].split("\n### ")[0]
-        for phrase in ["verbatim", "`scaffold/session/brief.md`", "wait"]:
+        for phrase in ["verbatim", "`scaffold/session/brief.md`", "wait", "only once you have the owner's words"]:
             self.assertIn(phrase, playback)
 
     def test_product_spec_draws_pains_from_research_when_the_brief_is_thin(self):

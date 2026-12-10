@@ -27,7 +27,7 @@ Otherwise run `scaffold/first-session check`. The first stage with a failing ite
 
 | Failing item | Resume at |
 | :--- | :--- |
-| `P-GATE-1`, `F-PRODUCT` or `F-ADR` | Stage 3, once `scaffold/session/brief.md` holds the playback and the owner's words under `## Confirmation` (else Stage 1) and `scaffold/session/research.md` the peers and synthesis (else Stage 2) |
+| `P-GATE-1`, `F-PRODUCT` or `F-ADR` | Stage 3, once `scaffold/session/brief.md` has its `## Confirmation` heading, written only with the owner's words (else Stage 1) and `scaffold/session/research.md` the peers and synthesis (else Stage 2) |
 | `P-GATE-2` | Stage 4 |
 | any other `F-` item except `F-ROADMAP` | Stage 5 |
 | `F-ROADMAP`, or a `G-` item other than `G-PR` | Stage 6, unless it waits on a step you handed to the owner |
@@ -53,7 +53,7 @@ Otherwise run `scaffold/first-session check`. The first stage with a failing ite
   1. Before you ask anything, copy the brief verbatim into `scaffold/session/brief.md`, saying where each part came from.
   2. Ask only what the brief leaves open and what would change the product or the stack, one question at a time; state smaller details as assumptions. If the brief holds no product idea, propose two to four directions and let the owner choose.
   3. Present the playback: the product statement; what `v1.0.0` means; the constraints, sorted into fixed and open; distribution, license and reviewers; the known non-goals; each of your assumptions labelled as one. Correct it until the owner confirms it.
-  4. Add each question with its answer and the confirmed playback to `scaffold/session/brief.md`, then the owner's words confirming it, verbatim, under a `## Confirmation` heading. Commit and push.
+  4. Add each question with its answer and the confirmed playback to `scaffold/session/brief.md`. Only once you have the owner's words confirming it, add them, verbatim, under a `## Confirmation` heading, so that the heading means the playback was confirmed. Commit and push.
 - **Output:** `scaffold/session/brief.md`.
 - **Exit:** the owner's confirming words are under `## Confirmation` in `scaffold/session/brief.md`. Until the owner confirms, wait for them; do not start Stage 2.
 

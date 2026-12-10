@@ -29,6 +29,8 @@ For each peer, record the following, with a link for each fact:
 - the architectural decisions that bear on this product's core requirement;
 - operational lessons the project has published, such as incident reports, scaling notes, upgrade guides or long-running issues.
 
+When the brief does not say what goes wrong for the people the product serves, also record the users' pains each peer documents, in its issues, release notes or documentation, each with its link. `docs/PRODUCT.md` draws its problem statement from them instead of inventing one.
+
 ### Synthesise
 
 Then answer four questions in the notes. The answers become the ADR's context, the guarantees in `docs/PRODUCT.md`, and the line between `v1.0.0` and the later horizons in the roadmap.
@@ -46,7 +48,7 @@ Every claim about a peer carries a link to a source you opened in this session: 
 
 If you cannot open web pages at all, stop and tell the owner before you write anything about peers. The owner may waive the requirement. If they do, record their words in the notes and mark each claim you could not check as unverified; the ADR will then state that its research was unverified and that the owner waived the requirement. Still give each peer the address of its project page, marked as not opened, so the owner can check it later.
 
-If you can open some pages but not others, your access is partial, and you need no waiver as long as every claim you make is sourced. Record in the notes which hosts or sources could not be opened, and make no claim that rests on them: take each fact from a source you did open, or leave it out. Name a source that would not open where you would have cited it, instead of dropping it silently. Then say, in the notes and in the ADR's open risks, what that leaves uncertain, such as a vendor's documentation you could read only through its repository.
+If you can open some pages but not others, your access is partial, and you need no waiver as long as every claim you make is sourced. Record in the notes which hosts or sources could not be opened, and make no claim that rests on them: take each fact from a source you did open, or leave it out. Name a source that would not open where you would have cited it, instead of dropping it silently. Then say, in the notes and in the ADR's trade-offs, what that leaves uncertain, such as a vendor's documentation you could read only through its repository.
 
 ### Identify the quality gates
 

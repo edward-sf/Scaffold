@@ -42,7 +42,7 @@ Each alternative, with the reason it was not chosen. Always include the brief's 
 
 ### Consequences
 
-The positive consequences first, then the trade-offs, each with its mitigation. A trade-off with no mitigation is still listed, together with what would make you revisit the decision.
+The positive consequences first, then the trade-offs, each with its mitigation. A trade-off with no mitigation is still listed, together with what would make you revisit the decision. If your web access was partial, list under the trade-offs which sources could not be opened and what that leaves uncertain.
 
 ### Review notes
 

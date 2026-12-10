@@ -84,6 +84,7 @@ Follow the sections of the pull request template, and add the first-session repo
 - **First-session report:**
   - the readiness check's output, produced as described below;
   - every step still waiting on the owner: each refused step `apply` listed for the owner, with its command and settings path, and each item the check reports as unverified, which the owner must confirm;
+  - every decision waiting on the owner: each detail stated as a labelled assumption in the playback at Stage 1, such as a working title, for the owner to confirm or change;
   - both recorded approvals: the owner's words at Gate 1 and at Gate 2, with who gave them and when, as stored in `scaffold/session/approvals.json`;
   - anything not available on this repository, with the reason the check gives.
 

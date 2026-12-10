@@ -39,13 +39,14 @@ class Playbook(unittest.TestCase):
 
     def test_stage_1_exits_only_on_the_owners_recorded_confirmation(self):
         card = self.cards()["Stage 1: Brief"]
-        do, exit = card.split("**Do:**")[1].split("**Output:**")[0], card.split("**Exit:**")[1]
-        for phrase in ["verbatim", "`## Confirmation`", "`scaffold/session/brief.md`"]:
+        do, exit_text = card.split("**Do:**")[1].split("**Output:**")[0], card.split("**Exit:**")[1]
+        for phrase in ["verbatim", "`## Confirmation`", "`scaffold/session/brief.md`", "Only once you have the owner's words"]:
             self.assertIn(phrase, do)
         for phrase in ["`## Confirmation`", "wait"]:
-            self.assertIn(phrase, exit)
+            self.assertIn(phrase, exit_text)
         resume = self.text.split("## Where am I?")[1].split("\n## ")[0]
-        self.assertIn("`## Confirmation`", resume)
+        for phrase in ["`## Confirmation` heading", "written only with the owner's words"]:
+            self.assertIn(phrase, resume)
 
     def test_exit_conditions_name_real_items(self):
         for id in re.findall(r"`([PFG]-[A-Z0-9-]+)`", self.text):
