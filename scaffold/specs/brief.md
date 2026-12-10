@@ -44,7 +44,7 @@ The stage ends only when the owner confirms the playback in their own words. If 
 
 ### Fixed or open
 
-A technology named as the point of the project is fixed: "I want to make a project using Rust" fixes Rust, and the research looks for peers and an architecture that fit it. A technology listed as a proposal is open: the seed README of `baas.to` proposed a Python stack, and peer research replaced that stack before any code was written.
+A technology named as the point of the project is fixed: "I want to make a project using Rust" fixes Rust, and the research looks for peers and an architecture that fit it. A technology listed as a proposal is open: research decides whether to keep it.
 
 The difference matters for everything after this stage. An open constraint is a hypothesis that the research stage tests against real projects. A fixed constraint is recorded in the ADR as the owner's decision and is not argued for after the fact.
 

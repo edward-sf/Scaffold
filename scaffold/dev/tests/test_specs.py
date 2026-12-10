@@ -132,6 +132,48 @@ class Specs(unittest.TestCase):
         for phrase in ["secrets", "signing keys", "credential files", "before", "scaffold sub-issue"]:
             self.assertIn(phrase, text)
 
+    def test_hygiene_files_take_the_chosen_language_now_and_other_tools_later(self):
+        text = " ".join(section("documents.md", "Hygiene files").split())
+        for phrase in ["build output and dependency directories of the chosen language and framework",
+                       "are allowed now", "tools not chosen yet, such as CI tools, editors or deploy tools",
+                       "wait for the scaffold sub-issue", "no line for an editor or a deploy tool"]:
+            self.assertIn(phrase, text)
+
+    def test_branch_examples_take_the_real_numbers_at_stage_6(self):
+        text = " ".join(section("documents.md", "Contributing branch examples").split())
+        for phrase in ["Stage 6", "real numbers", "`release/5-publish-v1.0.0`", "a release sub-issue"]:
+            self.assertIn(phrase, text)
+        self.assertNotIn("`release/v0.1.0`", text)
+
+    def test_fixed_text_bar_allows_only_the_rename(self):
+        self.assertIn("apart from the rename exception", section("documents.md", "The bar"))
+
+    def test_security_intro_states_what_github_does_not_offer(self):
+        text = " ".join(section("documents.md", "Security intro").split())
+        for phrase in ["not available", "`Protect main` ruleset", "GitHub Free", "secret scanning", "code scanning",
+                       "what covers the gap"]:
+            self.assertIn(phrase, text)
+
+    def test_baas_outcome_is_not_hinted(self):
+        fixed_or_open = section("brief.md", "Required content").split("### Fixed or open")[1].split("\n### ")[0]
+        self.assertIn("research decides whether to keep it", fixed_or_open)
+        for word in ["baas.to", "replaced", "Python"]:
+            self.assertNotIn(word, fixed_or_open)
+        for name in ["research.md", "adr.md"]:
+            see_also = section(name, "See also")
+            self.assertIn("[baas.to's ADR-0001](https://github.com/edward-sf/baas.to/", see_also)
+            self.assertNotRegex(see_also, r"\[[^\]]*0001-[^\]]*\]", name)
+
+    def test_pr_spec_agrees_with_the_playbook(self):
+        when = " ".join(section("pr.md", "Required content").split("### When to open it")[1].split("\n### ")[0].split())
+        self.assertIn("no `F-` item fails", when); self.assertNotIn("should pass", when)
+        opening = " ".join(section("pr.md", "Required content").split("### Opening and recording it")[1]
+                           .split("\n### ")[0].split())
+        self.assertIn("draft body", opening)
+        self.assertLess(opening.index("record pr <number>"), opening.index("-X PATCH"))
+        checked = " ".join(section("pr.md", "What the check looks for").split())
+        self.assertIn("its base branch is the default branch", checked)
+
 
 if __name__ == "__main__":
     unittest.main()

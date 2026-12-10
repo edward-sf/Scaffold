@@ -28,7 +28,7 @@ Do not link to anything under `scaffold/` from any of these files, because `fini
 
 - Every piece is about this product: no sentence would read true of another project.
 - The invariants in all three places come from the guarantees in `docs/PRODUCT.md` and agree with `AGENTS.md`.
-- The fixed text of the three installed files is unchanged, and no marker is left.
+- The fixed text of the three installed files is unchanged, apart from the rename exception, and no marker is left.
 - Nothing claims a capability, a check or a setting that does not exist yet.
 
 ## What the check looks for
@@ -145,33 +145,35 @@ Copyright (c) 2026 Lendwell contributors
 
 **Where they go.** `.editorconfig`, `.gitattributes` and `.gitignore` at the root. Each ships with a base that suits any stack.
 
-**Required content.** Extend the three files for the stack the ADR chose, keeping their base lines:
+**Required content.** Extend the three files for the language and framework the ADR chose, keeping their base lines:
 
-- `.gitignore`: the stack's build output, dependency directories, caches and local environment files, and the secrets the chosen stack will produce, so that none of them is ever committed;
-- `.editorconfig`: settings for the stack's file types, matching what its formatter expects;
-- `.gitattributes`: line endings for the stack's file types, and generated or binary files marked as such.
+- `.gitignore`: the build output and dependency directories of the chosen language and framework, their caches and local environment files, and the secrets the chosen stack will produce, so that none of them is ever committed;
+- `.editorconfig`: settings for the language's file types, matching what its formatter expects;
+- `.gitattributes`: line endings for the language's file types, and generated or binary files marked as such.
 
 Add nothing else. Linter, formatter and build configuration belong to the scaffold sub-issue, because the first session writes no code or build files; a new dotfile at the root would also fail `F-PATHS`. These three files record the stack decision without being code.
 
-Ignore patterns that protect secrets are the one kind of line that need not wait for the tools. If the chosen stack will produce signing keys or credential files, such as a release keystore or a service account's key file, add patterns for them now, even before the tools that make them exist: a secret committed once stays in the history. Every other line for a specific tool waits for the scaffold sub-issue that sets the tool up.
+Lines for the chosen language and framework are allowed now, because the ADR has chosen them. Lines for tools not chosen yet, such as CI tools, editors or deploy tools, wait for the scaffold sub-issue that sets them up. Ignore patterns that protect secrets need not wait at all: if the chosen stack will produce signing keys or credential files, such as a release keystore or a service account's key file, add patterns for them now, even before the tools that make them exist, because a secret committed once stays in the history.
 
-**The bar.** Each added line serves the chosen stack. Apart from ignore patterns for the stack's secrets, no line names a tool the scaffold sub-issue has not set up yet.
+**The bar.** Each added line serves the chosen language and framework, or protects a secret the stack will produce. No line names a tool not chosen yet.
 
 **What the check looks for.** `F-HYGIENE` passes when the three files exist.
 
-**Example.** Lendwell's stack, in this example, builds into `dist/` and keeps downloaded dependencies in `.deps/`, so `.gitignore` gains:
+**Example.** Lendwell's ADR, in this example, chose a language whose build tool writes to `dist/` and keeps downloaded dependencies in `.deps/`, so `.gitignore` gains:
 
 ```text
-# Build output and dependencies of the chosen stack
+# Build output and dependencies of the chosen language and framework
 /dist/
 /.deps/
 ```
+
+It gains no line for an editor or a deploy tool: those wait for the scaffold sub-issue.
 
 ## Contributing branch examples
 
 **Where it goes.** `CONTRIBUTING.md`, section 2, in place of the marker after the note that dependency bots are exempt.
 
-**Required content.** A short list, introduced by the line `**Examples:**`, of four to six branch names for this project's own work, taken from its roadmap: at least one `feat/` and one `fix/` branch with an issue number, the scaffold sub-issue's branch, one branch without an issue number for a small documentation or maintenance change that has no sub-issue, and one `release/` branch. Add a few words after each saying what it is for. The issue numbers may be illustrative until `apply` has created the issues; once it has, use the real ones.
+**Required content.** A short list, introduced by the line `**Examples:**`, of four to six branch names for this project's own work, taken from its roadmap: at least one `feat/` and one `fix/` branch with an issue number, the scaffold sub-issue's branch, one branch without an issue number for a small documentation or maintenance change that has no sub-issue, and one `release/` branch for a release sub-issue, with its number. Add a few words after each saying what it is for. You write this in Stage 5, before `apply` has created the issues, so use the numbers `apply` will give them, predicted from the roadmap's order; at Stage 6, once the issues exist, replace each with the real numbers that `docs/ROADMAP.md` links to.
 
 Every example must pass the `PR Conventions` check: lowercase, a prefix from the table above it, then letters, digits, dots, underscores or hyphens, starting with a letter or digit.
 
@@ -186,7 +188,7 @@ Every example must pass the `PR Conventions` check: lowercase, a prefix from the
 - `feat/3-reserve-a-tool`: the sub-issue "Reserve a tool"
 - `fix/14-reject-overlap-on-edited-dates`: a bug fix with its own sub-issue
 - `docs/clarify-install-guide`: a documentation change with no sub-issue; its pull request closes no issue
-- `release/v0.1.0`: preparing the `v0.1.0` release
+- `release/5-publish-v1.0.0`: the release sub-issue "Publish v1.0.0"
 ```
 
 ## Contributing title examples
@@ -252,7 +254,7 @@ A change that breaks any of these waits for the next major version and is marked
 
 **Required content.** One or two sentences saying what the product holds or does that makes security matter, drawn from `docs/PRODUCT.md`, so a reporter knows what is at stake.
 
-After `apply`, run `scaffold/first-session check`. If it reports a security feature as not available on this repository, add a sentence that names the feature and says what covers the gap. Private vulnerability reporting is not available on any private repository; then the fixed text's other route, contacting the maintainer directly, is the only one, so say how to reach the maintainer privately. Ask the owner which contact to give; never invent one.
+After `apply`, run `scaffold/first-session check`. If it reports a feature as not available on this repository, add a sentence that names the feature and says what covers the gap. On a private repository on the GitHub Free plan, that can be the `Protect main` ruleset, secret scanning with push protection, and code scanning; `CONTRIBUTING.md` points here for any protection GitHub does not offer. Private vulnerability reporting is not available on any private repository; then the fixed text's other route, contacting the maintainer directly, is the only one, so say how to reach the maintainer privately. Ask the owner which contact to give; never invent one.
 
 **The bar.** The intro is specific to this product and states every gap the check reported.
 
@@ -260,6 +262,12 @@ After `apply`, run `scaffold/first-session check`. If it reports a security feat
 
 ```markdown
 Lendwell stores the names and contact details of a library's members and the history of what they borrowed, so a flaw that exposes or alters that data is a security issue.
+```
+
+Had Lendwell been a private repository on the GitHub Free plan, the intro would go on, with a contact the owner gave:
+
+```markdown
+GitHub does not offer this private repository rulesets, secret scanning, code scanning or private vulnerability reporting. Changes still reach `main` only through pull requests, by the convention in `CONTRIBUTING.md`; the `Secret scan` workflow checks every pull request for committed secrets; reviewers check each pull request against the invariants below in place of code scanning; and you can report a vulnerability privately to security@lendwell.example.
 ```
 
 ## Security invariants

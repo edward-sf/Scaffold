@@ -34,6 +34,25 @@ class Templates(unittest.TestCase):
         text = (self.T / "SECURITY.md").read_text()
         self.assertIn("48 hours", text); self.assertIn("Private Vulnerability Reporting", text)
 
+    def test_security_fixes_reach_main_through_pull_requests(self):
+        text = (self.T / "SECURITY.md").read_text()
+        self.assertNotIn("directly to `main`", text)
+        self.assertIn("security fixes for `{{name}}` reach `main` through pull requests like any change and ship in "
+                      "the next minor or patch release", text)
+
+    def test_contributing_claims_the_ruleset_only_where_github_offers_it(self):
+        text = (self.T / "CONTRIBUTING.md").read_text()
+        self.assertNotIn("The `main` branch is protected by an active", text)
+        for phrase in ["Where GitHub offers rulesets to this repository", "**Protect main**",
+                       "`SECURITY.md` lists any protection GitHub does not offer it"]:
+            self.assertIn(phrase, text)
+
+    def test_contributing_links_prs_by_the_closes_and_refs_rule(self):
+        bullet = next(line for line in (self.T / "CONTRIBUTING.md").read_text().splitlines() if "**Linking PRs:**" in line)
+        for phrase in ["The pull request that completes a sub-issue uses `Closes #<number>`",
+                       "the earlier one uses `Refs #<number>`"]:
+            self.assertIn(phrase, bullet)
+
     def test_ruleset_template_checks_match_the_jobs(self):
         r = json.loads((self.T / "protect-main.json").read_text())
         ctx = [c["context"] for x in r["rules"] if x["type"] == "required_status_checks" for c in x["parameters"]["required_status_checks"]]

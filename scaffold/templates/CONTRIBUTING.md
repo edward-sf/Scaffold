@@ -6,7 +6,7 @@ Welcome to `{{name}}`! This document establishes the repository workflow, branch
 
 ## 1. Branch Protection (`main`)
 
-The `main` branch is protected by an active GitHub Repository Ruleset (**Protect main**):
+Where GitHub offers rulesets to this repository, the `main` branch is protected by an active GitHub Repository Ruleset (**Protect main**) and these settings; `SECURITY.md` lists any protection GitHub does not offer it:
 
 - **Pull Requests required:** Direct pushes to `main` are blocked; every change lands via a PR.
 - **Linear history enforced:** Merge commits are disabled; **Squash & Merge** is the default (using the PR title as the commit subject), with Rebase & Merge available when multi-commit history is intentional.
@@ -77,7 +77,7 @@ All pre-GA work is tracked under the single **`v1.0.0`** GitHub Milestone:
 
 - **`[v0.N.0]` Parent Issues (`epic`):** Track each vertical release phase and its exit criteria.
 - **Sub-Issues:** Linked natively under their parent phase issue.
-- **Linking PRs:** Reference the sub-issue in your PR description using `Closes #<number>` (so merging closes the sub-issue automatically and updates parent progress).
+- **Linking PRs:** The pull request that completes a sub-issue uses `Closes #<number>` in its description, so merging it closes the sub-issue and updates its parent's progress; when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`.
 
 Each sub-issue is sized for one or two focused pull requests. Each sub-issue owns one branch, named `<type>/<issue-number>-<short-kebab-summary>`. No branch carries work for two issues. Each pull request addresses exactly one sub-issue. The pull request that completes it uses `Closes #<number>`; when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`.
 

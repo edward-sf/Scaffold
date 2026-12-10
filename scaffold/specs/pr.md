@@ -8,7 +8,7 @@ One pull request carries everything the first session wrote, from a `docs/` bran
 
 ### When to open it
 
-Open it in Stage 7, after `apply` and the second `render`, so that the issues exist, `docs/ROADMAP.md` links to them, and the first epic is issue #1. Before you open it, commit and push everything, and run `scaffold/first-session check`: every `F-` item should pass.
+Open it in Stage 7, after `apply` and the second `render`, so that the issues exist, `docs/ROADMAP.md` links to them, and the first epic is issue #1. Before you open it, commit and push everything, and run `scaffold/first-session check`: no `F-` item fails. One may be not available, as `F-CODEQL` is where code scanning is not.
 
 ### The branch
 
@@ -60,7 +60,7 @@ Never force-push, to any branch: a forced update could throw away commits the pu
 
 ### Opening and recording it
 
-Open the pull request against `main` with your harness's own tool for pull requests, or through the REST API, since some environments block GitHub's GraphQL API. Write the body to a file outside the repository, so it is never committed, then:
+Open the pull request against `main` with your harness's own tool for pull requests, or through the REST API, since some environments block GitHub's GraphQL API. Open it with a draft body, such as the summary alone, written to a file outside the repository, so it is never committed:
 
 ```
 gh api -X POST repos/<owner>/<repo>/pulls -f title="<title>" -f head=docs/first-session -f base=main -F body=@<body file>
@@ -70,6 +70,12 @@ Record its number, then commit and push the session state:
 
 ```
 scaffold/first-session record pr <number>
+```
+
+Then write the full body, as the next section describes, in the same file, and set it:
+
+```
+gh api -X PATCH repos/<owner>/<repo>/pulls/<number> -F body=@<body file>
 ```
 
 ### The body
@@ -99,6 +105,7 @@ The workflow job `First-session readiness` runs the same check on the pull reque
 Update the report in the body whenever it changes:
 
 - after the owner completes a refused step, run `scaffold/first-session check` again;
+- when GitHub tells the owner that a feature is not available to this private repository, record its answer with `scaffold/first-session record unavailable <ID> --text "<GitHub's message>"`, as the playbook's "When a feature is not available" describes, and run the check again;
 - only the seven repository settings `G-RULESET`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING` can be confirmed by the owner, and only after the owner has turned the setting on. When the check reports one of them as unverified and the owner confirms it is on, record their words with `scaffold/first-session record confirm <ID> --text "<the owner's words>"` and run the check again; the item is then reported as confirmed by the owner, never as verified. An unverified item outside these seven cannot be confirmed: fix whatever stops the check reading it (usually `gh` access) and run the check again;
 - after `finish`, replace the report with the final one it prints.
 
@@ -124,7 +131,7 @@ When the owner is satisfied with the pull request, Stage 8's `finish` removes Sc
 
 ## What the check looks for
 
-The body is not checked, and no headings are matched. `G-PR` passes when the pull request recorded with `record pr` is open, its head branch matches `^docs/[a-z0-9][a-z0-9._-]*$`, and its title matches `^docs(\([a-z0-9._-]+\))?!?: .+`. With no pull request recorded, it fails and says how to record one. With a head branch that does not conform, it fails and prints the command with which the owner can create a conforming branch.
+The body is not checked, and no headings are matched. `G-PR` passes when the pull request recorded with `record pr` is open, its base branch is the default branch, its head branch matches `^docs/[a-z0-9][a-z0-9._-]*$`, and its title matches `^docs(\([a-z0-9._-]+\))?!?: .+`. With no pull request recorded, it fails and says how to record one. With a head branch that does not conform, it fails and prints the command with which the owner can create a conforming branch.
 
 ## Example
 

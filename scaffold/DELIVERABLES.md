@@ -1,6 +1,6 @@
 # First-session deliverables
 
-This list is the contract of the first session: it is done when every item below passes or is not available to the repository. The only exception is the seven repository settings `G-RULESET`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING`: when the check cannot read one of them, the owner may confirm it after turning it on, and it then counts as confirmed by the owner. No other item can be confirmed. `scaffold/first-session check` reports against these IDs.
+This list is the contract of the first session: it is done when every item below passes or is not available to the repository. An item is not available only when GitHub says so: `scaffold/first-session apply` records GitHub's answer itself where it gets one, and on a private repository the agent records the answer the owner quotes with `scaffold/first-session record unavailable`. The only exception is the seven repository settings `G-RULESET`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING`: when the check cannot read one of them, the owner may confirm it after turning it on, and it then counts as confirmed by the owner. No other item can be confirmed. `scaffold/first-session check` reports against these IDs.
 
 | ID | Deliverable | How it is verified |
 | :--- | :--- | :--- |
@@ -31,11 +31,11 @@ This list is the contract of the first session: it is done when every item below
 | `G-EPICS` | Phase epics | Each phase's epic has the expected title, body and milestone, and at least the expected labels. |
 | `G-SUB-ISSUES` | Sub-issues | Each sub-issue has the expected title, body, milestone and labels, and is linked under its epic. |
 | `G-SCAFFOLD-ISSUE` | Scaffold sub-issue | The scaffold sub-issue is linked under the `v0.1.0` epic. |
-| `G-RULESET` | Protect main ruleset | An active `Protect main` ruleset on the default branch blocks deletion and force pushes, requires linear history, a pull request with resolved threads and the manifest's approval count, and strict status checks that include `PR Conventions` and `Secret scan`. |
-| `G-MERGE-SETTINGS` | Merge settings | The repository's merge settings have the expected values: squash merge with the PR title, no merge commits, head branches deleted on merge. |
+| `G-RULESET` | Protect main ruleset | An active `Protect main` ruleset on the default branch blocks deletion and force pushes, requires linear history, a pull request with resolved threads and the manifest's approval count, and strict status checks that include `PR Conventions` and `Secret scan`. Where GitHub does not offer rulesets to the repository, such as a private one on the GitHub Free plan, it is not available while no such ruleset exists; one that exists and falls short fails. |
+| `G-MERGE-SETTINGS` | Merge settings | The repository's merge settings have the expected values: squash merge with the PR title and the commit messages (`allow_squash_merge=true`, `squash_merge_commit_title=PR_TITLE`, `squash_merge_commit_message=COMMIT_MESSAGES`), no merge commits (`allow_merge_commit=false`), head branches deleted on merge (`delete_branch_on_merge=true`). |
 | `G-SECRET-SCANNING` | Secret scanning | GitHub reports secret scanning as enabled. |
 | `G-PUSH-PROTECTION` | Push protection | GitHub reports secret scanning push protection as enabled. |
 | `G-DEPENDABOT-ALERTS` | Dependabot alerts | GitHub answers that vulnerability alerts are enabled. |
 | `G-DEPENDABOT-UPDATES` | Dependabot security updates | GitHub reports Dependabot security updates as enabled. |
 | `G-VULN-REPORTING` | Private vulnerability reporting | GitHub reports private vulnerability reporting as enabled; on a private repository it is not available. |
-| `G-PR` | Docs pull request | The pull request recorded with `scaffold/first-session record pr` is open, from a `docs/` branch, with a Conventional Commit `docs` title. |
+| `G-PR` | Docs pull request | The pull request recorded with `scaffold/first-session record pr` is open, against the default branch, from a `docs/` branch, with a Conventional Commit `docs` title. |

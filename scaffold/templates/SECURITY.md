@@ -4,7 +4,7 @@
 
 ## Supported Versions
 
-During pre-`v1.0.0` development, security fixes for `{{name}}` are applied directly to `main` and cut in the next minor/patch release. Once `v1.0.0` is released, security patches will be supported for the latest `v1.x` release line.
+During pre-`v1.0.0` development, security fixes for `{{name}}` reach `main` through pull requests like any change and ship in the next minor or patch release. Once `v1.0.0` is released, security patches will be supported for the latest `v1.x` release line.
 
 ## Reporting a Vulnerability
 

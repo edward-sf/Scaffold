@@ -103,4 +103,4 @@ An excerpt from Lendwell's notes. The peer names and links are invented for this
 
 ## See also
 
-Optional reading: the Context section of `baas.to`'s ADR-0001 shows where research like this ends up in another project. Read it for its shape and depth, not its content: your project's decisions come from your own brief and research, even if its domain is close to yours. Nothing here depends on opening it: [docs/adr/0001-go-pgx-river-stack.md](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/docs/adr/0001-go-pgx-river-stack.md).
+Optional reading: the Context section of `baas.to`'s ADR-0001 shows where research like this ends up in another project. Read it for its shape and depth, not its content: your project's decisions come from your own brief and research, even if its domain is close to yours. Nothing here depends on opening it: [baas.to's ADR-0001](https://github.com/edward-sf/baas.to/blob/a86c41f0ce93745ac3399d5f0d8ee6de5554fc2e/docs/adr/0001-go-pgx-river-stack.md).

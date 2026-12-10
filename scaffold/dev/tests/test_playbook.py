@@ -28,10 +28,45 @@ class Playbook(unittest.TestCase):
             self.assertTrue((PB.parent / ref).exists(), ref)
         self.assertEqual(len(set(re.findall(r"`specs/([a-z]+)\.md`", self.text))), 8)
 
+    def section(self, heading):
+        return self.text.split(f"## {heading}\n")[1].split("\n## ")[0]
+
     def test_every_command_is_named(self):
         for cmd in ["init", "plan", "apply", "render", "check", "finish", "record gate 1", "record gate 2",
-                    "record confirm", "record pr"]:
+                    "record confirm", "record unavailable", "record pr"]:
             self.assertIn(f"scaffold/first-session {cmd}", self.text, cmd)
+
+    def test_what_github_does_not_offer_is_recorded_as_not_available(self):
+        text = " ".join(self.section("When a feature is not available").split())
+        for phrase in ["rulesets", "GitHub Free", "scaffold/first-session record unavailable <ID> --text",
+                       "private repository", "upgrade", "make the repository public", "`F-CODEQL`",
+                       "`G-SECRET-SCANNING` and `G-PUSH-PROTECTION`", "never for a refusal of your own credential"]:
+            self.assertIn(phrase, text)
+        refused = " ".join(self.section("When a step is refused").split())
+        self.assertIn('If any `G-` item is unverified with "GitHub could not be reached"', refused)
+        self.assertIn("When a feature is not available", refused)
+
+    def test_a_codeql_workflow_waiting_for_removal_resumes_at_stage_6(self):
+        resume = self.section("Where am I?")
+        self.assertIn('| `F-CODEQL` failing with "remove it, code scanning cannot run here" | Stage 6, step 6 |', resume)
+        self.assertLess(resume.index("`F-CODEQL` failing"), resume.index("any other `F-` item"))
+        stage_6 = self.cards()["Stage 6: GitHub setup"]
+        self.assertIn("6. Last, and only if code scanning is not available, remove `codeql.yml`", stage_6)
+        exit_text = " ".join(stage_6.split("**Exit:**")[1].split())
+        self.assertIn("except deleting `codeql.yml`", exit_text)
+
+    def test_stage_6_puts_the_real_issue_numbers_in_the_branch_examples(self):
+        stage_6 = " ".join(self.cards()["Stage 6: GitHub setup"].split())
+        for phrase in ["branch examples in `CONTRIBUTING.md`", "real issue numbers", "`docs/ROADMAP.md`"]:
+            self.assertIn(phrase, stage_6)
+
+    def test_stage_5_keeps_fixed_text_apart_from_the_rename_exception(self):
+        self.assertIn("apart from the rename exception", self.cards()["Stage 5: Documents"])
+
+    def test_stage_7_opens_with_a_draft_body_then_sets_the_final_one(self):
+        stage_7 = " ".join(self.cards()["Stage 7: Docs PR"].split())
+        self.assertIn("with a draft body", stage_7)
+        self.assertLess(stage_7.index("record pr <number>"), stage_7.index("Then write the body"))
 
     def test_rules_are_present(self):
         for phrase in ["product code", "never approve or merge", "could not verify", "weaken"]:
@@ -66,6 +101,18 @@ class Readmes(unittest.TestCase):
         for part in ["## Use it", "## What the first session delivers", "## Requirements", "## What it will not do",
                      "## Working on Scaffold itself", "scaffold/DELIVERABLES.md", "Python 3.11"]:
             self.assertIn(part, text)
+
+    def test_scaffold_readme_states_its_status_checkpoints_and_plan_limits(self):
+        text = " ".join((PB.parents[1] / "README.md").read_text().split())
+        self.assertIn("**Status:** rehearsed against a fake GitHub, and not yet run against live GitHub.", text)
+        self.assertIn("before opening the pull request", text); self.assertNotIn("before opening it", text)
+        for checkpoint in ["confirm its playback of your brief", "approve the direction (Gate 1)",
+                           "approve the roadmap (Gate 2)", "satisfied with the pull request"]:
+            self.assertIn(checkpoint, text)
+        requirements = text.split("## Requirements")[1].split("## ")[0]
+        for phrase in ["private repository", "GitHub Free", "rulesets", "secret scanning", "code scanning",
+                       "not available", "`SECURITY.md`"]:
+            self.assertIn(phrase, requirements)
 
 
 if __name__ == "__main__":
