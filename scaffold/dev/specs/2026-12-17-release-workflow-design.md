@@ -4,7 +4,7 @@
 - **Status:** Draft, waiting for the owner's approval.
 - **Builds on:** `2026-12-09-first-session-design.md`. Section 12 lists what this design changes in it.
 - **Evidence:** `groveworklabs/briarhedge` and `groveworklabs/latticevine`, two repositories made from the template, as they stood on 2026-12-17.
-- **Pilot:** `living-metal/bronze`, the reference project the template was modelled on, formerly `edward-sf/baas.to`.
+- **Pilot:** a new `living-metal/bronze`, made from the updated template in place of the present repository of that name.
 - **Deferred:** running a leg's tasks in parallel, in [issue 2](https://github.com/edward-sf/Scaffold/issues/2).
 
 ## 1. Intent
@@ -369,7 +369,7 @@ A repository made from the template copies these two paths, so `init` removes th
 | :--- | :--- |
 | `scaffold:leg` | Starts or resumes a leg in this repository (7.1 to 7.5). |
 | `scaffold:release` | Runs the steps after the owner's merge (7.6). |
-| `scaffold:adopt` | Brings an existing repository to the current conventions, or reports how it differs (section 10). |
+| `scaffold:adopt` | Brings an existing repository to the current conventions, or reports how it differs (section 10). Built in the second piece of work (section 13). |
 | `scaffold:design-foundation` | Runs the design foundation and its gate (7.7). |
 
 The briefs for the implementer, the reviewer and the auditor, the advisory drafting and the release record's form are parts of these skills. A leg must be startable by a prompt from the root session to a repository session, so the entry points are not limited to commands the owner types.
@@ -396,15 +396,15 @@ The briefs for the implementer, the reviewer and the auditor, the advisory draft
 
 **Specs and the playbook**
 
-- `specs/agents.md`, `specs/documents.md`, `specs/roadmap.md` and `specs/pr.md` describe the conventions of section 6, with their examples. Their "See also" links follow the reference project to `living-metal/bronze`.
+- `specs/agents.md`, `specs/documents.md`, `specs/roadmap.md` and `specs/pr.md` describe the conventions of section 6, with their examples. Their "See also" links point at `edward-sf/baas.to`, which became `living-metal/bronze` and is being replaced; they are updated to wherever the owner keeps the old repository.
 - The playbook asks for the maintainer's login and whether the product has a user interface in Stage 1, and applies two rulesets in Stage 6. Its last stage tells the owner to turn the plugin on, and that feature work starts with `scaffold:leg`.
 - `DELIVERABLES.md`, the template's `README.md` and `scaffold/dev/README.md` follow.
 
 ## 10. Existing repositories
 
-`scaffold:adopt` brings an existing repository to the current conventions: one made from an earlier template, or one that follows the same conventions without it, as bronze does. It needs no task pull request to be open against `main`. It does not need a leg boundary: where a phase is partly done, the leg takes the epic's remaining sub-issues.
+`scaffold:adopt` brings a repository made from an earlier template to the current conventions. It needs no task pull request to be open against `main`. It does not need a leg boundary: where a phase is partly done, the leg takes the epic's remaining sub-issues.
 
-It works from what the repository has. The tiers name the repository's own CI jobs. The shipped `PR Conventions` workflow replaces the repository's copy, and the shipped `Secret scan` workflow is added only where the repository has no secret scan of its own; bronze runs gitleaks as a job of its CI workflow, which then joins the task tier.
+It is built after the pilot, as section 13 sets out, so that it is written against conventions the pilot has already corrected and each repository is migrated once.
 
 1. **It reports the differences** with the mechanical check, and proposes which of the repository's CI jobs go in which tier, from the checks `Protect main` requires today.
 2. **The settings change with the owner's approval.** The skill shows the changed `Protect main`, the new `Protect release branches` with the task tier the owner agreed to, and the merge settings, and applies them once the owner approves. Where its credential is refused, as a cloud session's is, it prints one command for each for the owner to run. It then checks that it can read the result.
@@ -414,7 +414,7 @@ It works from what the repository has. The tiers name the repository's own CI jo
 
 The order matters. A pull request's workflows run from its own merged result, so the adoption task's pull request is checked by the new `PR Conventions` rule and the new CI triggers it carries. Under that rule it must target a release branch, which is why it is a task in a leg and not a pull request into `main`.
 
-**Rollout.** Bronze is the pilot. It has released `v0.2.0`, has one task of `v0.3.0` merged, and has three more phases before `v1.0.0`, among them an embedded web dashboard in `v0.5.0`, which is where the interface loop is first used. The Grovework repositories follow once bronze's first leg under these conventions has been released, each when no task pull request is open against its `main`. A repository with open task pull requests, as latticevine has, merges them the old way first.
+**Rollout.** Briarhedge is the first repository to adopt, once the pilot's first release is out. The other Grovework repositories follow, each when no task pull request is open against its `main`. A repository with open task pull requests, as latticevine has, merges them the old way first.
 
 Run again later, `scaffold:adopt` reports drift from the current conventions and proposes the task that removes it. That is how conventions version 3 will reach these repositories.
 
@@ -424,7 +424,7 @@ Run again later, `scaffold:adopt` reports drift from the current conventions and
 2. **The mechanical check's tests** run against the fake GitHub, which learns what the check reads: pull requests and their merge state, reviews, check runs and issue state.
 3. **Skill tests,** as `superpowers:writing-skills` describes: each skill is tried on scenarios that tempt an agent to break it, such as merging into `main`, reviewing its own task, deferring a must-fix finding, or marking a release ready after a round that was not clean.
 4. **A rehearsal of a leg** in a scratch repository against the fake GitHub, like the first-session rehearsals: a toy product with two tasks and one planted flaw. It passes if the task PRs target the release branch, each was reviewed by a fresh subagent, each issue closed after its merge, an audit round found the flaw, its fix went through the gate, the record is complete, the release PR was marked ready, and nothing merged into `main`.
-5. **The pilot** on bronze's `v0.3.0` leg, run from a local session on the owner's machine. What it shows is recorded in `scaffold/dev/README.md`, and it settles the items below.
+5. **The pilot:** bronze, made again from the updated template. The owner renames or archives the present repository, creates the new one from the template and gives the first session the current idea as its brief. The pilot then runs in the order a new project meets things: the first session installs the conventions, the first leg runs with the plugin, the audit loop runs, and the owner merges and releases `v0.1.0`. It runs from local sessions on the owner's machine. Code from the old repository that still fits the new roadmap is ported task by task. What the pilot shows is recorded in `scaffold/dev/README.md`, and it settles the items below. Where the new roadmap includes an interface, the design foundation and its gate get their first use there.
 
 **Not verified against live GitHub, to settle in the pilot or by calling the API while building:**
 
@@ -456,7 +456,7 @@ Run again later, `scaffold:adopt` reports drift from the current conventions and
 - Parallel execution waits for issue 2.
 - The owner approves the visual direction once, up front.
 - Approach 1.
-- Bronze is the pilot.
+- Bronze is made again from the updated template, and that is the pilot.
 - Legs and the steps after a merge run from local sessions with the owner's `gh` login. A cloud session is the secondary case.
 
 **My calls, for the owner to correct**
@@ -478,7 +478,7 @@ Run again later, `scaffold:adopt` reports drift from the current conventions and
 15. Screenshots are a workflow artifact, never committed.
 16. Dependabot's changes enter a leg as tasks.
 17. The plugin is named `scaffold` and lives in `plugin/`, which `init` removes.
-18. A repository adopts when no task pull request is open against its `main`. Adoption works from the repository's own CI jobs.
+18. `scaffold:adopt` is built after the pilot's first release and is first used on briarhedge. A repository adopts when no task pull request is open against its `main`.
 19. The private path is for vulnerabilities in a published version only, and a reviewer that is unsure treats a finding as one.
 20. The interface loop is off until a design foundation has written `DESIGN.md`. Adoption does not start it, and an audit round covers the surfaces the release changed.
 21. `AGENTS.md` names the two tiers, and a leg runs by convention where GitHub offers no rulesets.
@@ -502,3 +502,12 @@ Run again later, `scaffold:adopt` reports drift from the current conventions and
 - Its goal of working with any agent holds for the first session. The loops are Claude Code's.
 - Linear history, squash-only merging into `main` and the `release/` task prefix are replaced by section 6.
 - The docs pull request lands as a merge commit.
+
+## 13. Order of the work
+
+Two pieces, each with its own implementation plan.
+
+1. **The conventions and the core of the plugin.** Section 9's changes to the template, and the plugin with `scaffold:leg`, `scaffold:release`, `scaffold:design-foundation` and the mechanical check. Then the pilot.
+2. **Adoption.** `scaffold:adopt` and the rollout of section 10. Its plan is written after the pilot's first release, from the conventions as the pilot left them.
+
+Anything the pilot corrects in sections 6 to 8 is recorded in this document before the second plan is written. Parallel execution, in issue 2, comes after both.
