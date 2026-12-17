@@ -1,4 +1,5 @@
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,7 +7,7 @@ from pathlib import Path
 from dev.tests.helpers import make_instance
 
 ROOT = Path(__file__).resolve().parents[3]
-DEPENDENCIES = {"superpowers": "superpowers-marketplace", "ponytail": "ponytail", "impeccable": "impeccable"}
+DEPENDENCIES = {"superpowers": "claude-plugins-official", "ponytail": "ponytail", "impeccable": "impeccable"}
 
 
 def _dependency_names(plugin):
@@ -49,6 +50,21 @@ class PluginLayout(unittest.TestCase):
         text = (ROOT / "plugin/README.md").read_text()
         self.assertIn("/plugin marketplace add edward-sf/Scaffold", text)
         self.assertNotIn("<owner>", text)
+
+    def test_no_fenced_command_in_the_readme_holds_a_placeholder(self):
+        text = (ROOT / "plugin/README.md").read_text()
+        for block in re.findall(r"```[^\n]*\n(.*?)```", text, re.S):
+            self.assertNotIn("<", block)
+
+    def test_readme_says_the_script_is_not_yet_available(self):
+        text = (ROOT / "plugin/README.md").read_text()
+        self.assertRegex(text, r"(?s)available yet, and neither is `scaffold-check`")
+
+    def test_readme_names_the_marketplace_superpowers_comes_from(self):
+        text = (ROOT / "plugin/README.md").read_text()
+        line = next(l for l in text.splitlines() if l.startswith("- `superpowers`"))
+        self.assertIn("`claude-plugins-official`", line)
+        self.assertNotIn("superpowers-marketplace", text)
 
     def test_an_instance_holds_none_of_it(self):
         with tempfile.TemporaryDirectory() as tmp:

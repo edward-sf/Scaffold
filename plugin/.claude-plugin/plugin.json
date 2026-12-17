@@ -6,7 +6,7 @@
     "name": "edward-sf"
   },
   "dependencies": [
-    { "name": "superpowers", "marketplace": "superpowers-marketplace" },
+    { "name": "superpowers", "marketplace": "claude-plugins-official" },
     { "name": "ponytail", "marketplace": "ponytail" },
     { "name": "impeccable", "marketplace": "impeccable" }
   ]
