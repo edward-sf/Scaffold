@@ -19,7 +19,7 @@ from firstsession.markers import find_markers, fixed_chunks, strip_banner
 from firstsession.paths import Paths
 from firstsession.render import DERIVED, INSTALL_ONCE, fill
 from firstsession.render import roadmap as rendered_roadmap
-from firstsession.sections import REQUIRED, missing_sections
+from firstsession.sections import REQUIRED, missing_sections, unfenced
 from firstsession.state import Lock, RepoIdentity
 
 
@@ -215,16 +215,7 @@ class _Checker:
     @staticmethod
     def conventions(body: str) -> list[str]:
         """What the guide lacks of the workflow conventions line and the two tier lines, outside fenced code."""
-        lines, fence = [], ""
-        for line in body.splitlines():
-            marker = re.match(r" {0,3}(`{3,}|~{3,})", line)
-            if fence:
-                if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence):
-                    fence = ""
-            elif marker:
-                fence = marker.group(1)
-            else:
-                lines.append(line)
+        lines = [line for _, line in unfenced(body.splitlines())]
         problems = [] if _CONVENTIONS_LINE in lines else [f'no line "{_CONVENTIONS_LINE}"']
         for tier in ("task", "release"):
             line = next((x for x in lines if x.startswith(f"- **{tier.capitalize()} tier:**")), None)

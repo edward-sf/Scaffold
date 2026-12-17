@@ -164,5 +164,18 @@ class CheckFiles(unittest.TestCase):
         self.assertIn("the task tier does not name `Secret scan`", {x.id: x for x in self.results()}["F-AGENTS"].detail)
 
 
+    def test_conventions_lines_are_read_with_the_one_fence_parser(self):
+        agents = self.p.root / "AGENTS.md"; text = agents.read_text()
+        lines = "Workflow conventions: Scaffold 2\n\n- **Task tier:** `PR Conventions`, `Secret scan`\n" \
+                "- **Release tier:** `PR Conventions`, `Secret scan`\n"
+        self.assertIn(lines, text)
+        agents.write_text(text.replace(lines, "```x``` rest\n\n" + lines))        # not a fence: its info has a backtick
+        self.assertEqual(self.status("F-AGENTS"), Status.PASS)
+        agents.write_text(text.replace(lines, "```\n```not a close\n" + lines + "```\n"))   # still fenced at the lines
+        self.assertEqual(self.status("F-AGENTS"), Status.FAIL)
+        agents.write_text(text.replace(lines, "```\n" + lines + "```\n"))
+        self.assertEqual(self.status("F-AGENTS"), Status.FAIL)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -13,7 +13,7 @@ reported under its own name: `## Architecture and Data Model` is the architectur
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 
 REQUIRED: dict[str, dict[str, tuple[str, ...]]] = {
     "product": {
@@ -87,9 +87,8 @@ def _written_headings(markdown: str) -> list[str]:
     return written
 
 
-def _headings(lines: list[str]) -> list[tuple[int, int, str]]:
-    """(line index, level, text) of every ATX heading outside fenced code blocks."""
-    found: list[tuple[int, int, str]] = []
+def unfenced(lines: list[str]) -> Iterator[tuple[int, str]]:
+    """(line index, line) of every line outside fenced code blocks; the fence lines themselves are left out."""
     fence = ""
     for i, line in enumerate(lines):
         f = _FENCE.match(line)
@@ -98,9 +97,14 @@ def _headings(lines: list[str]) -> list[tuple[int, int, str]]:
                 fence = ""
         elif f and not (f.group(1)[0] == "`" and "`" in f.group(2)):    # a backtick fence's info has no backtick
             fence = f.group(1)
-        elif h := _HEADING.fullmatch(line):
-            found.append((i, len(h.group(1)), h.group(2) or ""))
-    return found
+        else:
+            yield i, line
+
+
+def _headings(lines: list[str]) -> list[tuple[int, int, str]]:
+    """(line index, level, text) of every ATX heading outside fenced code blocks."""
+    return [(i, len(h.group(1)), h.group(2) or "") for i, line in unfenced(lines)
+            if (h := _HEADING.fullmatch(line))]
 
 
 def _choices(heading: str, required: Mapping[str, tuple[str, ...]]) -> list[str]:

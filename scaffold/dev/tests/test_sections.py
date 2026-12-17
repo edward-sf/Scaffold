@@ -1,6 +1,6 @@
 import unittest
 
-from firstsession.sections import REQUIRED, missing_sections
+from firstsession.sections import REQUIRED, missing_sections, unfenced
 
 
 class Sections(unittest.TestCase):
@@ -37,6 +37,12 @@ class Sections(unittest.TestCase):
         self.assertEqual(missing_sections(doc, REQUIRED["product"]), ["scope"])
         both = {key: REQUIRED["product"][key] for key in ("architecture", "guarantees")}
         self.assertIn(missing_sections("## Design Principles\nx\n", both), [["architecture"], ["guarantees"]])
+
+
+    def test_unfenced_lines_follow_the_fence_rules(self):
+        text = "a\n```x``` rest\nb\n~~~\nc\n```\n~~~ tail\nd\n~~~~\ne\n"
+        self.assertEqual([line for _, line in unfenced(text.splitlines())], ["a", "```x``` rest", "b", "e"])
+        self.assertEqual([i for i, _ in unfenced(text.splitlines())], [0, 1, 2, 9])
 
 
 if __name__ == "__main__":
