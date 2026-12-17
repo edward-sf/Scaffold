@@ -168,8 +168,11 @@ class OwnerSteps(ShimCase):
 
     def test_the_stand_in_takes_every_owner_step(self):
         (self.dir / "scaffold/session").mkdir(parents=True)
-        shutil.copy(TEMPLATES / "protect-main.json", self.dir / "scaffold/session/protect-main.json")
-        for item, (command, _) in [*OWNER_STEPS.items(), ("G-RULESET", RULESET_UPDATE_STEP)]:
+        for name in ("protect-main.json", "protect-release.json"):
+            shutil.copy(TEMPLATES / name, self.dir / "scaffold/session" / name)
+        updates = [(item, (RULESET_UPDATE_STEP[0].replace("{file}", file), ""))
+                   for item, file in (("G-RULESET", "protect-main.json"), ("G-RULESET-RELEASE", "protect-release.json"))]
+        for item, (command, _) in [*OWNER_STEPS.items(), *updates]:
             with self.subTest(item=item, command=command):
                 done = self.owner_gh(command)
                 self.assertNotEqual(done.returncode, 2, done.stderr)

@@ -21,7 +21,8 @@ NO_CODE_SCANNING = "Code Security must be enabled for this repository to use cod
 # tool looks only for "upgrade" or "public" in it, and the live text is on the dev README's list of what is unverified.
 RULESETS_NEED_A_PLAN = "Upgrade to GitHub Pro or make this repository public to enable this feature."
 MERGE_FIELDS = ("allow_squash_merge", "allow_merge_commit", "allow_rebase_merge",
-                "delete_branch_on_merge", "squash_merge_commit_title", "squash_merge_commit_message")
+                "delete_branch_on_merge", "squash_merge_commit_title", "squash_merge_commit_message",
+                "merge_commit_title", "merge_commit_message")
 SECURITY_FIELDS = ("secret_scanning", "secret_scanning_push_protection", "dependabot_security_updates")
 INT_KEYED = ("issues", "milestones", "sub_issues", "rulesets", "pulls")
 
@@ -100,6 +101,8 @@ class FakeGitHub:
             "delete_branch_on_merge": False,
             "squash_merge_commit_title": "COMMIT_OR_PR_TITLE",
             "squash_merge_commit_message": "COMMIT_MESSAGES",
+            "merge_commit_title": "MERGE_MESSAGE",
+            "merge_commit_message": "PR_TITLE",
             "security_and_analysis": {name: {"status": "disabled"} for name in SECURITY_FIELDS},
         }
 
@@ -150,6 +153,8 @@ class FakeGitHub:
         for key in ("title", "body", "state"):
             if key in body:
                 issue[key] = body[key]
+        if "assignees" in body:
+            issue["assignees"] = [{"login": login} for login in body["assignees"]]
         if "labels" in body:
             issue["labels"] = self._label_refs(body["labels"])
         if "milestone" in body:
@@ -328,7 +333,8 @@ class FakeGitHub:
             return INVALID
         number = max(set(self.issues) | set(self.pulls), default=0) + 1
         issue = {"number": number, "id": 1000 + number, "title": body["title"],
-                 "body": body.get("body"), "state": "open", "labels": [], "milestone": None}
+                 "body": body.get("body"), "state": "open", "labels": [], "milestone": None,
+                 "assignees": []}
         error = self._apply_issue_fields(issue, {k: v for k, v in body.items() if k != "state"})
         if error:
             return error

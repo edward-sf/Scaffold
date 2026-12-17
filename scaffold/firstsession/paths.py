@@ -17,6 +17,7 @@ class Paths:
         self.approvals = self.session / "approvals.json"
         self.unavailable = self.session / "unavailable.json"
         self.ruleset_out = self.session / "protect-main.json"
+        self.release_ruleset_out = self.session / "protect-release.json"
         self.shipped = self.templates / "shipped.sha256"
         self.workflow = self.root / ".github/workflows/first-session.yml"
 

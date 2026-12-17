@@ -1,7 +1,7 @@
 """Plan and apply: bring GitHub in line with the manifest, idempotently.
 
 The issues side reconciles the labels, the v1.0.0 milestone, one epic per phase with its sub-issues,
-and the sub-issue links. The settings side reconciles the Protect main ruleset, the merge settings
+and the sub-issue links. The settings side reconciles the Protect main and Protect release branches rulesets, the merge settings
 and the security features, and gives the owner a command and a settings-page path for each step
 GitHub refuses. A feature GitHub declines because the repository's plan does not offer it is not
 available, which is not a refusal. Neither side closes or deletes anything.
@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 from urllib.parse import quote
 
-from .desired import (MERGE_SETTINGS, MILESTONE_TITLE, RULESET_NAME, epic_body, epic_labels, epic_title,
+from .desired import (MERGE_SETTINGS, MILESTONE_TITLE, RELEASE_RULESET_NAME, RULESET_NAME, epic_body, epic_labels, epic_title,
                       issue_body, issue_labels, labels, ruleset)
 from .github import GitHub, Response
 from .manifest import Manifest
@@ -35,12 +35,17 @@ OWNER_STEPS = {
         "gh api -X POST repos/{o}/{r}/rulesets --input scaffold/session/protect-main.json",
         "Settings → Rules → Rulesets → New ruleset → Import a ruleset, and choose "
         "scaffold/session/protect-main.json"),
+    "G-RULESET-RELEASE": (
+        "gh api -X POST repos/{o}/{r}/rulesets --input scaffold/session/protect-release.json",
+        "Settings → Rules → Rulesets → New ruleset → Import a ruleset, and choose "
+        "scaffold/session/protect-release.json"),
     "G-MERGE-SETTINGS": (
-        "gh api -X PATCH repos/{o}/{r} -F allow_squash_merge=true -F allow_merge_commit=false "
-        "-F delete_branch_on_merge=true -f squash_merge_commit_title=PR_TITLE "
-        "-f squash_merge_commit_message=COMMIT_MESSAGES",
-        "Settings → General → Pull Requests: allow squash merging and set its default commit message to "
-        "\"Pull request title and commit details\", turn off \"Allow merge commits\", and turn on "
+        "gh api -X PATCH repos/{o}/{r} -F allow_squash_merge=true -F allow_merge_commit=true "
+        "-F allow_rebase_merge=false -F delete_branch_on_merge=true -f squash_merge_commit_title=PR_TITLE "
+        "-f squash_merge_commit_message=COMMIT_MESSAGES -f merge_commit_title=PR_TITLE "
+        "-f merge_commit_message=PR_BODY",
+        "Settings → General → Pull Requests: allow squash merging with the pull request title, allow merge "
+        "commits with the pull request title and description, turn off rebase merging, and turn on "
         "\"Automatically delete head branches\""),
     "G-SECRET-SCANNING": (
         "gh api -X PATCH repos/{o}/{r} -f 'security_and_analysis[secret_scanning][status]=enabled' "
@@ -63,12 +68,13 @@ CODE_SCANNING_UNREAD = (
     "reading code scanning was refused ({answer}). Ask the owner to check whether code scanning is available to "
     "this repository; if GitHub tells them it is not, record its answer with: scaffold/first-session record "
     "unavailable F-CODEQL --text \"<GitHub's message>\", and remove .github/workflows/codeql.yml as the playbook says")
-# When the Protect main ruleset exists and updating it is refused; "{id}" is the ruleset's id.
+# When a ruleset exists and updating it is refused; "{id}" is the ruleset's id, "{name}" its name and "{file}"
+# the session file that holds it.
 RULESET_UPDATE_STEP = (
-    "gh api -X PUT repos/{o}/{r}/rulesets/{id} --input scaffold/session/protect-main.json",
-    "Settings → Rules → Rulesets → Protect main: change it to match scaffold/session/protect-main.json")
+    "gh api -X PUT repos/{o}/{r}/rulesets/{id} --input scaffold/session/{file}",
+    "Settings → Rules → Rulesets → {name}: change it to match scaffold/session/{file}")
 # Every ID that can be not available: the settings side settles each, and `record unavailable` takes only these.
-SETTINGS_ITEMS = ("G-RULESET", "G-MERGE-SETTINGS", "G-SECRET-SCANNING", "G-PUSH-PROTECTION",
+SETTINGS_ITEMS = ("G-RULESET", "G-RULESET-RELEASE", "G-MERGE-SETTINGS", "G-SECRET-SCANNING", "G-PUSH-PROTECTION",
                   "G-DEPENDABOT-ALERTS", "G-DEPENDABOT-UPDATES", "G-VULN-REPORTING", "F-CODEQL")
 # The items a refusal leaves unsettled, by the ID it is reported under.
 _UNSETTLED_BY = {"G-SECRET-SCANNING": ("G-SECRET-SCANNING", "G-PUSH-PROTECTION")}
@@ -213,7 +219,7 @@ class _IssueSide:
         if issue is None:
             created = self._write("G-EPICS", Action("create", f'issue "{w.title}"'), "POST", "issues",
                                   {"title": w.title, "body": w.body, "milestone": self.lock.milestone,
-                                   "labels": w.labels})
+                                   "labels": w.labels, "assignees": [self.m.project.maintainer]})
             if created is not None:
                 self._remember(w.key, created)
             return
@@ -243,7 +249,7 @@ class _IssueSide:
         self.save(self.lock)
 
     def _changes(self, issue: dict, w: _Wanted) -> dict:
-        """The fields to PATCH; labels the manifest does not know about are kept."""
+        """The fields to PATCH; labels the manifest does not know about and other assignees are kept."""
         names = [label["name"] for label in issue.get("labels") or []]
         changes: dict[str, Any] = {}
         if issue.get("title") != w.title:
@@ -254,6 +260,10 @@ class _IssueSide:
             changes["milestone"] = self.lock.milestone
         if {n for n in names if n in self.known} != set(w.labels):
             changes["labels"] = w.labels + [n for n in names if n not in self.known]
+        maintainer = self.m.project.maintainer
+        logins = [a["login"] for a in issue.get("assignees") or []]
+        if not any(login.lower() == maintainer.lower() for login in logins):
+            changes["assignees"] = logins + [maintainer]
         return changes
 
     def sync_links(self) -> None:
@@ -388,20 +398,21 @@ class _SettingsSide:
 
     # -- steps ---------------------------------------------------------------
 
-    def sync_ruleset(self, desired: dict) -> None:
+    def sync_ruleset(self, item: str, name: str, desired: dict, session_file: str) -> None:
         listed = self._read("list rulesets", "rulesets")
-        named = [r for r in (listed.data if listed else []) if r.get("name") == RULESET_NAME]
+        named = [r for r in (listed.data if listed else []) if r.get("name") == name]
         current = min(named, key=lambda r: r["id"], default=None)
-        target = f'ruleset "{RULESET_NAME}"'
+        target = f'ruleset "{name}"'
         if current is None:
-            self._write("G-RULESET", Action("create", target), "POST", "rulesets", desired, plan_gated=True)
+            self._write(item, Action("create", target), "POST", "rulesets", desired, plan_gated=True)
             return
         ruleset_id = current["id"]
         stored = self._read(f"read ruleset {ruleset_id}", f"rulesets/{ruleset_id}")
         sent = {k: desired[k] for k in _RULESET_FIELDS}
         if stored is None or not _matches(sent, stored.data):
-            update = tuple(text.replace("{id}", str(ruleset_id)) for text in RULESET_UPDATE_STEP)
-            self._write("G-RULESET", Action("update", target), "PUT", f"rulesets/{ruleset_id}", desired,
+            update = tuple(text.replace("{id}", str(ruleset_id)).replace("{name}", name).replace("{file}", session_file)
+                           for text in RULESET_UPDATE_STEP)
+            self._write(item, Action("update", target), "PUT", f"rulesets/{ruleset_id}", desired,
                         plan_gated=True, owner_step=update)
 
     def sync_repository_settings(self) -> None:
@@ -456,17 +467,21 @@ class _SettingsSide:
 
 
 def reconcile_settings(gh: GitHub, m: Manifest, repo: RepoIdentity, paths: Paths, *, dry_run: bool) -> Outcome:
-    """The ruleset, merge settings and security features; each is read first and written only when different.
+    """The two rulesets, merge settings and security features; each is read first and written only when different.
 
-    The resolved ruleset is always written to `paths.ruleset_out`, so the owner can import it. A refused
+    The resolved rulesets are always written to `paths.ruleset_out` and `paths.release_ruleset_out`, so the owner
+    can import them. A refused
     write adds a Refusal and the next step runs. With `dry_run`, only GET requests are made.
     """
     template = json.loads((paths.templates / "protect-main.json").read_text(encoding="utf-8"))
     desired = ruleset(m.project.required_approvals, template)
+    release = json.loads((paths.templates / "protect-release.json").read_text(encoding="utf-8"))
     paths.ruleset_out.parent.mkdir(parents=True, exist_ok=True)
     paths.ruleset_out.write_text(json.dumps(desired, indent=2) + "\n", encoding="utf-8")
+    paths.release_ruleset_out.write_text(json.dumps(release, indent=2) + "\n", encoding="utf-8")
     side = _SettingsSide(gh, repo, dry_run)
-    side.sync_ruleset(desired)
+    side.sync_ruleset("G-RULESET", RULESET_NAME, desired, paths.ruleset_out.name)
+    side.sync_ruleset("G-RULESET-RELEASE", RELEASE_RULESET_NAME, release, paths.release_ruleset_out.name)
     side.sync_repository_settings()
     side.sync_vulnerability_reporting()
     side.probe_code_scanning()

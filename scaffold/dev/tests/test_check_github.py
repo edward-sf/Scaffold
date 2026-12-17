@@ -77,8 +77,8 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
         self.assertEqual((self.res()["G-SUB-ISSUES"].status, self.res()["G-SCAFFOLD-ISSUE"].status), (Status.FAIL, Status.FAIL))
 
     def test_ruleset_detail_names_what_is_missing(self):
-        self.fake.rulesets[1]["rules"] = [r for r in self.fake.rulesets[1]["rules"] if r["type"] != "required_linear_history"]
-        r = self.res()["G-RULESET"]; self.assertEqual(r.status, Status.FAIL); self.assertIn("required_linear_history", r.detail)
+        self.fake.rulesets[1]["rules"] = [r for r in self.fake.rulesets[1]["rules"] if r["type"] != "non_fast_forward"]
+        r = self.res()["G-RULESET"]; self.assertEqual(r.status, Status.FAIL); self.assertIn("non_fast_forward", r.detail)
 
     def test_ruleset_excluding_the_default_branch_fails(self):
         self.fake.rulesets[1]["conditions"]["ref_name"]["exclude"] = ["refs/heads/main"]
@@ -141,7 +141,7 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
 
     def test_merge_settings_read_as_different_stay_a_failure(self):
         quoted = {"G-MERGE-SETTINGS": "quoted from GitHub"}
-        self.fake.repo_settings["allow_merge_commit"] = True
+        self.fake.repo_settings["allow_rebase_merge"] = True
         self.assertEqual(self.res(unavailable=quoted)["G-MERGE-SETTINGS"].status, Status.FAIL)
         self.fake.admin = False
         self.assertEqual(self.res(unavailable=quoted)["G-MERGE-SETTINGS"].status, Status.NOT_AVAILABLE)

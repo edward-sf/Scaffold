@@ -52,6 +52,18 @@ class ApplyIssues(unittest.TestCase):
         self.assertEqual([(a.kind, a.target) for a in out.actions], [("update", 'issue "Reserve a tool"')])
         self.assertEqual(writes(fake), [("PATCH", "issues/3")])
 
+    def test_every_issue_is_assigned_to_the_maintainer(self):
+        fake = FakeGitHub(); run(fake)
+        self.assertTrue(all([a["login"] for a in i["assignees"]] == ["octo-maintainer"] for i in fake.issues.values()))
+
+    def test_other_assignees_are_kept_and_letter_case_is_ignored(self):
+        fake = FakeGitHub(); _, lock = run(fake)
+        fake.issues[3]["assignees"] = [{"login": "someone-else"}]
+        fake.issues[4]["assignees"] = [{"login": "Octo-Maintainer"}]
+        fake.calls.clear(); run(fake, lock=lock)
+        self.assertEqual([a["login"] for a in fake.issues[3]["assignees"]], ["someone-else", "octo-maintainer"])
+        self.assertEqual([p for m, p, b in fake.calls if m != "GET"], ["issues/3"])
+
     def test_labels_the_manifest_does_not_know_are_kept(self):
         fake = FakeGitHub(); _, lock = run(fake)
         fake.labels["priority:high"] = {"name": "priority:high", "description": "the owner's own", "color": "d73a4a"}

@@ -16,9 +16,12 @@ EPIC_COLOR = "5319e7"
 AREA_COLOR = "1d76db"
 MILESTONE_TITLE = "v1.0.0"
 RULESET_NAME = "Protect main"
+RELEASE_RULESET_NAME = "Protect release branches"
 REQUIRED_CHECKS = ("PR Conventions", "Secret scan")
-MERGE_SETTINGS = {"allow_squash_merge": True, "allow_merge_commit": False, "delete_branch_on_merge": True,
-                  "squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES"}
+MERGE_SETTINGS = {"allow_squash_merge": True, "allow_merge_commit": True, "allow_rebase_merge": False,
+                  "delete_branch_on_merge": True, "squash_merge_commit_title": "PR_TITLE",
+                  "squash_merge_commit_message": "COMMIT_MESSAGES", "merge_commit_title": "PR_TITLE",
+                  "merge_commit_message": "PR_BODY"}
 
 
 @dataclass(frozen=True)

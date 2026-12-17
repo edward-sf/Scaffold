@@ -314,7 +314,6 @@ class _Checker:
             (default_branch.isdisjoint(ref_name.get("exclude") or []), "excludes the default branch"),
             ("deletion" in rules, "no deletion rule"),
             ("non_fast_forward" in rules, "no non_fast_forward rule"),
-            ("required_linear_history" in rules, "no required_linear_history rule"),
             ("pull_request" in rules, "no pull_request rule"),
             (review.get("required_review_thread_resolution") is True,
              "the pull_request rule does not require conversation resolution"),

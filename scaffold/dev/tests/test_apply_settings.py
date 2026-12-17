@@ -22,7 +22,7 @@ def add_github_extras(fake):
     r.update({"source_type": "Repository", "source": "octo/demo"})
     for rule in r["rules"]:
         if rule["type"] == "pull_request":
-            rule["parameters"].update({"allowed_merge_methods": ["squash"], "required_reviewers": [],
+            rule["parameters"].update({"required_reviewers": [],
                                        "require_extra_approval_for_unattributed_changes": False})
         if rule["type"] == "required_status_checks":
             rule["parameters"]["do_not_enforce_on_create"] = False
@@ -34,6 +34,10 @@ def add_github_extras(fake):
 
 def rule(fake, kind):
     return next(r for r in fake.rulesets[1]["rules"] if r["type"] == kind)
+
+
+def by_name(fake, name): return next(r for r in fake.rulesets.values() if r["name"] == name)
+def kinds(ruleset): return [r["type"] for r in ruleset["rules"]]
 
 
 def writes(fake): return [(m, p) for m, p, b in fake.calls if m != "GET"]
@@ -59,6 +63,28 @@ class ApplySettings(unittest.TestCase):
         self.assertEqual(fake.handle("GET", "vulnerability-alerts", None)[0], 204)
         self.assertTrue(fake.handle("GET", "private-vulnerability-reporting", None)[1]["enabled"])
 
+    def test_both_rulesets_are_created(self):
+        fake = FakeGitHub(); out = self.go(fake)
+        self.assertEqual(out.refusals, [])
+        main, release = by_name(fake, "Protect main"), by_name(fake, "Protect release branches")
+        self.assertNotIn("required_linear_history", kinds(main))
+        self.assertNotIn("deletion", kinds(release))
+        self.assertEqual(release["conditions"]["ref_name"]["include"], ["refs/heads/release/*"])
+        self.assertEqual(json.loads(self.p.release_ruleset_out.read_text())["name"], "Protect release branches")
+        self.assertEqual(self.go(fake).actions, [])                     # the second run writes nothing
+
+    def test_a_refused_release_ruleset_names_its_own_file(self):
+        fake = FakeGitHub(); fake.refuse.add(("POST", "rulesets")); out = self.go(fake)
+        steps = {r.item: r.command for r in out.refusals}
+        self.assertIn("--input scaffold/session/protect-release.json", steps["G-RULESET-RELEASE"])
+        self.assertIn("--input scaffold/session/protect-main.json", steps["G-RULESET"])
+
+    def test_a_private_free_repository_is_offered_neither_ruleset(self):
+        self.repo = RepoIdentity("octo", "demo", True, "main")
+        out = self.go(FakeGitHub(private=True))
+        self.assertLessEqual({"G-RULESET", "G-RULESET-RELEASE"}, set(out.unavailable))
+        self.assertFalse([r for r in out.refusals if r.item.startswith("G-RULESET")])
+
     def test_second_run_writes_nothing(self):
         fake = FakeGitHub(); self.go(fake); fake.calls.clear(); out = self.go(fake)
         self.assertEqual(([c for c in fake.calls if c[0] != "GET"], out.actions), ([], []))
@@ -70,7 +96,8 @@ class ApplySettings(unittest.TestCase):
     def test_refused_steps_continue_with_owner_instructions(self):
         fake = FakeGitHub(); fake.refuse |= {("POST", "rulesets"), ("PUT", "vulnerability-alerts")}
         out = self.go(fake)
-        self.assertEqual([r.item for r in out.refusals], ["G-RULESET", "G-DEPENDABOT-ALERTS", "G-DEPENDABOT-UPDATES"])
+        self.assertEqual([r.item for r in out.refusals],
+                         ["G-RULESET", "G-RULESET-RELEASE", "G-DEPENDABOT-ALERTS", "G-DEPENDABOT-UPDATES"])
         self.assertEqual(out.refusals[0].command,
                          "gh api -X POST repos/octo/demo/rulesets --input scaffold/session/protect-main.json")
         self.assertTrue(fake.handle("GET", "private-vulnerability-reporting", None)[1]["enabled"])
@@ -109,10 +136,11 @@ class ApplySettings(unittest.TestCase):
 
     def test_private_repo_without_paid_features(self):
         fake = FakeGitHub(private=True); self.repo = RepoIdentity("octo", "demo", True, "main"); out = self.go(fake)
-        self.assertEqual(sorted(out.unavailable), ["F-CODEQL", "G-PUSH-PROTECTION", "G-RULESET", "G-SECRET-SCANNING",
-                                                   "G-VULN-REPORTING"])
+        self.assertEqual(sorted(out.unavailable), ["F-CODEQL", "G-PUSH-PROTECTION", "G-RULESET", "G-RULESET-RELEASE",
+                                                   "G-SECRET-SCANNING", "G-VULN-REPORTING"])
         self.assertEqual(out.unavailable["G-SECRET-SCANNING"], "Secret scanning is not available for this repository.")
-        self.assertEqual(out.unavailable["G-RULESET"], RULESETS_NEED_A_PLAN)
+        self.assertEqual((out.unavailable["G-RULESET"], out.unavailable["G-RULESET-RELEASE"]),
+                         (RULESETS_NEED_A_PLAN, RULESETS_NEED_A_PLAN))
         self.assertEqual(out.refusals, []); self.assertIn(("POST", "rulesets"), writes(fake))
 
     def test_a_ruleset_declined_for_the_plan_is_not_available_only_on_a_private_repo(self):
@@ -132,8 +160,10 @@ class ApplySettings(unittest.TestCase):
                         self.go(fake)
                     continue
                 out = self.go(fake)
-                self.assertEqual(out.unavailable.get("G-RULESET"), message if unavailable else None)
-                self.assertEqual([r.item for r in out.refusals], [] if unavailable else ["G-RULESET"])
+                items = ["G-RULESET"] + (["G-RULESET-RELEASE"] if method == "POST" else [])
+                self.assertEqual({i: out.unavailable.get(i) for i in items},
+                                 {i: message if unavailable else None for i in items})
+                self.assertEqual([r.item for r in out.refusals], [] if unavailable else items)
 
     def test_a_refused_code_scanning_probe_is_handed_to_the_owner(self):
         fake = FakeGitHub(private=True, paid_plan=True); fake.refuse.add(("GET", "code-scanning"))
