@@ -201,6 +201,109 @@ class Leg(AppliedInstance, unittest.TestCase):
         self.assertEqual({m for m, _, _ in self.fake.calls}, {"GET"})
 
 
+    def test_a_round_after_a_blank_line_fails_the_audit_with_the_parsers_message(self):
+        self.fake.pulls[20]["body"] = RECORD + f"\n| 3 | {HEAD} | 0 | 0 | 0 | 0 | yes |\n"
+        r = self.res()["L-AUDIT"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("one table", r.detail)
+
+    def test_a_merged_pull_request_without_merged_at_is_unreadable(self):
+        del self.fake.pulls[12]["merged_at"]
+        results = self.res()
+        for id in ("L-TASK-METADATA", "L-TASK-REVIEWS", "L-ISSUES-CLOSED"):
+            self.assertEqual(results[id].status, Status.UNVERIFIED, id)
+            self.assertIn("#12", results[id].detail)
+        self.fake.pulls[12]["merged_at"] = 5
+        self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.UNVERIFIED)
+
+    def test_an_epic_without_sub_issues_fails(self):
+        self.fake.sub_issues[1] = []
+        results = self.res()
+        for id in ("L-ISSUES-CLOSED", "L-ISSUE-METADATA"):
+            self.assertEqual(results[id].status, Status.FAIL, id)
+            self.assertIn("epic #1 has no sub-issue", results[id].detail)
+            self.assertIn("first line", results[id].detail)
+
+    def test_the_epic_has_its_metadata_checked_too(self):
+        self.fake.issues[1]["milestone"] = None
+        r = self.res()["L-ISSUE-METADATA"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("#1 has no milestone", r.detail)
+
+    def test_only_a_standing_review_counts_and_the_last_by_id_wins(self):
+        base = dict(self.fake.reviews[12][0])
+        self.fake.add_review(12, "<!-- scaffold:review round=2 fix-now=1 -->")
+        dismissed = dict(base, id=900, state="DISMISSED", body="<!-- scaffold:review round=3 fix-now=0 -->")
+        self.fake.reviews[12].append(dismissed)
+        self.assertIn("#12's last review leaves 1 finding", self.res()["L-TASK-REVIEWS"].detail)
+        self.fake.reviews[12][-1] = dict(dismissed, state="PENDING")
+        self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.FAIL)
+        self.fake.reviews[12] = [dict(base, id=7, body="<!-- scaffold:review round=2 fix-now=1 -->"),
+                                 dict(base, id=3, body="<!-- scaffold:review round=1 fix-now=0 -->")]
+        self.assertIn("leaves 1 finding", self.res()["L-TASK-REVIEWS"].detail)
+        del self.fake.reviews[12][0]["state"]
+        self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.UNVERIFIED)
+
+    def test_closing_keywords_naming_other_forms_and_repositories(self):
+        self.fake.pulls[12]["body"] = "Closes octo/demo#3 and fixes https://github.com/octo/demo/issues/2"
+        self.fake.issues[2]["state"] = "open"
+        self.assertIn("#2 is open, and #12 closes it", self.res()["L-ISSUES-CLOSED"].detail)
+        self.fake.issues[2]["state"] = "closed"
+        self.assertEqual(self.res()["L-ISSUES-CLOSED"].status, Status.PASS)
+        self.fake.pulls[12]["body"] = "Closes other/repo#9"
+        r = self.res()["L-ISSUES-CLOSED"]
+        self.assertEqual(r.status, Status.UNVERIFIED)
+        self.assertIn("#12 closes other/repo#9", r.detail)
+        self.assertIn("by hand", r.detail)
+
+    def test_an_assignee_that_is_not_an_object_is_unreadable(self):
+        self.fake.pulls[11]["assignees"] = ["octo-maintainer"]
+        r = self.res()["L-TASK-METADATA"]
+        self.assertEqual(r.status, Status.UNVERIFIED)
+        self.assertIn("#11", r.detail)
+
+    def test_a_later_page_that_fails_leaves_the_items_unverified(self):
+        from unittest import mock
+        from scaffoldcheck import github
+        real = self.fake.runner
+
+        def failing(part):
+            def runner(argv, stdin):
+                return (1, "", "connection reset") if "page=2" in argv[-1] and part in argv[-1] else real(argv, stdin)
+            return runner
+        self.fake.add_review(12, REVIEWED); self.fake.add_review(12, REVIEWED)       # three reviews: two pages
+        with mock.patch.object(github, "PER_PAGE", 2):
+            tasks = self.res(failing("pulls?state=closed"))                           # three merged pulls: two pages
+            reviews = self.res(failing("/pulls/12/reviews"))
+        for id in ("L-TASK-METADATA", "L-TASK-REVIEWS", "L-ISSUES-CLOSED"):
+            self.assertEqual(tasks[id].status, Status.UNVERIFIED, id)
+            self.assertIn("connection reset", tasks[id].detail)
+        self.assertEqual(tasks["L-AUDIT"].status, Status.PASS)
+        self.assertEqual(reviews["L-TASK-REVIEWS"].status, Status.UNVERIFIED)
+        self.assertIn("#12", reviews["L-TASK-REVIEWS"].detail)
+        self.assertEqual(reviews["L-TASK-METADATA"].status, Status.PASS)
+
+    def test_what_could_not_be_read_says_what_to_do(self):
+        def no_net(argv, stdin):
+            return 1, "", "no route"
+        for r in self.res(no_net).values():
+            self.assertIn("gh auth status", r.detail, r.id)
+            self.assertIn("run the check again", r.detail, r.id)
+
+    def test_the_remedies_fit_the_file_problem(self):
+        agents = self.p.root / "AGENTS.md"; agents.unlink()
+        self.assertIn("restore the repository's AGENTS.md", self.res()["L-RELEASE-TIER"].detail)
+        agents.write_bytes(b"\xff\xfe\x00bad")
+        self.assertIn("not UTF-8 text", self.res()["L-RELEASE-TIER"].detail)
+        agents.unlink(); agents.mkdir()
+        self.assertIn("cannot be read", self.res()["L-RELEASE-TIER"].detail)
+        self.assertNotIn("UTF-8", self.res()["L-RELEASE-TIER"].detail)
+
+    def test_the_label_remedy_covers_a_pull_request_with_no_issue(self):
+        self.fake.pulls[11]["labels"] = []
+        self.assertIn("title's scope names", self.res()["L-TASK-METADATA"].detail)
+
+
 class LegCommand(AppliedInstance, unittest.TestCase):
     def run_cli(self, *argv):
         import contextlib, io

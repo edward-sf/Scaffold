@@ -60,7 +60,13 @@ class PluginLayout(unittest.TestCase):
         text = " ".join((ROOT / "plugin/README.md").read_text().split())
         self.assertIn("`scaffold-check conventions` is available", text)
         self.assertIn("`scaffold-check leg --release vX.Y.Z` reports whether a release leg is ready", text)
-        self.assertRegex(text, r"The three skills are still to come\.")
+        for id in ("L-RELEASE-PR", "L-TASK-METADATA", "L-TASK-REVIEWS", "L-ISSUES-CLOSED", "L-ISSUE-METADATA",
+                   "L-AUDIT", "L-RELEASE-TIER"):
+            self.assertIn(f"- `{id}`:", text)
+        self.assertIn("the last scaffold review on each of those pull requests leaves nothing to fix now", text)
+        self.assertIn("the last audit round in the release record is clean and ran on the head commit", text)
+        self.assertIn("the epic has no open sub-issue", text)
+        self.assertIn("The three skills are still to come.", text)
         self.assertNotRegex(text, r"`leg` subcommand .{0,40}still to come")
         self.assertNotIn("neither is `scaffold-check`", text)
 

@@ -336,11 +336,11 @@ A script in the plugin, in the style of the first-session tool: Python 3.11 or l
 
 - every task PR merged into the release branch has an assignee, a label and a milestone;
 - every issue those pull requests close is closed, and the epic has no open sub-issue;
-- every issue in the epic has its metadata;
+- the epic and each of its sub-issues have their metadata;
 - the release PR is a draft, has its metadata and begins with `Closes #<epic>`;
-- the last clean audit round in the release record ran on the head commit;
+- the last audit round in the release record is clean and ran on the head commit;
 - the release tier is green on the head commit;
-- no review on a merged task PR leaves a finding marked fix now.
+- the last scaffold review on each merged task PR leaves nothing to fix now; a pull request that only brings `main` in needs no review.
 
 Run against a repository outside a leg, it reports how the repository differs from the conventions: the rulesets, the merge settings, the shipped workflows and the version line.
 

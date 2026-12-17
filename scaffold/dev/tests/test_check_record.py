@@ -106,6 +106,51 @@ class Record(unittest.TestCase):
             record.audit_rounds("## Audit\n\n| Round | Commit |\n| :--- | :--- |\n| 1 | x |\n")
         self.assertIn("header row", str(cm.exception))
 
+    def test_a_round_outside_the_one_table_is_an_error(self):
+        a, b = "a" * 40, "c" * 40
+        head = f"## Audit\n\n{HEADER}\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| 1 | {a} | 0 | 0 | 0 | 0 | no |\n"
+        row2 = f"| 2 | {b} | 0 | 0 | 0 | 0 | yes |"
+        with self.assertRaises(ValueError) as cm:
+            record.audit_rounds(head + "\n" + row2 + "\n")
+        self.assertIn(row2, str(cm.exception)); self.assertIn("one table", str(cm.exception))
+        self.assertIn("no blank line", str(cm.exception))
+        with self.assertRaises(ValueError) as cm:
+            record.audit_rounds(head + f"\n## Audit\n\n{HEADER}\n| :--- |\n{row2}\n")
+        self.assertIn("two audit sections", str(cm.exception))
+
+    def test_a_clean_round_with_must_fix_or_left_out_findings_is_an_error(self):
+        for counts, cell in (("1 | 0 | 0 | 0", "Must fix"), ("0 | 0 | 0 | 1", "Left out")):
+            row = f"| 1 | {'c' * 40} | {counts} | yes |"
+            with self.assertRaises(ValueError) as cm:
+                record.audit_rounds(f"## Audit\n\n{HEADER}\n| :--- |\n{row}\n")
+            self.assertIn("round 1", str(cm.exception)); self.assertIn(f"{cell} cell", str(cm.exception))
+        ok = record.audit_rounds(f"## Audit\n\n{HEADER}\n| :--- |\n| 1 | {'c' * 40} | 0 | 3 | 4 | 0 | yes |\n")
+        self.assertTrue(ok[0].clean)
+
+    def test_the_counts_must_be_whole_numbers(self):
+        for bad in ("-1", "1.5", "two", "", "\u00b2"):
+            row = f"| 1 | {'c' * 40} | 0 | {bad} | 0 | 0 | no |"
+            with self.assertRaises(ValueError) as cm:
+                record.audit_rounds(f"## Audit\n\n{HEADER}\n| :--- |\n{row}\n")
+            self.assertIn(row, str(cm.exception)); self.assertIn("whole number", str(cm.exception))
+
+    def test_round_numbers_rise_by_one_from_one(self):
+        c = "c" * 40
+        for rows in ((2,), (1, 3), (1, 1), (1, 2, 1)):
+            body = "".join(f"| {n} | {c} | 0 | 0 | 0 | 0 | no |\n" for n in rows)
+            with self.assertRaises(ValueError) as cm:
+                record.audit_rounds(f"## Audit\n\n{HEADER}\n| :--- |\n{body}")
+            self.assertIn("round", str(cm.exception)); self.assertIn("1, 2, 3", str(cm.exception))
+
+    def test_closes_reads_the_forms_that_name_this_repository(self):
+        repo = ("Octo", "Demo")
+        body = ("Closes octo/demo#3, fixes https://github.com/OCTO/demo/issues/4 and resolves #5. "
+                "Closes other/repo#6 and fixes https://github.com/o/r/issues/7. Refs octo/demo#8")
+        self.assertEqual(record.closes(body, repo), [3, 4, 5])
+        self.assertEqual(record.closes(body), [5])
+        self.assertEqual(record.closes_elsewhere(body, repo), ["other/repo#6", "o/r#7"])
+        self.assertEqual(record.closes_elsewhere("Closes #1", repo), [])
+
 
 if __name__ == "__main__":
     unittest.main()

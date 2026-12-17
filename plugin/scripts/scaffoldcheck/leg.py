@@ -10,10 +10,27 @@ from pathlib import Path
 from typing import Any
 
 from scaffoldcheck import record
-from scaffoldcheck.github import GitHub, read
+from scaffoldcheck.github import GitHub, read, retry
 from scaffoldcheck.report import Findings, Result
 
 _SYNC_BRANCH = "chore/sync-main-"      # a pull request that brings main into the release branch is not a task
+
+
+class _Unread(list):
+    """The unread things of one item. Each is said to end with what to do about it."""
+
+    def append(self, message: str) -> None:
+        super().append(retry(message))
+
+    def by_hand(self, message: str) -> None:
+        """A thing that cannot be read here, whose message already says what to do."""
+        super().append(message)
+
+
+class _Findings(Findings):
+    def __init__(self) -> None:
+        super().__init__()
+        self.unread = _Unread()
 
 
 class _Unreadable(Exception):
@@ -40,7 +57,7 @@ def _number(obj: Any, what: str) -> int:
 def _metadata(obj: dict, number: int, *, labels: str, area: bool = False) -> list[str]:
     """What is missing from the assignee, the labels and the milestone of an issue or a pull request."""
     what = f"#{number}"
-    assignees = _field(obj, "assignees", list, what)
+    assignees = [_object(a, f"an assignee of {what}") for a in _field(obj, "assignees", list, what)]
     names = [_field(_object(label, f"a label of {what}"), "name", str, f"a label of {what}")
              for label in _field(obj, "labels", list, what)]
     if "milestone" not in obj or not isinstance(obj["milestone"], (dict, type(None))):
@@ -127,7 +144,11 @@ class _Leg:
                 why = f"could not read the pull requests merged into {self.branch}: GitHub's answer is not a list"
             if why is None:
                 try:
-                    found = [p for p in found if _object(p, "a pull request in the list").get("merged_at")]
+                    for p in found:
+                        n = _field(_object(p, "a pull request in the list"), "number", int, "a pull request in the list")
+                        if "merged_at" not in p or not isinstance(p["merged_at"], (str, type(None))):
+                            raise _Unreadable(f"#{n} has no usable `merged_at`")
+                    found = [p for p in found if p["merged_at"]]
                 except _Unreadable as e:
                     found, why = None, f"could not read the pull requests merged into {self.branch}: {e}"
             self._tasks = (found, why)
@@ -173,7 +194,7 @@ def check(gh: GitHub, root: Path, release: str) -> list[Result]:
             _audit(leg), _release_tier(leg)]
 
 
-def _release_gap(f: Findings, absent: str | None, why: str | None) -> bool:
+def _release_gap(f: _Findings, absent: str | None, why: str | None) -> bool:
     """Record why the release pull request is not there; True if it is not."""
     if absent:
         f.problems.append(absent)
@@ -183,7 +204,7 @@ def _release_gap(f: Findings, absent: str | None, why: str | None) -> bool:
 
 
 def _release_pr(leg: _Leg) -> Result:
-    f = Findings()
+    f = _Findings()
     facts, absent, why = leg.release_facts()
     if not _release_gap(f, absent, why):
         n, pull = facts["number"], facts["pull"]
@@ -201,7 +222,7 @@ def _release_pr(leg: _Leg) -> Result:
 
 
 def _task_metadata(leg: _Leg) -> Result:
-    f = Findings()
+    f = _Findings()
     tasks, why = leg.tasks()
     if why:
         f.unread.append(why)
@@ -211,14 +232,15 @@ def _task_metadata(leg: _Leg) -> Result:
     for pull in tasks or []:
         try:
             f.problems += _metadata(pull, _number(pull, "a pull request"),
-                                    labels="set the labels of the issue it names, without `epic`")
+                                    labels="set the labels of the issue it names, without `epic`; for a pull request "
+                                           "that names no issue, set the `area:` label its title's scope names")
         except _Unreadable as e:
             f.unread.append(f"could not read a task pull request: {e}")
     return f.result("L-TASK-METADATA")
 
 
 def _task_reviews(leg: _Leg) -> Result:
-    f = Findings()
+    f = _Findings()
     tasks, why = leg.tasks()
     if why:
         f.unread.append(why)
@@ -238,13 +260,17 @@ def _task_reviews(leg: _Leg) -> Result:
             f.unread.append(why)
             continue
         try:
-            markers = []
+            standing = []
             for review in reviews:
-                body = _object(review, f"a review of #{n}").get("body")
+                review = _object(review, f"a review of #{n}")
+                where = f"a review of #{n}"
+                rid, state = _field(review, "id", int, where), _field(review, "state", str, where)
+                body = review.get("body") if "body" in review else _field(review, "body", str, where)
                 if body is not None and not isinstance(body, str):
-                    raise _Unreadable(f"a review of #{n} has no usable `body`")
-                if (marker := record.review_marker(body or "")) is not None:
-                    markers.append(marker)
+                    raise _Unreadable(f"{where} has no usable `body`")
+                if state not in ("PENDING", "DISMISSED"):
+                    standing.append((rid, record.review_marker(body or "")))
+            markers = [m for _, m in sorted(standing, key=lambda r: r[0]) if m is not None]
         except _Unreadable as e:
             f.unread.append(f"could not read the reviews of #{n}: {e}")
             continue
@@ -257,8 +283,14 @@ def _task_reviews(leg: _Leg) -> Result:
     return f.result("L-TASK-REVIEWS")
 
 
+def _no_sub_issues(leg: _Leg, epic: int) -> str:
+    facts = leg.release_facts()[0]
+    return (f"epic #{epic} has no sub-issue; a leg has at least its release-preparation sub-issue, so check that the "
+            f"first line of the release pull request #{facts['number']} names the right epic")
+
+
 def _issues_closed(leg: _Leg) -> Result:
-    f = Findings()
+    f = _Findings()
     tasks, why = leg.tasks()
     if why:
         f.unread.append(why)
@@ -271,7 +303,10 @@ def _issues_closed(leg: _Leg) -> Result:
         except _Unreadable as e:
             f.unread.append(f"could not read a task pull request: {e}")
             continue
-        for number in record.closes(body or ""):
+        for ref in record.closes_elsewhere(body or "", (leg.gh.owner, leg.gh.name)):
+            f.unread.by_hand(f"#{n} closes {ref}, in another repository, which this check cannot read; confirm by "
+                             "hand that it is closed")
+        for number in record.closes(body or "", (leg.gh.owner, leg.gh.name)):
             issue, why = leg.issue(number)
             if why:
                 f.unread.append(why)
@@ -286,6 +321,8 @@ def _issues_closed(leg: _Leg) -> Result:
     if why:
         f.unread.append(why)
     else:
+        if not subs:
+            f.problems.append(_no_sub_issues(leg, epic))
         try:
             open_ = [_number(s, "a sub-issue") for s in subs
                      if _field(_object(s, "a sub-issue"), "state", str, "a sub-issue") != "closed"]
@@ -300,14 +337,24 @@ def _issues_closed(leg: _Leg) -> Result:
 
 
 def _issue_metadata(leg: _Leg) -> Result:
-    f = Findings()
+    f = _Findings()
     epic, absent, why = leg.epic()
     if epic is None:
         _release_gap(f, absent, why)
         return f.result("L-ISSUE-METADATA")
+    issue, why = leg.issue(epic)
+    if why:
+        f.unread.append(why)
+    else:
+        try:
+            f.problems += _metadata(issue, epic, labels="", area=True)
+        except _Unreadable as e:
+            f.unread.append(f"could not read epic #{epic}: {e}")
     subs, why = leg.sub_issues(epic)
     if why:
         f.unread.append(why)
+    elif not subs:
+        f.problems.append(_no_sub_issues(leg, epic))
     for sub in subs or []:
         try:
             f.problems += _metadata(sub, _number(sub, "a sub-issue"), labels="", area=True)
@@ -317,7 +364,7 @@ def _issue_metadata(leg: _Leg) -> Result:
 
 
 def _audit(leg: _Leg) -> Result:
-    f = Findings()
+    f = _Findings()
     facts, absent, why = leg.release_facts()
     if _release_gap(f, absent, why):
         return f.result("L-AUDIT")
@@ -340,7 +387,7 @@ def _audit(leg: _Leg) -> Result:
 
 
 def _release_tier(leg: _Leg) -> Result:
-    f = Findings()
+    f = _Findings()
     agents_path = leg.root / "AGENTS.md"
     names: list[str] = []
     try:
@@ -348,11 +395,17 @@ def _release_tier(leg: _Leg) -> Result:
         if problem:
             f.problems.append(problem)
     except FileNotFoundError:
-        f.problems.append("no AGENTS.md at the root of the repository, so the release tier is not known; create it "
-                          "from the Scaffold template")
-    except (OSError, UnicodeDecodeError) as e:
-        f.problems.append(f"AGENTS.md cannot be read ({e.__class__.__name__}), so the release tier is not known; "
-                          "restore it as UTF-8 text")
+        f.problems.append("no AGENTS.md at the root of the repository, so the release tier is not known; restore the "
+                          "repository's AGENTS.md with its tier lines")
+    except UnicodeDecodeError:
+        f.problems.append("AGENTS.md is not UTF-8 text, so the release tier is not known; restore the repository's "
+                          "AGENTS.md as UTF-8 text")
+    except PermissionError:
+        f.problems.append("AGENTS.md cannot be read for lack of permission, so the release tier is not known; make "
+                          "it readable by the user running the check")
+    except OSError as e:
+        f.problems.append(f"AGENTS.md cannot be read ({e.strerror or e.__class__.__name__}), so the release tier is "
+                          "not known; fix that and run the check again")
     facts, absent, why = leg.release_facts()
     if _release_gap(f, absent, why) or not names:
         return f.result("L-RELEASE-TIER")

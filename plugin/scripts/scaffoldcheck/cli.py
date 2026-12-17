@@ -31,10 +31,10 @@ def _parser() -> argparse.ArgumentParser:
                     "Exits 0 only when every item is PASS or NOT AVAILABLE, 1 otherwise, 2 for a usage error.")
     sub = p.add_subparsers(dest="command", required=True, metavar="{conventions,leg}")
     c = sub.add_parser("conventions", help="report how the repository differs from the Scaffold conventions")
-    l = sub.add_parser("leg", help="report whether a release leg is ready for its release pull request to be "
+    leg_parser = sub.add_parser("leg", help="report whether a release leg is ready for its release pull request to be "
                                    "marked ready")
-    l.add_argument("--release", required=True, type=_release, metavar="vX.Y.Z", help="the release the leg builds")
-    for sp in (c, l):
+    leg_parser.add_argument("--release", required=True, type=_release, metavar="vX.Y.Z", help="the release the leg builds")
+    for sp in (c, leg_parser):
         sp.add_argument("--repo", metavar="OWNER/NAME",
                         help="the repository on GitHub; default: the origin remote of --root")
         sp.add_argument("--root", type=Path, default=Path("."), help="the repository's directory; default: this one")

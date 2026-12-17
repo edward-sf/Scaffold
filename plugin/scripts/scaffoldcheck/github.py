@@ -82,13 +82,21 @@ class GitHub:
             page += 1
 
 
+RETRY = "check `gh auth status` and the network, then run the check again"
+
+
+def retry(message: str) -> str:
+    """`message`, said once to end with what to do about something that could not be read."""
+    return message if message.endswith(RETRY) or "gh is not installed" in message else f"{message}; {RETRY}"
+
+
 def read(gh: GitHub, path: str, what: str, params: dict[str, str] | None = None, *, every_page: bool = False,
          key: str | None = None) -> tuple[Any, str | None]:
     """(the answer's data, None), or (None, why it could not be read). An empty body reads as `None` data."""
     try:
         r: Response = gh.get_all(path, params, key) if every_page else gh.get(path, params)
     except (GhMissing, GhError) as e:
-        return None, f"could not read {what}: {e}"
+        return None, retry(f"could not read {what}: {e}")
     if not r.ok:
-        return None, f"could not read {what}: GitHub answered HTTP {r.status}"
+        return None, retry(f"could not read {what}: GitHub answered HTTP {r.status}")
     return r.data, None
