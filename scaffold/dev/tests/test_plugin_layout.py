@@ -73,8 +73,13 @@ class PluginLayout(unittest.TestCase):
             self.assertFalse(p.marketplace.exists())
 
     def test_nothing_in_the_plugin_imports_the_first_session_tool(self):
-        for f in (ROOT / "plugin").rglob("*.py"):
-            self.assertNotRegex(f.read_text(), r"\b(firstsession|dev\.)", f.name)
+        files = [*(ROOT / "plugin").rglob("*.py"), ROOT / "plugin/scripts/scaffold-check"]
+        self.assertTrue(all(f.is_file() for f in files), "a Python file to scan is missing")
+        self.assertGreater(len(files), 1, "no Python file under plugin/ to scan")
+        imports = re.compile(r"^\s*(?:import|from)\s+(?:firstsession|dev)\b", re.M)
+        for f in files:
+            self.assertNotRegex(f.read_text(), imports, f.name)
+            self.assertNotIn("firstsession", f.read_text(), f.name)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,198 @@
+"""`scaffold-check conventions`: how a repository differs from conventions version 2.
+
+One Result per item. An item is FAIL if anything was found wrong, otherwise UNVERIFIED if anything could not be
+read, otherwise PASS. So a failure already found stays a failure, and nothing passes that was not read.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+from scaffoldcheck import CONVENTIONS, record
+from scaffoldcheck.github import GhError, GhMissing, GitHub, Response
+from scaffoldcheck.report import Result, Status
+
+DATA = Path(__file__).resolve().parent / "data"
+MAIN, RELEASE = "Protect main", "Protect release branches"
+_ABSENT = object()
+
+
+def _data(name: str) -> Any:
+    return json.loads((DATA / name).read_text(encoding="utf-8"))
+
+
+class _Findings:
+    def __init__(self) -> None:
+        self.problems: list[str] = []
+        self.unread: list[str] = []
+
+    def result(self, id: str) -> Result:
+        if self.problems:
+            return Result(id, Status.FAIL, "; ".join(self.problems + self.unread))
+        if self.unread:
+            return Result(id, Status.UNVERIFIED, "; ".join(self.unread))
+        return Result(id, Status.PASS, "")
+
+
+def check(gh: GitHub, root: Path) -> list[Result]:
+    """The six conventions items, in order, for the repository at `root` and on GitHub."""
+    agents_path = Path(root) / "AGENTS.md"
+    agents = agents_path.read_text(encoding="utf-8") if agents_path.is_file() else None
+    tiers = record.parse_tiers(agents) if agents is not None else None
+    repo, repo_why = _read(gh, "", "the repository")
+    listed, listed_why = _read(gh, "rulesets", "the rulesets", every_page=True)
+    private = repo.get("private") if isinstance(repo, dict) and isinstance(repo.get("private"), bool) else None
+    return [
+        _version(agents),
+        _tiers(agents, tiers),
+        _workflows(Path(root)),
+        _ruleset("C-RULESET-MAIN", MAIN, "protect-main.json", (tiers or {}).get("release", []), "required_linear_history",
+                 'has a "required_linear_history" rule, which blocks the merge commit a release needs',
+                 gh, listed, listed_why, private, other=RELEASE),
+        _ruleset("C-RULESET-RELEASE", RELEASE, "protect-release.json", (tiers or {}).get("task", []), "deletion",
+                 'has a "deletion" rule, so GitHub cannot delete a merged release branch',
+                 gh, listed, listed_why, private, other=MAIN),
+        _merge_settings(repo, repo_why),
+    ]
+
+
+def _read(gh: GitHub, path: str, what: str, *, every_page: bool = False) -> tuple[Any, str | None]:
+    """(the answer's data, None), or (None, why it could not be read)."""
+    try:
+        r: Response = gh.get_all(path) if every_page else gh.get(path)
+    except (GhMissing, GhError) as e:
+        return None, f"could not read {what}: {e}"
+    if not r.ok:
+        return None, f"could not read {what}: GitHub answered HTTP {r.status}"
+    return r.data, None
+
+
+def _version(agents: str | None) -> Result:
+    if agents is None:
+        return Result("C-VERSION", Status.FAIL, "no AGENTS.md at the root of the repository")
+    found = record.conventions_version(agents)
+    if found is None:
+        return Result("C-VERSION", Status.FAIL,
+                      f'AGENTS.md has no line "Workflow conventions: Scaffold {CONVENTIONS}" outside code blocks')
+    if found != CONVENTIONS:
+        return Result("C-VERSION", Status.FAIL,
+                      f"AGENTS.md states version {found}, and this plugin works with {CONVENTIONS}")
+    return Result("C-VERSION", Status.PASS, "")
+
+
+def _tiers(agents: str | None, tiers: dict[str, list[str]] | None) -> Result:
+    f = _Findings()
+    if agents is None:
+        f.problems.append("no AGENTS.md at the root of the repository")
+        return f.result("C-TIERS")
+    for tier in ("task", "release"):
+        names = (tiers or {}).get(tier)
+        if names is None:
+            f.problems.append(f'no {tier} tier line: add one starting "- **{tier.capitalize()} tier:**"')
+            continue
+        f.problems += [f'the {tier} tier does not name "{n}"' for n in ("PR Conventions", "Secret scan")
+                       if n not in names]
+    return f.result("C-TIERS")
+
+
+def _workflows(root: Path) -> Result:
+    f = _Findings()
+    for line in (DATA / "shipped.sha256").read_text(encoding="utf-8").splitlines():
+        digest, rel = line.split(maxsplit=1)
+        path = root / rel
+        if not path.is_file():
+            f.problems.append(f"{rel} is missing")
+        elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            f.problems.append(f"{rel} differs from the shipped file")
+    if f.problems:
+        f.problems.append("restore each from the Scaffold template")
+    return f.result("C-WORKFLOWS")
+
+
+def _ruleset(id: str, name: str, data_file: str, tier: list[str], banned: str, banned_why: str, gh: GitHub,
+             listed: Any, listed_why: str | None, private: bool | None, *, other: str) -> Result:
+    f = _Findings()
+    if listed_why:
+        f.unread.append(listed_why)
+        return f.result(id)
+    named = [r for r in listed if isinstance(r, dict) and r.get("name") == name]
+    if not named:
+        if any(isinstance(r, dict) and r.get("name") == other for r in listed):     # then GitHub offers rulesets here
+            f.problems.append(f'no ruleset "{name}", though "{other}" exists')
+        elif private is False:
+            f.problems.append(f'no ruleset "{name}"; the first-session apply step creates it')
+        else:      # a private repository may not be offered rulesets; or its privacy could not be read
+            f.unread.append(f'no ruleset "{name}"; ask the owner whether GitHub offers rulesets to this private '
+                            "repository")
+        return f.result(id)
+    ruleset_id = min(named, key=lambda r: r["id"])["id"]
+    stored, why = _read(gh, f"rulesets/{ruleset_id}", f'ruleset "{name}"')
+    if why:
+        f.unread.append(why)
+    else:
+        f.problems += _ruleset_gaps(_data(data_file), stored, tier, banned, banned_why)
+    return f.result(id)
+
+
+def _ruleset_gaps(wanted: dict, stored: dict, tier: list[str], banned: str, banned_why: str) -> list[str]:
+    """What `stored` lacks of `wanted`. The approval count may be any number, the required checks must include
+    the tier's, and a rule `wanted` lacks is a difference only if it is `banned`."""
+    gaps = [g for key, value in wanted.items() if key != "rules"
+            for g in _differences(value, stored.get(key, _ABSENT), key)]
+    stored_rules: dict[str, dict] = {}
+    for rule in stored.get("rules") or []:
+        if isinstance(rule, dict):
+            stored_rules.setdefault(rule.get("type"), rule.get("parameters") or {})
+    for rule in wanted["rules"]:
+        kind, found = rule["type"], stored_rules.get(rule["type"])
+        if found is None:
+            gaps.append(f'no "{kind}" rule')
+            continue
+        for key, value in (rule.get("parameters") or {}).items():
+            if (kind, key) not in {("pull_request", "required_approving_review_count"),
+                                   ("required_status_checks", "required_status_checks")}:
+                gaps += _differences(value, found.get(key, _ABSENT), f'the {kind} rule\'s {key}')
+        if kind == "required_status_checks":
+            have = {c.get("context") for c in found.get("required_status_checks") or [] if isinstance(c, dict)}
+            needed = [c["context"] for c in rule["parameters"]["required_status_checks"]]
+            gaps += [f'the required_status_checks rule does not require "{n}"'
+                     for n in dict.fromkeys(needed + tier) if n not in have]
+    if banned in stored_rules:
+        gaps.append(banned_why)
+    return gaps
+
+
+def _differences(wanted: Any, found: Any, label: str) -> list[str]:
+    """Where `found` differs from `wanted`. Lists of plain strings are compared as sets, as the first-session
+    tool compares them; fields only `found` has are not a difference."""
+    if found is _ABSENT:
+        return [f"{label} is missing"]
+    if isinstance(wanted, dict):
+        if not isinstance(found, dict):
+            return [f"{label} is {json.dumps(found)}, expected an object"]
+        return [g for k, v in wanted.items() for g in _differences(v, found.get(k, _ABSENT), f"{label}.{k}")]
+    if isinstance(wanted, list) and all(isinstance(x, str) for x in wanted):
+        same = isinstance(found, list) and all(isinstance(x, str) for x in found) and set(wanted) == set(found)
+    else:
+        same = wanted == found
+    return [] if same else [f"{label} is {json.dumps(found)}, expected {json.dumps(wanted)}"]
+
+
+def _merge_settings(repo: Any, why: str | None) -> Result:
+    f = _Findings()
+    if why:
+        f.unread.append(why)
+        return f.result("C-MERGE-SETTINGS")
+    unread = []
+    for key, value in _data("merge-settings.json").items():
+        if repo.get(key) is None:
+            unread.append(key)
+        elif repo[key] != value:
+            f.problems.append(f"{key} is {json.dumps(repo[key])}, expected {json.dumps(value)}")
+    if unread:
+        f.unread.append(f"could not read {', '.join(unread)}: GitHub does not return them to this credential; "
+                        "the owner or an admin can check them in Settings, General, Pull Requests")
+    return f.result("C-MERGE-SETTINGS")
