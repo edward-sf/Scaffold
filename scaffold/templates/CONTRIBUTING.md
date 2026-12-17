@@ -120,6 +120,6 @@ Each release follows the same path:
 - **Preparation:** The last sub-issue of each phase prepares its release, on a `chore/` branch like any task. It changes only what later fixes do not: the version and the README's status. A fix that changes something the preparation wrote makes that edit itself.
 - **Audit:** The release is audited after its preparation has merged, on the commit that ships.
 - **Release PR:** The release reaches `main` in one pull request from `release/vX.Y.Z`, merged by the maintainer with a merge commit. Its description is the release record.
-- **Release candidates:** A release candidate is an annotated tag, `vX.Y.Z-rc.N`, on the head of the release branch, published as a pre-release. Fixes carry on in the same branch, and its one release PR merges as `vX.Y.Z`.
+- **Release candidates:** A release candidate is an annotated tag, `vX.Y.Z-rc.N`, on the head of the release branch, made after a clean audit, with the maintainer's approval, and published as a pre-release. Fixes carry on in the same branch, and its one release PR merges as `vX.Y.Z`.
 
 <!-- scaffold:write documents.md#contributing-compatibility -->

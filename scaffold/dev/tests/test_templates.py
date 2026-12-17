@@ -63,6 +63,9 @@ class Templates(unittest.TestCase):
         for phrase in ["`release/vX.Y.Z`", "**Protect release branches**", "merge commit", "**Task tier**",
                        "**Release tier**", "`Closes #<epic>`", "assignee", "release candidate"]:
             self.assertIn(phrase, text, phrase)
+        rc = next(line for line in text.splitlines() if "**Release candidates:**" in line)
+        for phrase in ["clean audit", "maintainer's approval"]:
+            self.assertIn(phrase, rc, phrase)
         for gone in ["Linear history enforced", "Rebase & Merge", "| `release/` | Release preparation branches |"]:
             self.assertNotIn(gone, text, gone)
         self.assertEqual(text.count("<!-- scaffold:write documents.md#"), 4)
