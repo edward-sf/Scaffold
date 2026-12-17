@@ -1,6 +1,13 @@
 """What AGENTS.md says about the conventions: the version line and the two tiers of required checks.
 
 Only lines outside fenced code count, so an example in a code block is never read as the repository's own.
+Both kinds of line have one exact form, and there is exactly one of each:
+
+- `Workflow conventions: Scaffold <N>`, on a line of its own, not indented;
+- `- **Task tier:**` and `- **Release tier:**`, each followed by a space and the tier's checks as backticked names
+  separated by ", " (a last " and " is allowed), and nothing else on the line.
+
+A line that is malformed, or a second line of the same kind, is a problem; nothing is read from it.
 """
 
 import re
@@ -8,9 +15,8 @@ from typing import Iterator
 
 _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 _VERSION = re.compile(r"Workflow conventions: Scaffold (\d+)\s*")
-_TIER = re.compile(r"- \*\*(Task|Release) tier:\*\*(.*)")
-_CHECK = re.compile(r"\s*`([^`]+)`")
-_SEPARATOR = re.compile(r",\s*and\s+|,\s*|\s+and\s+")
+_TIER_LINE = re.compile(r"- \*\*(?:Task|Release) tier:\*\* (`[^`]+`(?:, `[^`]+`)*(?: and `[^`]+`)?)\s*")
+_NAME = re.compile(r"`([^`]+)`")
 
 
 def _unfenced(text: str) -> Iterator[str]:
@@ -26,32 +32,36 @@ def _unfenced(text: str) -> Iterator[str]:
             yield line
 
 
+def version_lines(agents: str) -> list[int]:
+    """The N of every line `Workflow conventions: Scaffold N` outside fenced code."""
+    return [int(m.group(1)) for line in _unfenced(agents) if (m := _VERSION.fullmatch(line))]
+
+
 def conventions_version(agents: str) -> int | None:
-    """The N of the line `Workflow conventions: Scaffold N`, or None if there is none outside fenced code."""
-    for line in _unfenced(agents):
-        if m := _VERSION.fullmatch(line):
-            return int(m.group(1))
-    return None
+    """The N of the one line `Workflow conventions: Scaffold N`; None if there is none, or more than one."""
+    found = version_lines(agents)
+    return found[0] if len(found) == 1 else None
 
 
-def _check_names(rest: str) -> list[str]:
-    """The backticked names that open `rest`, joined by commas or "and"; what follows them is prose."""
-    names: list[str] = []
-    pos = 0
-    while m := _CHECK.match(rest, pos):
-        names.append(m.group(1))
-        pos = m.end()
-        sep = _SEPARATOR.match(rest, pos)
-        if not sep:
-            break
-        pos = sep.end()
-    return names
+TIER_FORM = ("write the tier's checks as one list of backticked names after the label, with nothing else on the "
+             'line: separate the names with ", " (a last " and " is allowed) and put any explanation on the next line')
+
+
+def read_tier(agents: str, tier: str) -> tuple[list[str] | None, str | None]:
+    """(the checks the `tier` line ("task" or "release") names, None), or (None, what is wrong with its line)."""
+    label = f"- **{tier.capitalize()} tier:**"
+    found = [line for line in _unfenced(agents) if line.startswith(label)]
+    if not found:
+        return None, f'no {tier} tier line; add one starting "{label}" and {TIER_FORM}'
+    if len(found) > 1:
+        return None, f"{len(found)} {tier} tier lines; keep exactly one"
+    m = _TIER_LINE.fullmatch(found[0])
+    if m is None:
+        return None, f'the {tier} tier line is malformed: "{found[0]}"; {TIER_FORM}'
+    return _NAME.findall(m.group(1)), None
 
 
 def parse_tiers(agents: str) -> dict[str, list[str]] | None:
-    """{"task": [...], "release": [...]}, the checks each tier line names; None unless both lines are there."""
-    tiers: dict[str, list[str]] = {}
-    for line in _unfenced(agents):
-        if (m := _TIER.match(line)) and m.group(1).lower() not in tiers:
-            tiers[m.group(1).lower()] = _check_names(m.group(2))
-    return tiers if set(tiers) == {"task", "release"} else None
+    """{"task": [...], "release": [...]}; None unless each tier has exactly one well-formed line."""
+    task, release = read_tier(agents, "task")[0], read_tier(agents, "release")[0]
+    return {"task": task, "release": release} if task is not None and release is not None else None

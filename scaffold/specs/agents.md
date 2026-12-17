@@ -30,9 +30,9 @@ Below the banner, write:
    - **Merging.** Agents merge task pull requests only inside a leg run by the `scaffold` plugin, and never merge into `main` or approve anything.
    - **Metadata.** Every issue and pull request carries the maintainer as assignee, its `area:` labels and the milestone; an issue for a defect also carries `bug`, and a sub-issue sits under its epic. A pull request takes the labels and milestone of the issue it names, without `epic`; one with no issue takes the `area:` label its title's scope names. Whoever opens an issue or pull request sets this in the same step.
    - **Closing.** A sub-issue closes when its task pull request merges into the release branch. An epic closes when the maintainer merges its release pull request into `main`. All work toward `v1.0.0` sits in one milestone, with one epic per phase.
-   - **The two tiers of checks.** One line for each, not indented and outside any code block, each naming `` `PR Conventions` `` and `` `Secret scan` `` in backticks: a line starting `- **Task tier:**`, for the checks required on pull requests into a release branch, and a line starting `- **Release tier:**`, for those required on pull requests into `main`. Each says that the scaffold sub-issue adds the project's checks to it. These two lines are where the repository names its required checks; agents and the plugin read the tiers from them.
+   - **The two tiers of checks.** Exactly one line for each, not indented and outside any code block: a line starting `- **Task tier:**`, for the checks required on pull requests into a release branch, and a line starting `- **Release tier:**`, for those required on pull requests into `main`. The line is the label, one space, and the tier's checks as backticked names separated by `, ` (a last ` and ` is also accepted), and nothing else: no prose, no semicolon, no `plus`, no ruleset name. For example ``- **Release tier:** `PR Conventions`, `Secret scan` and `Test (macOS)` ``. Each tier names `` `PR Conventions` `` and `` `Secret scan` ``. The explanation (which ruleset requires the tier, that the scaffold sub-issue adds the project's checks to it) goes on the next line, not on the tier line. These two lines are where the repository names its required checks; agents and the plugin read the tiers from them, both in this one form, so a line in any other form is a problem and nothing is read from it.
    - **The plugin.** Legs, audits and releases run through the `scaffold` plugin. Say so in a line; do not describe how they run.
-   - **The conventions line.** The line `Workflow conventions: Scaffold 2`, exactly, on a line of its own, outside any code block. The plugin reads it to learn which conventions the repository follows.
+   - **The conventions line.** Exactly one line of the form `Workflow conventions: Scaffold 2`, on a line of its own, not indented and outside any code block. A second line of the form `Workflow conventions: Scaffold <N>`, such as a stale one above it, is a problem. The plugin reads it to learn which conventions the repository follows.
    - Never commit secrets or a real environment file. The secret scan and push protection catch mistakes; they do not replace care.
 
    One branch per sub-issue keeps each review small and each issue's history in one place. The release branch gathers a release's work so that `main` changes only when a release is ready, and the closed issues record what was merged and what was released.
@@ -56,7 +56,7 @@ Below it you may add up to five notes that only Claude Code needs, such as which
 
 ## What the check looks for
 
-- `F-AGENTS`: `AGENTS.md`, read without its banner, has a heading with content for each section in the table below, and mentions `docs/PRODUCT.md`, `docs/ROADMAP.md`, `docs/adr/`, `CONTRIBUTING.md` and `SECURITY.md`. Outside fenced code it has the line `Workflow conventions: Scaffold 2`, one line starting `- **Task tier:**` and one starting `- **Release tier:**`, and each tier line names `` `PR Conventions` `` and `` `Secret scan` `` in backticks.
+- `F-AGENTS`: `AGENTS.md`, read without its banner, has a heading with content for each section in the table below, and mentions `docs/PRODUCT.md`, `docs/ROADMAP.md`, `docs/adr/`, `CONTRIBUTING.md` and `SECURITY.md`. Outside fenced code and not indented it has exactly one line `Workflow conventions: Scaffold 2` (a second line of the form `Workflow conventions: Scaffold <N>` is a problem), exactly one line starting `- **Task tier:**` and exactly one starting `- **Release tier:**`. Each tier line is its label, a space, and backticked check names separated by `, ` (a last ` and ` is accepted) and nothing else, and names `` `PR Conventions` `` and `` `Secret scan` ``. A malformed or repeated line is reported, quoting the line.
 - `F-CLAUDE`: `CLAUDE.md` has a line that is exactly `@AGENTS.md`.
 - `F-COPILOT`: `.github/copilot-instructions.md` mentions `AGENTS.md` and has at least three non-blank lines.
 - `F-MARKERS`: no marker is left in any file outside `scaffold/`, so the marker line in `.github/copilot-instructions.md` must be gone. The banner in `AGENTS.md` is not a marker and stays.
@@ -129,8 +129,10 @@ The rules in full are in `CONTRIBUTING.md`.
 
 Required checks, by tier:
 
-- **Task tier:** `PR Conventions` and `Secret scan`, required on pull requests into a release branch by the `Protect release branches` ruleset. The scaffold sub-issue "Scaffold the repository, dev environment and CI" adds the project's fast checks.
-- **Release tier:** `PR Conventions` and `Secret scan`, required on pull requests into `main` by the `Protect main` ruleset. The scaffold sub-issue adds the task tier's project checks, the full matrix of operating systems and runtimes, the dependency audit and the end-to-end runs.
+- **Task tier:** `PR Conventions`, `Secret scan`
+  Required on pull requests into a release branch by the `Protect release branches` ruleset. The scaffold sub-issue "Scaffold the repository, dev environment and CI" adds the project's fast checks.
+- **Release tier:** `PR Conventions`, `Secret scan`
+  Required on pull requests into `main` by the `Protect main` ruleset. The scaffold sub-issue adds the task tier's project checks, the full matrix of operating systems and runtimes, the dependency audit and the end-to-end runs.
 
 Workflow conventions: Scaffold 2
 ```

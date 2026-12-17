@@ -511,3 +511,7 @@ Two pieces, each with its own implementation plan.
 2. **Adoption.** `scaffold:adopt` and the rollout of section 10. Its plan is written after the pilot's first release, from the conventions as the pilot left them.
 
 Anything the pilot corrects in sections 6 to 8 is recorded in this document before the second plan is written. Parallel execution, in issue 2, comes after both.
+
+## Refined while building
+
+- The tier lines and the conventions line in `AGENTS.md` have one exact form: a tier line is its label and the tier's checks as backticked names after it, nothing else, and there is exactly one of each line. The first-session check and the plugin read them the same way. A looser form let a check named later on the line be dropped without a word, and a stale conventions line above the real one be read differently by the two tools.

@@ -161,8 +161,33 @@ class CheckFiles(unittest.TestCase):
             with self.subTest(line):
                 agents.write_text(text.replace(line, ""))
                 self.assertEqual(self.status("F-AGENTS"), Status.FAIL)
-        agents.write_text(text.replace("`Secret scan`\n", "\n", 1))        # the task tier no longer names it
+        agents.write_text(text.replace(", `Secret scan`\n", "\n", 1))        # the task tier no longer names it
         self.assertIn("the task tier does not name `Secret scan`", {x.id: x for x in self.results()}["F-AGENTS"].detail)
+
+    def detail_after(self, old, new):
+        agents = self.p.root / "AGENTS.md"
+        text = agents.read_text()
+        self.assertIn(old, text)
+        agents.write_text(text.replace(old, new))
+        return {x.id: x for x in self.results()}["F-AGENTS"]
+
+    def test_a_tier_line_has_one_exact_form(self):
+        line = "- **Release tier:** `PR Conventions`, `Secret scan`"
+        r = self.detail_after(line, line + "; `Test`")
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn(f'the release tier line is malformed: "{line}; `Test`"', r.detail)
+        self.assertIn("one list of backticked names after the label, with nothing else on the line", r.detail)
+        self.assertEqual(self.detail_after(line + "; `Test`", line + " and `Test`").status, Status.PASS)
+
+    def test_there_is_exactly_one_of_each_conventions_line(self):
+        task = "- **Task tier:** `PR Conventions`, `Secret scan`\n"
+        self.assertIn("2 task tier lines", self.detail_after(task, task + task).detail)
+        agents = self.p.root / "AGENTS.md"
+        agents.write_text(agents.read_text().replace(task + task, task))
+        line = "Workflow conventions: Scaffold 2\n"
+        r = self.detail_after(line, "Workflow conventions: Scaffold 1\n" + line)
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("2 lines", r.detail)
 
 
     def test_conventions_lines_are_read_with_the_one_fence_parser(self):
