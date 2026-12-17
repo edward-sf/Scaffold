@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Turn whatever the owner gave you into a playback they confirm: what the product is, what `v1.0.0` means, which constraints are fixed and which are open, the license, and the non-goals they already know. Every later stage builds on this playback, so a misunderstanding here is the most expensive one to undo.
+Turn whatever the owner gave you into a playback they confirm: what the product is and whether it has a user interface, what `v1.0.0` means, which constraints are fixed and which are open, the license and the maintainer, and the non-goals they already know. Every later stage builds on this playback, so a misunderstanding here is the most expensive one to undo.
 
 ## Required content
 
@@ -26,16 +26,16 @@ Ask only what the brief leaves open and what changes the product or the stack. B
 - Do not ask about things the roadmap will settle, such as the order in which features arrive.
 - State smaller details as assumptions instead of asking about them. A detail with a likely answer you can state, such as which stores "two app stores" means, goes into the playback as an assumption, labelled as yours, for the owner to correct when they read it.
 
-A detailed seed README may need one or two questions. For a one-line brief, aim for at most six, asked one at a time; three or four usually suffice: who the product is for, what `v1.0.0` means, whether any constraint is fixed, and the license. Before you ask a fifth or a sixth, check that its answer changes the product or the stack, and if it does not, state it as an assumption instead.
+A detailed seed README may need one or two questions. For a one-line brief, aim for at most six, asked one at a time; three or four usually suffice: who the product is for, what `v1.0.0` means, whether any constraint is fixed, and the license and the maintainer. Before you ask a fifth or a sixth, check that its answer changes the product or the stack, and if it does not, state it as an assumption instead.
 
 ### The playback
 
 When you have what you need, present the brief back to the owner in five parts and ask them to confirm or correct it:
 
-1. **Product statement:** its name, what it is, who it is for, why it should exist, and what makes it distinct from what those people use today. If the owner gives no name, do not spend a question on it: use a descriptive working title, and mark it as a working title in the playback and in the documents you write. The files and issues generated from the manifest carry the name as given, unmarked. List naming the product as a decision for the owner in the pull request; once the owner names it, change `[project] name` in the manifest, and the name wherever you wrote it, then run `render` and `apply` again. `render` installs `CONTRIBUTING.md` and `SECURITY.md` only once, so in those two files also replace the old name wherever it was filled into their fixed text, then run `check` to confirm that `F-CONTRIBUTING` and `F-SECURITY` pass. After `finish` has removed Scaffold, renaming is an ordinary edit wherever the name appears.
+1. **Product statement:** its name, what it is, who it is for, why it should exist, what makes it distinct from what those people use today, and whether it has a user interface people work in, such as web pages or app screens, or is used only as a library, a command-line tool or an API. The answer sets `ui` in the manifest, and with it whether the roadmap lays a design foundation. Ask only if the brief leaves it open. If the owner gives no name, do not spend a question on it: use a descriptive working title, and mark it as a working title in the playback and in the documents you write. The files and issues generated from the manifest carry the name as given, unmarked. List naming the product as a decision for the owner in the pull request; once the owner names it, change `[project] name` in the manifest, and the name wherever you wrote it, then run `render` and `apply` again. `render` installs `CONTRIBUTING.md` and `SECURITY.md` only once, so in those two files also replace the old name wherever it was filled into their fixed text, then run `check` to confirm that `F-CONTRIBUTING` and `F-SECURITY` pass. After `finish` has removed Scaffold, renaming is an ordinary edit wherever the name appears.
 2. **What `v1.0.0` means:** what must be true for the owner to call the product generally available.
 3. **Constraints, sorted into fixed and open,** by the rule in the next section.
-4. **Distribution and license,** and whether anyone besides the owner will review pull requests. The license becomes the `LICENSE` file, or no file if the owner declares the project proprietary. The answer about reviewers sets how many approvals the `Protect main` ruleset requires; a solo maintainer needs zero, because GitHub does not let anyone approve their own pull request.
+4. **Distribution, license and maintainer,** and whether anyone besides the owner will review pull requests. The license becomes the `LICENSE` file, or no file if the owner declares the project proprietary. The answer about reviewers sets how many approvals the `Protect main` ruleset requires; a solo maintainer needs zero, because GitHub does not let anyone approve their own pull request. The maintainer is the person who merges into `main`, named by their GitHub login: it becomes `maintainer` in the manifest, the code owner, and the assignee of every issue. It is a person's login even where an organisation owns the repository. Ask for it only if the brief leaves it open.
 5. **Non-goals** the owner already knows.
 
 Label each assumption you made in place of a question, so that the owner can see and correct it.
@@ -72,14 +72,14 @@ The owner's opening message:
 
 > We run a tool library in our neighbourhood, and I want to build Lendwell, booking software for it. Something simple, probably a web app on a small server.
 
-You ask, one at a time: who uses it day to day; what would have to be true for the owner to call it ready; whether "a small server" is a requirement or a guess; and how the project will be licensed and reviewed. The owner answers that members borrow tools and volunteers run the counter; that it is ready when a library can run its catalogue, reservations and returns on it; that a volunteer must be able to host it on one small server; and that it is open source under the MIT license, with no other reviewers.
+You ask, one at a time: who uses it day to day; what would have to be true for the owner to call it ready; whether "a small server" is a requirement or a guess; and how the project will be licensed and reviewed, and who merges into `main`. The owner answers that members borrow tools and volunteers run the counter; that it is ready when a library can run its catalogue, reservations and returns on it; that a volunteer must be able to host it on one small server; and that it is open source under the MIT license, with no other reviewers, and they merge as `octo-maintainer`. You do not ask whether Lendwell has a user interface: members browse and reserve tools themselves, so the brief already says it does.
 
 The playback you present:
 
-> - **Product statement:** Lendwell is booking software for community tool libraries. Members see what is available and reserve it; volunteers handle pick-ups and returns from one list. It should exist because most tool libraries run on a spreadsheet and a shared inbox, which double-books popular tools. It is built for lending physical items whose condition changes, not for booking rooms or appointments.
+> - **Product statement:** Lendwell is booking software for community tool libraries. Members see what is available and reserve it; volunteers handle pick-ups and returns from one list. It should exist because most tool libraries run on a spreadsheet and a shared inbox, which double-books popular tools. It is built for lending physical items whose condition changes, not for booking rooms or appointments. It has a user interface: members and volunteers work in its pages.
 > - **What `v1.0.0` means:** a library with one branch runs its catalogue, reservations and returns on Lendwell, installed by a volunteer from the published guide.
 > - **Constraints:** fixed: a volunteer can host it on one small server, as the owner requires. Open: "a web app" is a proposal, and the language, framework and database are open.
-> - **Distribution and license:** open source under MIT. The owner is the only reviewer, so pull requests need no approvals.
+> - **Distribution, license and maintainer:** open source under MIT. The owner, `octo-maintainer` on GitHub, is the maintainer and the only reviewer, so pull requests need no approvals.
 > - **Non-goals:** payments and deposits; libraries with more than one branch.
 
 The owner replies "Yes, that's it." You add the playback to `scaffold/session/brief.md`, and those words, verbatim, under `## Confirmation`, then commit and push.

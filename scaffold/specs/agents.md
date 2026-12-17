@@ -24,16 +24,18 @@ Below the banner, write:
    - verification before pushing: the commands an agent runs before every push.
 
    Where the stack has no generated code or no migrations, say so in a line, so nobody has to wonder. Until the scaffold sub-issue lands there are no verification commands to name: say that the scaffold sub-issue of `v0.1.0` establishes them, naming it by its title, and that this section will list them then.
-5. **The Git, branch and pull request workflow:**
-   - Never push to `main`; every change lands through a pull request, as the `Protect main` ruleset enforces.
-   - All work toward `v1.0.0` sits in one milestone, with one epic per phase and the sub-issues under their epics.
-   - Each sub-issue owns one branch, named `<type>/<issue-number>-<short-kebab-summary>`. No branch carries work for two issues.
-   - Each pull request addresses exactly one sub-issue. The pull request that completes it uses `Closes #<number>`; when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`.
-   - A branch without an issue number is only for a small maintenance or documentation change that has no sub-issue, and its pull request closes no issue.
-   - Branch names are lowercase and use a prefix from `CONTRIBUTING.md`; pull request titles follow Conventional Commits with a type from `CONTRIBUTING.md`. The `PR Conventions` check enforces both.
+5. **The Git, branch and pull request workflow.** State the rules briefly; `CONTRIBUTING.md` holds them in full.
+   - **Branches.** `main` is always the latest release, and only the maintainer merges into it. Each release is built on `release/vX.Y.Z`, cut from the head of `main` for minor and patch releases alike; its pull request, the release pull request, targets `main` and is merged with a merge commit. Each sub-issue owns one task branch, named `<type>/<issue-number>-<short-kebab-summary>`, cut from the release branch. No branch carries work for two issues. A branch without an issue number is only for a small maintenance or documentation change that has no sub-issue, and its pull request closes no issue. Nobody pushes to `main` or to a release branch; every change lands through a pull request, as the `Protect main` and `Protect release branches` rulesets enforce where GitHub offers them.
+   - **Pull requests.** Each sub-issue gets a task pull request into the release branch, never into `main`. The pull request that completes it uses `Closes #<number>`; when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`. Branch names are lowercase and use a prefix from `CONTRIBUTING.md`; pull request titles follow Conventional Commits with a type from `CONTRIBUTING.md`. The `PR Conventions` check enforces both, and the base branch.
+   - **Merging.** Agents merge task pull requests only inside a leg run by the `scaffold` plugin, and never merge into `main` or approve anything.
+   - **Metadata.** Every issue and pull request carries the maintainer as assignee, its `area:` labels and the milestone; an issue for a defect also carries `bug`, and a sub-issue sits under its epic. A pull request takes the labels and milestone of the issue it names, without `epic`; one with no issue takes the `area:` label its title's scope names. Whoever opens an issue or pull request sets this in the same step.
+   - **Closing.** A sub-issue closes when its task pull request merges into the release branch. An epic closes when the maintainer merges its release pull request into `main`. All work toward `v1.0.0` sits in one milestone, with one epic per phase.
+   - **The two tiers of checks.** One line for each, not indented and outside any code block, each naming `` `PR Conventions` `` and `` `Secret scan` `` in backticks: a line starting `- **Task tier:**`, for the checks required on pull requests into a release branch, and a line starting `- **Release tier:**`, for those required on pull requests into `main`. Each says that the scaffold sub-issue adds the project's checks to it. These two lines are where the repository names its required checks; agents and the plugin read the tiers from them.
+   - **The plugin.** Legs, audits and releases run through the `scaffold` plugin. Say so in a line; do not describe how they run.
+   - **The conventions line.** The line `Workflow conventions: Scaffold 2`, exactly, on a line of its own, outside any code block. The plugin reads it to learn which conventions the repository follows.
    - Never commit secrets or a real environment file. The secret scan and push protection catch mistakes; they do not replace care.
 
-   One branch per sub-issue keeps each review small and each issue's history in one place, and `Closes` on the completing pull request is what moves the roadmap forward on GitHub.
+   One branch per sub-issue keeps each review small and each issue's history in one place. The release branch gathers a release's work so that `main` changes only when a release is ready, and the closed issues record what was merged and what was released.
 
 ### CLAUDE.md
 
@@ -48,12 +50,13 @@ Below it you may add up to five notes that only Claude Code needs, such as which
 - Every line of `AGENTS.md` is a rule an agent can follow or a pointer to one. Description that instructs nobody belongs in `docs/PRODUCT.md` or the ADR.
 - Each invariant is concrete enough to check in review, and says what mistake it prevents.
 - Each guarantee in `docs/PRODUCT.md` has at least one invariant, and each dependency the ADR rules out appears as a boundary.
-- The workflow section agrees with `CONTRIBUTING.md` and with what the `PR Conventions` check enforces.
+- The workflow section agrees with `CONTRIBUTING.md`, with what the `PR Conventions` check enforces and with the two rulesets.
+- The two tier lines name the same checks as `CONTRIBUTING.md`, and the conventions line is exact.
 - `CLAUDE.md` and the Copilot quick reference add nothing that contradicts or replaces `AGENTS.md`.
 
 ## What the check looks for
 
-- `F-AGENTS`: `AGENTS.md`, read without its banner, has a heading with content for each section in the table below, and mentions `docs/PRODUCT.md`, `docs/ROADMAP.md`, `docs/adr/`, `CONTRIBUTING.md` and `SECURITY.md`.
+- `F-AGENTS`: `AGENTS.md`, read without its banner, has a heading with content for each section in the table below, and mentions `docs/PRODUCT.md`, `docs/ROADMAP.md`, `docs/adr/`, `CONTRIBUTING.md` and `SECURITY.md`. Outside fenced code it has the line `Workflow conventions: Scaffold 2`, one line starting `- **Task tier:**` and one starting `- **Release tier:**`, and each tier line names `` `PR Conventions` `` and `` `Secret scan` `` in backticks.
 - `F-CLAUDE`: `CLAUDE.md` has a line that is exactly `@AGENTS.md`.
 - `F-COPILOT`: `.github/copilot-instructions.md` mentions `AGENTS.md` and has at least three non-blank lines.
 - `F-MARKERS`: no marker is left in any file outside `scaffold/`, so the marker line in `.github/copilot-instructions.md` must be gone. The banner in `AGENTS.md` is not a marker and stays.
@@ -110,12 +113,26 @@ Lendwell is one web service with server-rendered pages, backed by one relational
 
 ## 4. Git, Branch and Pull Request Workflow
 
-- Never push to `main`; every change lands through a pull request.
-- Each sub-issue owns one branch, named `<type>/<issue-number>-<short-kebab-summary>`. No branch carries work for two issues.
-- Each pull request addresses exactly one sub-issue. The pull request that completes it uses `Closes #<number>`; when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`.
-- A branch without an issue number is only for a small maintenance or documentation change with no sub-issue; its pull request closes no issue.
-- Pull request titles follow Conventional Commits, with the types listed in `CONTRIBUTING.md`.
+The rules in full are in `CONTRIBUTING.md`.
+
+- `main` is always the latest release. Only the maintainer merges into it, with a merge commit.
+- Each release is built on its release branch, `release/vX.Y.Z`, cut from the head of `main`. Its release pull request targets `main`.
+- Each sub-issue owns one branch, named `<type>/<issue-number>-<short-kebab-summary>`, cut from the release branch. No branch carries work for two issues.
+- Each sub-issue gets one task pull request into the release branch. The pull request that completes it uses `Closes #<number>`; when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`.
+- A branch without an issue number is only for a small maintenance or documentation change with no sub-issue; its pull request closes no issue and targets the release branch like any other.
+- Never push to `main` or to a release branch; every change lands through a pull request. Pull request titles follow Conventional Commits, with the types listed in `CONTRIBUTING.md`.
+- Agents merge task pull requests only inside a leg run by the `scaffold` plugin. Agents never merge into `main` and never approve anything.
+- Every issue and pull request carries the maintainer as assignee, its `area:` labels and the `v1.0.0` milestone; a defect also carries `bug`. A pull request takes the labels and milestone of its issue, without `epic`.
+- A sub-issue closes when its task pull request merges into the release branch. An epic closes when its release pull request merges into `main`.
+- Legs, audits and releases run through the `scaffold` plugin.
 - Never commit secrets or a real environment file.
+
+Required checks, by tier:
+
+- **Task tier:** `PR Conventions` and `Secret scan`, required on pull requests into a release branch by the `Protect release branches` ruleset. The scaffold sub-issue "Scaffold the repository, dev environment and CI" adds the project's fast checks.
+- **Release tier:** `PR Conventions` and `Secret scan`, required on pull requests into `main` by the `Protect main` ruleset. The scaffold sub-issue adds the task tier's project checks, the full matrix of operating systems and runtimes, the dependency audit and the end-to-end runs.
+
+Workflow conventions: Scaffold 2
 ```
 
 Lendwell's `CLAUDE.md`:
@@ -137,8 +154,9 @@ Copilot may read only this file, so it needs the essentials at hand, while `AGEN
 - where the product specification, the roadmap and the ADR are;
 - the stack and its hard boundaries, in a line;
 - the invariants by number, a few words each, with `AGENTS.md` named as the place for the full rules;
-- the branch name format and the pull request title format;
+- the branch name format and the pull request title format, and that a task branch is cut from the release branch, `release/vX.Y.Z`, and its pull request targets it;
 - how a pull request links its sub-issue: `Closes #<number>` from the pull request that completes it, `Refs #<number>` from an earlier one;
+- that agents never merge into `main` or approve anything;
 - the verification commands, or which sub-issue establishes them.
 
 Everything in it agrees with `AGENTS.md`, and nothing appears only here: a rule found only in the quick reference would bind Copilot and no other agent. The check needs the file to mention `AGENTS.md` and to have at least three non-blank lines, and the marker to be gone.
@@ -153,8 +171,9 @@ Follow `AGENTS.md` at the repository root. It is the canonical guide for every c
 - Product specification: `docs/PRODUCT.md`; roadmap: `docs/ROADMAP.md`; stack decision: `docs/adr/0001-single-service-relational-database.md`.
 - One web service and one relational database; no job runner, cache or second runtime without a new ADR.
 - Invariants, in full in `AGENTS.md`: 1. the database rejects overlapping reservations; 2. confirmed means stored; 3. contact details stay inside the library.
-- Branches: `<type>/<issue-number>-<short-kebab-summary>`. Pull request titles: Conventional Commits.
+- Branches: `<type>/<issue-number>-<short-kebab-summary>`, cut from the release branch `release/vX.Y.Z`, with the pull request into that branch, never into `main`. Pull request titles: Conventional Commits.
 - Each pull request addresses one sub-issue: `Closes #<number>` from the one that completes it, `Refs #<number>` from an earlier one.
+- Agents never merge into `main` and never approve anything.
 - Verification commands: none yet; the scaffold sub-issue of `v0.1.0` establishes them.
 ```
 

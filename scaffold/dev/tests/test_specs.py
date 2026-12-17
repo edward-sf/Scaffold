@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from firstsession.manifest import SCAFFOLD_GATES, load
+from firstsession.manifest import DESIGN_GATES, SCAFFOLD_GATES, load
 from firstsession.sections import REQUIRED
 
 SPECS = Path(__file__).resolve().parents[2] / "specs"
@@ -141,9 +141,9 @@ class Specs(unittest.TestCase):
 
     def test_branch_examples_take_the_real_numbers_at_stage_6(self):
         text = " ".join(section("documents.md", "Contributing branch examples").split())
-        for phrase in ["Stage 6", "real numbers", "`release/5-publish-v1.0.0`", "a release sub-issue"]:
+        for phrase in ["Stage 6", "real numbers", "`chore/5-prepare-v0.1.0`", "the release-preparation sub-issue"]:
             self.assertIn(phrase, text)
-        self.assertNotIn("`release/v0.1.0`", text)
+        self.assertNotRegex(text, r"`release/\d")       # a release branch carries a version, never an issue number
 
     def test_fixed_text_bar_allows_only_the_rename(self):
         self.assertIn("apart from the rename exception", section("documents.md", "The bar"))
@@ -173,6 +173,34 @@ class Specs(unittest.TestCase):
         self.assertLess(opening.index("record pr <number>"), opening.index("-X PATCH"))
         checked = " ".join(section("pr.md", "What the check looks for").split())
         self.assertIn("its base branch is the default branch", checked)
+
+    def test_agents_spec_states_the_release_workflow(self):
+        text = (SPECS / "agents.md").read_text()
+        for phrase in ["Workflow conventions: Scaffold 2", "- **Task tier:**", "- **Release tier:**",
+                       "`release/vX.Y.Z`", "never merge into `main`", "`scaffold` plugin"]:
+            self.assertIn(phrase, text, phrase)
+        self.assertNotIn("`release/`", section("agents.md", "Example"))
+
+    def test_roadmap_spec_names_the_new_keys_and_sub_issues(self):
+        text = (SPECS / "roadmap.md").read_text()
+        for name in ("`maintainer`", "`ui`", "`prepare-v0-1-0`", "`design-foundation`", *(f"`{g}`" for g in DESIGN_GATES)):
+            self.assertIn(name, text, name)
+        for phrase in ["task tier", "release tier", "`Protect release branches`"]:
+            self.assertIn(phrase, text, phrase)
+
+    def test_documents_spec_examples_follow_the_conventions(self):
+        text = (SPECS / "documents.md").read_text()
+        self.assertIn("`release/v0.1.0`", text)
+        self.assertNotIn("release/5-publish-v1.0.0", text)
+
+    def test_pr_spec_names_the_branch_and_the_merge_commit(self):
+        text = (SPECS / "pr.md").read_text()
+        self.assertIn("merge commit", text)
+        self.assertNotIn("is a good name", text)          # the head branch is docs/first-session, not any docs/ name
+
+    def test_brief_spec_asks_for_the_maintainer_and_the_interface(self):
+        text = (SPECS / "brief.md").read_text()
+        self.assertIn("maintainer", text); self.assertIn("user interface", text)
 
 
 if __name__ == "__main__":

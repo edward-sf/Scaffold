@@ -14,13 +14,13 @@ The invariants you write in three places, the checklist in `CONTRIBUTING.md`, th
 
 ### Fixed text and marked places
 
-`render` installs `CONTRIBUTING.md`, `SECURITY.md` and `.github/PULL_REQUEST_TEMPLATE.md` once, with the product's name filled in, and never overwrites them afterwards. Their fixed text must stay as installed: it states the conventions that the `PR Conventions` check and the `Protect main` ruleset enforce, and the readiness check compares it with the template. Do not reword, reorder or tidy it. If a fixed sentence seems wrong for the project, tell the owner instead of editing it. When the owner renames the product, replacing the old name wherever `render` filled it into the fixed text is the one change to fixed text that is allowed: the check compares these files with the template filled in with the manifest's current name, and `render` does not install them again. `specs/brief.md` gives the steps.
+`render` installs `CONTRIBUTING.md`, `SECURITY.md` and `.github/PULL_REQUEST_TEMPLATE.md` once, with the product's name filled in, and never overwrites them afterwards. Their fixed text must stay as installed: it states the conventions that the `PR Conventions` check and the `Protect main` and `Protect release branches` rulesets enforce, and the readiness check compares it with the template. Do not reword, reorder or tidy it. If a fixed sentence seems wrong for the project, tell the owner instead of editing it. When the owner renames the product, replacing the old name wherever `render` filled it into the fixed text is the one change to fixed text that is allowed: the check compares these files with the template filled in with the manifest's current name, and `render` does not install them again. `specs/brief.md` gives the steps.
 
 Each place marked with a line such as `<!-- scaffold:write documents.md#security-intro -->` must be replaced with written text: delete the marker line and write in its place. Deleting a marker without writing in its place fails the check.
 
 ### Atomicity and branch ownership
 
-`CONTRIBUTING.md` already states, in its fixed text, the rules that `AGENTS.md` repeats: one milestone, one epic per phase, sub-issues under epics. Each sub-issue owns one branch, named `<type>/<issue-number>-<short-kebab-summary>`, and no branch carries work for two issues. Each pull request addresses exactly one sub-issue: the pull request that completes it uses `Closes #<number>`, and when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`. A branch without an issue number is only for a small maintenance or documentation change that has no sub-issue, and its pull request closes no issue. Everything you write here follows these rules, examples included.
+`CONTRIBUTING.md` already states, in its fixed text, the rules that `AGENTS.md` repeats: one milestone, one epic per phase, sub-issues under epics. Each release is built on its release branch, `release/vX.Y.Z`, cut from the head of `main`; its release pull request targets `main` and is the only kind of pull request that does. Each sub-issue owns one task branch, named `<type>/<issue-number>-<short-kebab-summary>`, cut from the release branch and targeting it, and no branch carries work for two issues. Preparing a release is an ordinary sub-issue on a `chore/` branch. Each task pull request addresses exactly one sub-issue: the pull request that completes it uses `Closes #<number>`, and when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`. A branch without an issue number is only for a small maintenance or documentation change that has no sub-issue; its pull request closes no issue and targets the release branch like any other. Everything you write here follows these rules, examples included.
 
 Do not link to anything under `scaffold/` from any of these files, because `finish` removes that directory.
 
@@ -45,7 +45,7 @@ Do not link to anything under `scaffold/` from any of these files, because `fini
 **Required content.**
 
 - The name and the tagline.
-- The project's current status, near the top: for example, that it is pre-release and which phase is in progress. Until the scaffold sub-issue lands there is no code, and a reader must not be led to think otherwise.
+- The project's current status, near the top: for example, that it is pre-release and which phase is in progress. Until the scaffold sub-issue lands there is no code, and a reader must not be led to think otherwise. Each phase's release-preparation sub-issue updates this line.
 - Why it exists: the problem it solves, for whom.
 - An architecture diagram, such as a Mermaid flowchart, which GitHub renders, with a sentence or two explaining it.
 - The core capabilities, labelled as `v1.0.0` scope. Do not present planned capabilities as existing: write them as what `v1.0.0` will do, under a heading that says so.
@@ -173,29 +173,32 @@ It gains no line for an editor or a deploy tool: those wait for the scaffold sub
 
 **Where it goes.** `CONTRIBUTING.md`, section 2, in place of the marker after the note that dependency bots are exempt.
 
-**Required content.** A short list, introduced by the line `**Examples:**`, of four to six branch names for this project's own work, taken from its roadmap: at least one `feat/` and one `fix/` branch with an issue number, the scaffold sub-issue's branch, one branch without an issue number for a small documentation or maintenance change that has no sub-issue, and one `release/` branch for a release sub-issue, with its number. Add a few words after each saying what it is for. You write this in Stage 5, before `apply` has created the issues, so use the numbers `apply` will give them, predicted from the roadmap's order; at Stage 6, once the issues exist, replace each with the real numbers that `docs/ROADMAP.md` links to.
+**Required content.** A short list, introduced by the line `**Examples:**`, of four to six branch names for this project's own work, taken from its roadmap: at least one `feat/` and one `fix/` branch with an issue number, the scaffold sub-issue's branch, one branch without an issue number for a small documentation or maintenance change that has no sub-issue, the `chore/` branch of the release-preparation sub-issue of `v0.1.0`, such as `chore/<number>-prepare-v0.1.0`, and the release branch of `v0.1.0`, `release/v0.1.0`. Add a few words after each saying what it is for, and say that every example but the release branch targets the release branch. The release branch has no issue number: it belongs to a release, not to a sub-issue. You write this in Stage 5, before `apply` has created the issues, so use the numbers `apply` will give them, predicted from the roadmap's order; at Stage 6, once the issues exist, replace each with the real numbers that `docs/ROADMAP.md` links to.
 
-Every example must pass the `PR Conventions` check: lowercase, a prefix from the table above it, then letters, digits, dots, underscores or hyphens, starting with a letter or digit.
+Every example must pass the `PR Conventions` check. A task branch is lowercase, with a prefix from the table above it, then letters, digits, dots, underscores or hyphens, starting with a letter or digit. A release branch is exactly `release/v<major>.<minor>.<patch>`; `release/` is not a task prefix.
 
-**The bar.** Each example is this product's work and follows the branch-ownership rules: an issue number wherever a sub-issue exists, and none on the one branch whose change has no sub-issue.
+**The bar.** Each example is this product's work and follows the branch-ownership rules: an issue number wherever a sub-issue exists, and none on the one branch whose change has no sub-issue or on the release branch.
 
 **Example.**
 
 ```markdown
 **Examples:**
 
+- `release/v0.1.0`: the release branch of `v0.1.0`, cut from `main`; its release pull request targets `main`
 - `chore/2-scaffold-repository-and-ci`: the scaffold sub-issue
-- `feat/3-reserve-a-tool`: the sub-issue "Reserve a tool"
+- `feat/4-reserve-a-tool`: the sub-issue "Reserve a tool"
 - `fix/14-reject-overlap-on-edited-dates`: a bug fix with its own sub-issue
 - `docs/clarify-install-guide`: a documentation change with no sub-issue; its pull request closes no issue
-- `release/5-publish-v1.0.0`: the release sub-issue "Publish v1.0.0"
+- `chore/5-prepare-v0.1.0`: the release-preparation sub-issue "Prepare v0.1.0"
+
+Every branch above but the release branch targets the release branch.
 ```
 
 ## Contributing title examples
 
 **Where it goes.** `CONTRIBUTING.md`, section 3, in place of the marker after the note on enforcement.
 
-**Required content.** A short list, introduced by the line `**Examples:**`, of four to six pull request titles for this project, in the form `<type>(<optional-scope>): <concise imperative summary>`. Use the product's area names as scopes, so titles line up with labels. Include one documentation title and one breaking change marked with `!`. Types come from the allowed list, and a scope uses lowercase letters, digits, dots, underscores or hyphens, because the `PR Conventions` check rejects anything else.
+**Required content.** A short list, introduced by the line `**Examples:**`, of four to six pull request titles for this project, in the form `<type>(<optional-scope>): <concise imperative summary>`. Use the product's area names as scopes, so titles line up with labels. Include one documentation title, one breaking change marked with `!`, and the title of a release pull request, `chore(devops): release v0.1.0`. Types come from the allowed list, and a scope uses lowercase letters, digits, dots, underscores or hyphens, because the `PR Conventions` check rejects anything else.
 
 **The bar.** Each title describes a plausible change to this product, in the imperative, and passes the `PR Conventions` check.
 
@@ -209,6 +212,7 @@ Every example must pass the `PR Conventions` check: lowercase, a prefix from the
 - `docs: add the product specification and the roadmap to v1.0.0`
 - `ci: run the format check and the tests on every pull request`
 - `feat(booking)!: require a return date on every reservation`
+- `chore(devops): release v0.1.0`
 ```
 
 ## Contributing invariants
@@ -222,7 +226,7 @@ Every example must pass the `PR Conventions` check: lowercase, a prefix from the
 **Example.**
 
 ```markdown
-4. **Lendwell invariants** (when the change touches application code):
+5. **Lendwell invariants** (when the change touches application code):
    - Overlapping reservations are still rejected by the database, not only by application code (`AGENTS.md` invariant 1).
    - A reservation is reported as confirmed only after it is stored (invariant 2).
    - Member contact details are shown only to the volunteers and coordinators of the member's library (invariant 3).
@@ -254,7 +258,7 @@ A change that breaks any of these waits for the next major version and is marked
 
 **Required content.** One or two sentences saying what the product holds or does that makes security matter, drawn from `docs/PRODUCT.md`, so a reporter knows what is at stake.
 
-After `apply`, run `scaffold/first-session check`. If it reports a feature as not available on this repository, add a sentence that names the feature and says what covers the gap. On a private repository on the GitHub Free plan, that can be the `Protect main` ruleset, secret scanning with push protection, and code scanning; `CONTRIBUTING.md` points here for any protection GitHub does not offer. Private vulnerability reporting is not available on any private repository; then the fixed text's other route, contacting the maintainer directly, is the only one, so say how to reach the maintainer privately. Ask the owner which contact to give; never invent one.
+After `apply`, run `scaffold/first-session check`. If it reports a feature as not available on this repository, add a sentence that names the feature and says what covers the gap. On a private repository on the GitHub Free plan, that can be the `Protect main` ruleset and the `Protect release branches` ruleset, secret scanning with push protection, and code scanning; `CONTRIBUTING.md` points here for any protection GitHub does not offer. Private vulnerability reporting is not available on any private repository; then the fixed text's other route, contacting the maintainer directly, is the only one, so say how to reach the maintainer privately. Ask the owner which contact to give; never invent one.
 
 **The bar.** The intro is specific to this product and states every gap the check reported.
 
@@ -267,7 +271,7 @@ Lendwell stores the names and contact details of a library's members and the his
 Had Lendwell been a private repository on the GitHub Free plan, the intro would go on, with a contact the owner gave:
 
 ```markdown
-GitHub does not offer this private repository rulesets, secret scanning, code scanning or private vulnerability reporting. Changes still reach `main` only through pull requests, by the convention in `CONTRIBUTING.md`; the `Secret scan` workflow checks every pull request for committed secrets; reviewers check each pull request against the invariants below in place of code scanning; and you can report a vulnerability privately to security@lendwell.example.
+GitHub does not offer this private repository rulesets, secret scanning, code scanning or private vulnerability reporting. Changes still reach `main` and every release branch only through pull requests, and a pull request merges only once its tier's checks pass, by the convention in `CONTRIBUTING.md`; the `Secret scan` workflow checks every pull request for committed secrets; reviewers check each pull request against the invariants below in place of code scanning; and you can report a vulnerability privately to security@lendwell.example.
 ```
 
 ## Security invariants

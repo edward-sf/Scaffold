@@ -2,7 +2,7 @@
 
 ## Purpose
 
-One pull request carries everything the first session wrote, from a `docs/` branch with a Conventional Commit title. Its body gives the owner what they need to review and merge it: what it establishes, the readiness check's report, the recorded approvals, and what still waits on them.
+One pull request carries everything the first session wrote, from the branch `docs/first-session` into `main`, with a Conventional Commit title. Its body gives the owner what they need to review and merge it: what it establishes, the readiness check's report, the recorded approvals, and what still waits on them.
 
 ## Required content
 
@@ -12,11 +12,11 @@ Open it in Stage 7, after `apply` and the second `render`, so that the issues ex
 
 ### The branch
 
-The head branch is `docs/` followed by lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit: `docs/first-session` is a good name. It has no issue number, because the docs pull request addresses no sub-issue and closes no issue.
+The head branch is exactly `docs/first-session`. It has no issue number, because the docs pull request addresses no sub-issue and closes no issue. Its base is `main`. Apart from release branches, `docs/first-session` is the only branch whose pull request may target `main`.
 
 This follows the project's rule for branches and issues. Each sub-issue owns one branch named `<type>/<issue-number>-<short-kebab-summary>`, and no branch carries work for two issues. Each pull request addresses exactly one sub-issue: the pull request that completes it uses `Closes #<number>`, and when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`. A branch without an issue number is only for a small maintenance or documentation change that has no sub-issue, and its pull request closes no issue. The docs pull request is such a change.
 
-The rule is strict for a reason. The `PR Conventions` check tests the branch name of every pull request, and the readiness check's `G-PR` item requires a `docs/` branch; only Dependabot and Renovate branches are exempt from the convention.
+The rule is strict for a reason. The `PR Conventions` check tests the branch name and the base branch of every pull request, and accepts a pull request into `main` only from a release branch or from `docs/first-session`. The readiness check's `G-PR` item requires `docs/first-session` itself. Only Dependabot and Renovate branches are exempt from the convention.
 
 ### The title
 
@@ -26,7 +26,7 @@ A Conventional Commit title of type `docs`: `docs(<optional-scope>): <concise im
 
 Some harnesses pin you to a branch name such as `claude/<random words>`, and may refuse pushes to any other branch. Then:
 
-1. Ask the owner for permission to push a conforming branch, such as `docs/first-session`, and say why: the conventions check and the readiness check both fail on any other name.
+1. Ask the owner for permission to push the branch `docs/first-session`, and say why: the conventions check and the readiness check both fail on any other name.
 2. If they allow it and the push succeeds, open the pull request from that branch.
 3. If the harness still refuses the push, push to the branch you were given, and give the owner the command that creates the conforming branch at your head commit, which `git rev-parse HEAD` prints:
 
@@ -106,7 +106,7 @@ Update the report in the body whenever it changes:
 
 - after the owner completes a refused step, run `scaffold/first-session check` again;
 - when GitHub tells the owner that a feature is not available to this private repository, record its answer with `scaffold/first-session record unavailable <ID> --text "<GitHub's message>"`, as the playbook's "When a feature is not available" describes, and run the check again;
-- only the seven repository settings `G-RULESET`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING` can be confirmed by the owner, and only after the owner has turned the setting on. When the check reports one of them as unverified and the owner confirms it is on, record their words with `scaffold/first-session record confirm <ID> --text "<the owner's words>"` and run the check again; the item is then reported as confirmed by the owner, never as verified. An unverified item outside these seven cannot be confirmed: fix whatever stops the check reading it (usually `gh` access) and run the check again;
+- only the eight repository settings `G-RULESET`, `G-RULESET-RELEASE`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING` can be confirmed by the owner, and only after the owner has turned the setting on. When the check reports one of them as unverified and the owner confirms it is on, record their words with `scaffold/first-session record confirm <ID> --text "<the owner's words>"` and run the check again; the item is then reported as confirmed by the owner, never as verified. An unverified item outside these eight cannot be confirmed: fix whatever stops the check reading it (usually `gh` access) and run the check again;
 - after `finish`, replace the report with the final one it prints.
 
 Update the body through the REST API as well:
@@ -117,7 +117,7 @@ gh api -X PATCH repos/<owner>/<repo>/pulls/<number> -F body=@<body file>
 
 ### Never approve or merge
 
-You never approve or merge the pull request, and you never close or delete an issue. The owner merges. Their review and merge is the moment they accept the direction and the documents, and an approval from the agent that wrote them would be no review at all.
+You never approve or merge the pull request, and you never close or delete an issue. The owner merges it, with a merge commit, the only merge method `Protect main` allows; the session's commits stay in the history of `main`. Their review and merge is the moment they accept the direction and the documents, and an approval from the agent that wrote them would be no review at all.
 
 When the owner is satisfied with the pull request, Stage 8's `finish` removes Scaffold from the branch in two commits. Push them and update the body with the final report; then the pull request is ready for the owner to merge.
 
@@ -131,7 +131,7 @@ When the owner is satisfied with the pull request, Stage 8's `finish` removes Sc
 
 ## What the check looks for
 
-The body is not checked, and no headings are matched. `G-PR` passes when the pull request recorded with `record pr` is open, its base branch is the default branch, its head branch matches `^docs/[a-z0-9][a-z0-9._-]*$`, and its title matches `^docs(\([a-z0-9._-]+\))?!?: .+`. With no pull request recorded, it fails and says how to record one. With a head branch that does not conform, it fails and prints the command with which the owner can create a conforming branch.
+The body is not checked, and no headings are matched. `G-PR` passes when the pull request recorded with `record pr` is open, its base branch is the default branch, its head branch is exactly `docs/first-session`, and its title matches `^docs(\([a-z0-9._-]+\))?!?: .+`. With no pull request recorded, it fails and says how to record one. With any other head branch, it fails and prints the command with which the owner can create `docs/first-session` from it.
 
 ## Example
 
@@ -144,7 +144,7 @@ Establishes Lendwell's direction before any code is written:
 
 - Product specification (`docs/PRODUCT.md`): booking for community tool libraries, with three guarantees.
 - Stack decision (`docs/adr/0001-single-service-relational-database.md`): one web service on a relational database.
-- Roadmap to `v1.0.0` (`docs/ROADMAP.md`): 2 phases and 3 sub-issues in the `v1.0.0` milestone, starting with the scaffold sub-issue, #2.
+- Roadmap to `v1.0.0` (`docs/ROADMAP.md`): 2 phases and 5 sub-issues in the `v1.0.0` milestone, starting with the scaffold sub-issue, #2, and each phase ending with its release preparation.
 - Agent guide (`AGENTS.md`) with its Claude Code and Copilot entry points.
 - Contributing guide, security policy, pull request and issue templates, and code owners.
 - The PR conventions, secret scan and CodeQL workflows, Dependabot, and the hygiene files.
@@ -170,7 +170,7 @@ The readiness check below.
 
 ### First-session readiness
 
-33 passed, 0 failed, 0 not available, 2 unverified, 0 confirmed by owner
+34 passed, 0 failed, 0 not available, 2 unverified, 0 confirmed by owner
 
 ...the table, exactly as the tool printed it...
 
