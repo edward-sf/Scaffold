@@ -12,11 +12,18 @@ from pathlib import Path
 
 SCAFFOLD_GATES = ("layout", "dev_environment", "ci", "dependency_audit", "code_scanning",
                   "generated_code", "workflow_hardening", "required_checks", "agent_docs", "secrets")
+DESIGN_GATES = ("product_context", "direction", "design_system", "accessibility", "evidence")
+DESIGN_KEY = "design-foundation"
 
 _NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 _LOGIN = re.compile(r"^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$")
 _VERSION = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 _TITLE_MAX = 256
+
+
+def prepare_key(version: str) -> str:
+    """The key of a release's preparation issue: `prepare-v0-1-0` for `v0.1.0`."""
+    return "prepare-" + version.replace(".", "-")
 
 
 class ManifestError(Exception):
@@ -147,7 +154,7 @@ class _Validator:
         milestone = self.table(data.get("milestone"), "milestone", ("description",))
         description = self.text(milestone, "description", "milestone")
         areas = self.areas(data.get("areas"))
-        phases = self.phases(data.get("phases"), {a.name for a in areas})
+        phases = self.phases(data.get("phases"), {a.name for a in areas}, project.ui)
         release = self.table(data.get("release"), "release", ("checklist",))
         checklist = self.texts(release, "checklist", "release")
         horizons = self.table(data.get("horizons"), "horizons", ("items",))
@@ -190,13 +197,14 @@ class _Validator:
             self.problem("areas", "an area named 'devops' must exist")
         return tuple(areas)
 
-    def phases(self, value: object, defined: set[str]) -> tuple[Phase, ...]:
+    def phases(self, value: object, defined: set[str], ui: bool) -> tuple[Phase, ...]:
         tables = self.tables(value, "phases")
         if len(tables) < 2:
             self.problem("phases", "at least two phases are required")
         phases: list[Phase] = []
         keys: set[str] = set()
         titles: set[str] = set()
+        design: list[tuple[int, int]] = []
         previous: tuple[int, ...] | None = None
         for i, raw in enumerate(tables):
             location = f"phases[{i}]"
@@ -224,8 +232,31 @@ class _Validator:
             issues = tuple(self.issue(raw_issue, f"{location}.issues[{j}]", defined, keys, titles,
                                       is_scaffold=(i == 0 and j == 0))
                            for j, raw_issue in enumerate(issue_tables))
+            design += [(i, j) for j, issue in enumerate(issues) if issue.key == DESIGN_KEY]
+            if issues:
+                last = len(issues) - 1
+                wanted = prepare_key(version)
+                if issues[last].key != wanted:
+                    self.problem(f"{location}.issues[{last}].key", f"the last issue of a phase must be '{wanted}'")
+                elif "devops" not in issues[last].areas:
+                    self.problem(f"{location}.issues[{last}].areas",
+                                 "the release preparation's areas must include 'devops'")
             phases.append(Phase(version, name, goal, areas, exit_criteria, issues))
+        self.design_foundation(design, ui)
         return tuple(phases)
+
+    def design_foundation(self, found: list[tuple[int, int]], ui: bool) -> None:
+        if not ui:
+            for i, j in found:
+                self.problem(f"phases[{i}].issues[{j}].key",
+                             f"'{DESIGN_KEY}' is only for a product with a user interface")
+            return
+        if len(found) != 1:
+            self.problem("phases", f"a product with a user interface needs one issue with the key '{DESIGN_KEY}'")
+        for i, j in found:
+            if j != 0 and (i, j) != (0, 1):
+                self.problem(f"phases[{i}].issues[{j}].key",
+                             f"'{DESIGN_KEY}' must be the first issue of its phase, or the second of the first phase")
 
     def issue(self, raw: dict, location: str, defined: set[str], keys: set[str], titles: set[str],
               is_scaffold: bool) -> Issue:
@@ -252,18 +283,20 @@ class _Validator:
                 self.problem(f"{location}.key", "the first issue of the first phase must be 'scaffold'")
             if "devops" not in areas:
                 self.problem(f"{location}.areas", "the scaffold issue's areas must include 'devops'")
-            gates = self.gates(t.get("gates"), f"{location}.gates")
+            gates = self.gates(t.get("gates"), f"{location}.gates", SCAFFOLD_GATES, "scaffold")
+        elif key == DESIGN_KEY:
+            gates = self.gates(t.get("gates"), f"{location}.gates", DESIGN_GATES, DESIGN_KEY)
         elif has_gates:
-            self.problem(f"{location}.gates", "only the scaffold issue may have gates")
+            self.problem(f"{location}.gates", f"only the scaffold and {DESIGN_KEY} issues may have gates")
         return Issue(key, title, areas, scope, acceptance, gates)
 
-    def gates(self, value: object, location: str) -> dict[str, str]:
+    def gates(self, value: object, location: str, names: tuple[str, ...], owner: str) -> dict[str, str]:
         if value is None:
-            self.problem(location, "the scaffold issue must have gates")
+            self.problem(location, f"the {owner} issue must have gates")
             return {}
-        t = self.table(value, location, SCAFFOLD_GATES)
+        t = self.table(value, location, names)
         gates: dict[str, str] = {}
-        for gate in SCAFFOLD_GATES:
+        for gate in names:
             if gate not in t:
                 self.problem(location, f"missing gate '{gate}'")
             else:

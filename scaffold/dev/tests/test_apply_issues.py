@@ -24,17 +24,20 @@ class ApplyIssues(unittest.TestCase):
             ("create", 'label "epic"'), ("create", 'label "area:devops"'), ("create", 'label "area:booking"'),
             ("create", 'milestone "v1.0.0"'),
             ("create", 'issue "[v0.1.0] Foundation"'), ("create", 'issue "Scaffold the repository, dev environment and CI"'),
-            ("create", 'issue "Reserve a tool"'), ("create", 'issue "[v1.0.0] Release"'), ("create", 'issue "Publish v1.0.0"'),
+            ("create", 'issue "Reserve a tool"'), ("create", 'issue "Prepare v0.1.0"'),
+            ("create", 'issue "[v1.0.0] Release"'), ("create", 'issue "Prepare v1.0.0"'),
             ("link", '"Scaffold the repository, dev environment and CI" under "[v0.1.0] Foundation"'),
-            ("link", '"Reserve a tool" under "[v0.1.0] Foundation"'), ("link", '"Publish v1.0.0" under "[v1.0.0] Release"')])
+            ("link", '"Reserve a tool" under "[v0.1.0] Foundation"'), ("link", '"Prepare v0.1.0" under "[v0.1.0] Foundation"'),
+            ("link", '"Prepare v1.0.0" under "[v1.0.0] Release"')])
         self.assertEqual(writes(fake), [])
 
     def test_apply_creates_in_roadmap_order(self):
         fake = FakeGitHub(); out, lock = run(fake)
         self.assertEqual({k: v.number for k, v in lock.issues.items()},
-                         {"v0.1.0": 1, "scaffold": 2, "reserve": 3, "v1.0.0": 4, "release": 5})
+                         {"v0.1.0": 1, "scaffold": 2, "reserve": 3, "prepare-v0-1-0": 4, "v1.0.0": 5,
+                          "prepare-v1-0-0": 6})
         self.assertEqual(lock.milestone, 1)
-        self.assertEqual([i["number"] for i in fake.handle("GET", "issues/1/sub_issues", None)[1]], [2, 3])
+        self.assertEqual([i["number"] for i in fake.handle("GET", "issues/1/sub_issues", None)[1]], [2, 3, 4])
         self.assertEqual(fake.issues[3]["milestone"]["number"], 1)
         self.assertEqual([l["name"] for l in fake.issues[1]["labels"]], ["epic", "area:devops", "area:booking"])
 
@@ -65,7 +68,7 @@ class ApplyIssues(unittest.TestCase):
     def test_lost_lock_adopts_by_title(self):
         fake = FakeGitHub(); run(fake); fake.calls.clear()
         _, lock = run(fake, lock=Lock())
-        self.assertEqual(lock.issues["release"].number, 5)
+        self.assertEqual(lock.issues["prepare-v1-0-0"].number, 6)
         self.assertNotIn(("POST", "issues"), writes(fake))
 
     def test_pull_request_with_the_same_title_is_not_adopted(self):
@@ -83,12 +86,12 @@ class ApplyIssues(unittest.TestCase):
         self.assertEqual(saved[-1], 2)
         fake.fail_after.clear(); run(fake, lock=lock)
         titles = [i["title"] for i in fake.issues.values()]
-        self.assertEqual((len(titles), len(set(titles))), (5, 5))
+        self.assertEqual((len(titles), len(set(titles))), (6, 6))
 
     def test_removed_entry_is_reported_not_closed(self):
         fake = FakeGitHub(); _, lock = run(fake); fake.calls.clear()
         trimmed = dataclasses.replace(fixture_manifest(), phases=(
-            dataclasses.replace(fixture_manifest().phases[0], issues=fixture_manifest().phases[0].issues[:1]),
+            dataclasses.replace(fixture_manifest().phases[0], issues=fixture_manifest().phases[0].issues[:1] + fixture_manifest().phases[0].issues[2:]),
             fixture_manifest().phases[1]))
         out, _ = run(fake, m=trimmed, lock=lock)
         self.assertEqual(out.orphans, ["#3 Reserve a tool"])
@@ -98,12 +101,12 @@ class ApplyIssues(unittest.TestCase):
         fake = FakeGitHub(); _, lock = run(fake); m = fixture_manifest()
         foundation, release = m.phases
         reserve = foundation.issues[1]
-        moved = dataclasses.replace(m, phases=(dataclasses.replace(foundation, issues=foundation.issues[:1]),
+        moved = dataclasses.replace(m, phases=(dataclasses.replace(foundation, issues=foundation.issues[:1] + foundation.issues[2:]),
                                                dataclasses.replace(release, issues=release.issues + (reserve,))))
         fake.calls.clear()
         out, _ = run(fake, m=moved, lock=lock)
-        self.assertEqual(fake.sub_issues, {1: [2], 4: [5, 3]})
-        self.assertIn(("POST", "issues/4/sub_issues", {"sub_issue_id": 1003, "replace_parent": True}), fake.calls)
+        self.assertEqual(fake.sub_issues, {1: [2, 4], 5: [6, 3]})
+        self.assertIn(("POST", "issues/5/sub_issues", {"sub_issue_id": 1003, "replace_parent": True}), fake.calls)
         self.assertIn(("link", '"Reserve a tool" under "[v1.0.0] Release"'), [(a.kind, a.target) for a in out.actions])
         fake.calls.clear(); out, _ = run(fake, m=moved, lock=lock)
         self.assertEqual((out.actions, writes(fake)), ([], []))

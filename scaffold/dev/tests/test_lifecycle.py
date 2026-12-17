@@ -124,7 +124,7 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
     def setUp(self):
         super().setUp()
         with captured():
-            main(["record", "gate", "1", "--text", "Approved."], paths=self.p); main(["record", "pr", "6"], paths=self.p)
+            main(["record", "gate", "1", "--text", "Approved."], paths=self.p); main(["record", "pr", "7"], paths=self.p)
         g = Git(self.p.root); g.run("add", "-A"); g.run("commit", "-qm", "docs: establish product spec and roadmap")
 
     def head(self) -> str:

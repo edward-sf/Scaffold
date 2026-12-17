@@ -49,7 +49,7 @@ class CliApply(unittest.TestCase):
     def test_apply_saves_lock_and_unavailable(self):
         main(["record", "gate", "2", "--text", "ok"], paths=self.p)
         self.assertEqual(main(["apply"], paths=self.p, runner=FakeGitHub().runner), 0)
-        self.assertEqual(load_lock(self.p).issues["release"].number, 5)
+        self.assertEqual(load_lock(self.p).issues["prepare-v1-0-0"].number, 6)
         self.assertEqual(json.loads(self.p.unavailable.read_text()), {})
 
     def test_apply_replaces_what_it_settles(self):
@@ -82,12 +82,13 @@ class CliApply(unittest.TestCase):
         main(["record", "gate", "2", "--text", "ok"], paths=self.p)
         fake = FakeGitHub(); self.assertEqual(main(["apply"], paths=self.p, runner=fake.runner), 0)
         text = self.p.manifest.read_text()
-        start = text.index('[[phases.issues]]\nkey = "reserve"'); end = text.index("[[phases]]", start)
+        start = text.index('[[phases.issues]]\nkey = "reserve"'); end = text.index("[[phases.issues]]", start + 1)
         block = text[start:end]
-        self.p.manifest.write_text(text.replace(block, "").replace("[release]", block + "[release]"))
+        self.p.manifest.write_text(text.replace(block, "").replace(
+            '[[phases.issues]]\nkey = "prepare-v1-0-0"', block + '[[phases.issues]]\nkey = "prepare-v1-0-0"'))
         for _ in range(2):
             self.assertEqual(main(["apply"], paths=self.p, runner=fake.runner), 0)
-        self.assertEqual(fake.sub_issues, {1: [2], 4: [5, 3]})
+        self.assertEqual(fake.sub_issues, {1: [2, 4], 5: [6, 3]})
 
     def test_apply_error_keeps_stored_unavailable(self):
         main(["record", "gate", "2", "--text", "ok"], paths=self.p)

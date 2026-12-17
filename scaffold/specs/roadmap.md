@@ -219,6 +219,13 @@ areas = ["booking"]
 scope = "A member reserves an available tool for a date range."
 acceptance = ["A reservation for an available tool succeeds.", "An overlapping reservation is rejected."]
 
+[[phases.issues]]
+key = "prepare-v0-1-0"
+title = "Prepare v0.1.0"
+areas = ["devops"]
+scope = "Set the version and the README's status for v0.1.0."
+acceptance = ["The version reads 0.1.0 wherever the project states it."]
+
 [[phases]]
 version = "v1.0.0"
 name = "Release"
@@ -227,11 +234,11 @@ areas = ["devops"]
 exit_criteria = ["A fresh install follows the published guide without help."]
 
 [[phases.issues]]
-key = "release"
-title = "Publish v1.0.0"
+key = "prepare-v1-0-0"
+title = "Prepare v1.0.0"
 areas = ["devops"]
-scope = "Tag and publish the release."
-acceptance = ["The v1.0.0 release is published."]
+scope = "Set the version and the README's status for v1.0.0."
+acceptance = ["The version reads 1.0.0 wherever the project states it."]
 
 [release]
 checklist = ["No open P0 bugs."]
@@ -240,7 +247,7 @@ checklist = ["No open P0 bugs."]
 items = ["Multi-branch libraries."]
 ```
 
-On a repository with no issues or pull requests yet, `apply` creates the issues in roadmap order: the `[v0.1.0] Foundation` epic is #1, the scaffold sub-issue #2, "Reserve a tool" #3, the `[v1.0.0] Release` epic #4 and "Publish v1.0.0" #5.
+On a repository with no issues or pull requests yet, `apply` creates the issues in roadmap order: the `[v0.1.0] Foundation` epic is #1, the scaffold sub-issue #2, "Reserve a tool" #3, "Prepare v0.1.0" #4, the `[v1.0.0] Release` epic #5 and "Prepare v1.0.0" #6.
 
 ## See also
 

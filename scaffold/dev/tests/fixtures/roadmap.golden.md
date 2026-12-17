@@ -6,7 +6,7 @@ Each phase ships runnable, tested, documented software rather than disconnected 
 
 ```mermaid
 flowchart LR
-    M1["v0.1.0 (#1)\nFoundation"] --> M2["v1.0.0 (#4)\nRelease"]
+    M1["v0.1.0 (#1)\nFoundation"] --> M2["v1.0.0 (#5)\nRelease"]
 ```
 
 ---
@@ -18,18 +18,19 @@ flowchart LR
 ### Sub-Issues
 - [#2](https://github.com/octo/demo/issues/2) — Scaffold the repository, dev environment and CI
 - [#3](https://github.com/octo/demo/issues/3) — Reserve a tool
+- [#4](https://github.com/octo/demo/issues/4) — Prepare v0.1.0
 
 ### Exit Criteria
 - A reservation survives a restart.
 
 ---
 
-## Phase 2 — `v1.0.0`: Release ([#4](https://github.com/octo/demo/issues/4))
+## Phase 2 — `v1.0.0`: Release ([#5](https://github.com/octo/demo/issues/5))
 
 **Goal:** Lendwell is ready for a library to rely on.
 
 ### Sub-Issues
-- [#5](https://github.com/octo/demo/issues/5) — Publish v1.0.0
+- [#6](https://github.com/octo/demo/issues/6) — Prepare v1.0.0
 
 ### Exit Criteria
 - A fresh install follows the published guide without help.

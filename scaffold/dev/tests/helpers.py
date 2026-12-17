@@ -30,7 +30,8 @@ DOCS ={"README.md": "README.md", "LICENSE": "LICENSE", "PRODUCT.md": "docs/PRODU
 _WRITE_LINE = re.compile(r"(?m)^.*<!--\s*scaffold:write\b.*$")
 
 LOCK = Lock(1, {"v0.1.0": IssueRef(1, 1001), "scaffold": IssueRef(2, 1002), "reserve": IssueRef(3, 1003),
-                "v1.0.0": IssueRef(4, 1004), "release": IssueRef(5, 1005)})
+                "prepare-v0-1-0": IssueRef(4, 1004), "v1.0.0": IssueRef(5, 1005),
+                "prepare-v1-0-0": IssueRef(6, 1006)})
 REPO = RepoIdentity("octo", "demo", False, "main")
 
 
@@ -88,7 +89,7 @@ def write_valid_docs(p: Paths) -> None:
 
 class AppliedInstance:
     """A mixin for unittest.TestCase: an instance with Gate 2 recorded, the fixture manifest applied to
-    `self.fake`, its files rendered and written, docs pull request #6 open on the fake, and everything staged.
+    `self.fake`, its files rendered and written, docs pull request #7 open on the fake, and everything staged.
 
     Sets self.p, self.m, self.repo, self.fake and self.lock.
     """
@@ -104,5 +105,5 @@ class AppliedInstance:
             main(["record", "gate", "2", "--text", "Approved."], paths=self.p)
         reconcile(client(self.fake), self.m, self.repo, self.p, dry_run=False)
         self.lock = load_lock(self.p); render_all(self.m, self.repo, self.lock, self.p); write_valid_docs(self.p)
-        self.fake.add_pull(6, "docs: establish product spec and roadmap", "docs/first-session")
+        self.fake.add_pull(7, "docs: establish product spec and roadmap", "docs/first-session")
         Git(self.p.root).run("add", "-A")

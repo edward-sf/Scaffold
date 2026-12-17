@@ -11,7 +11,7 @@ from firstsession.state import RepoIdentity
 
 class CheckGitHub(AppliedInstance, unittest.TestCase):
     def res(self, **kw):
-        return {r.id: r for r in check_github(kw.get("gh", client(self.fake)), kw.get("m", self.m), self.repo, kw.get("lock", self.lock), kw.get("unavailable", {}), kw.get("pr", 6),
+        return {r.id: r for r in check_github(kw.get("gh", client(self.fake)), kw.get("m", self.m), self.repo, kw.get("lock", self.lock), kw.get("unavailable", {}), kw.get("pr", 7),
                                                adr_path=kw.get("adr_path", "docs/adr/0001-stack.md"))}
 
     def answer(self, path_prefix, status, data):
@@ -40,9 +40,9 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
         self.assertEqual(self.res(adr_path=None)["G-EPICS"].detail, "no docs/adr/0001-*.md to compare epic bodies against")
 
     def test_a_failed_read_keeps_the_failures_found(self):
-        self.fake.issues[3]["body"] = "edited"; self.fake.refuse.add(("GET", "issues/5"))
+        self.fake.issues[3]["body"] = "edited"; self.fake.refuse.add(("GET", "issues/6"))
         r = self.res()["G-SUB-ISSUES"]
-        self.assertEqual(r.status, Status.FAIL); self.assertIn("#3 has a different body", r.detail); self.assertIn("#5", r.detail)
+        self.assertEqual(r.status, Status.FAIL); self.assertIn("#3 has a different body", r.detail); self.assertIn("#6", r.detail)
         self.fake.refuse.add(("GET", "issues/"))
         lock = dataclasses.replace(self.lock, issues={k: v for k, v in self.lock.issues.items() if k != "v1.0.0"})
         r = self.res(lock=lock)["G-EPICS"]
@@ -148,28 +148,28 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
 
     def test_pr_rules(self):
         self.assertEqual(self.res(pr=None)["G-PR"].status, Status.FAIL)
-        self.fake.pulls[6]["head"]["ref"] = "claude/focused-goodall-ubvycr"
+        self.fake.pulls[7]["head"]["ref"] = "claude/focused-goodall-ubvycr"
         r = self.res()["G-PR"]; self.assertEqual(r.status, Status.FAIL)
-        self.assertIn("git/refs", r.detail); self.assertIn(self.fake.pulls[6]["head"]["sha"], r.detail)
-        self.fake.pulls[6]["head"]["ref"] = "docs/first-session"; self.fake.pulls[6]["title"] = "Add docs"
+        self.assertIn("git/refs", r.detail); self.assertIn(self.fake.pulls[7]["head"]["sha"], r.detail)
+        self.fake.pulls[7]["head"]["ref"] = "docs/first-session"; self.fake.pulls[7]["title"] = "Add docs"
         self.assertEqual(self.res()["G-PR"].status, Status.FAIL)
 
     def test_the_pr_targets_the_default_branch(self):
-        self.fake.pulls[6]["base"]["ref"] = "develop"
+        self.fake.pulls[7]["base"]["ref"] = "develop"
         r = self.res()["G-PR"]
         self.assertEqual((r.status, r.detail), (Status.FAIL, 'the base branch is "develop", not the default branch "main"'))
-        del self.fake.pulls[6]["base"]
+        del self.fake.pulls[7]["base"]
         self.assertEqual(self.res()["G-PR"].status, Status.FAIL)
-        self.repo = RepoIdentity("octo", "demo", False, "develop"); self.fake.pulls[6]["base"] = {"ref": "develop"}
+        self.repo = RepoIdentity("octo", "demo", False, "develop"); self.fake.pulls[7]["base"] = {"ref": "develop"}
         self.assertEqual(self.res()["G-PR"].status, Status.PASS)
 
     def test_pr_details(self):
-        self.fake.pulls[6]["state"] = "closed"
-        r = self.res()["G-PR"]; self.assertEqual(r.status, Status.FAIL); self.assertIn("#6 is closed", r.detail)
-        self.fake.pulls[6]["head"]["ref"] = "claude/x"
+        self.fake.pulls[7]["state"] = "closed"
+        r = self.res()["G-PR"]; self.assertEqual(r.status, Status.FAIL); self.assertIn("#7 is closed", r.detail)
+        self.fake.pulls[7]["head"]["ref"] = "claude/x"
         detail = self.res()["G-PR"].detail
         self.assertIn("gh api -X POST repos/octo/demo/git/refs", detail); self.assertIn("scaffold/first-session record pr <number>", detail)
-        del self.fake.pulls[6]["head"]["sha"]
+        del self.fake.pulls[7]["head"]["sha"]
         detail = self.res()["G-PR"].detail; self.assertNotIn("sha=None", detail); self.assertIn("head commit", detail)
 
 
