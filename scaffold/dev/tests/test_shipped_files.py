@@ -56,19 +56,38 @@ class ShippedFiles(unittest.TestCase):
             self.assertRegex(wf.read_text(), r"(?m)^permissions:", wf.name)
 
     def test_pr_conventions_titles(self):
-        title_script, _ = heredocs((WF / "pr-conventions.yml").read_text())
+        title_script, _, _ = heredocs((WF / "pr-conventions.yml").read_text())
         for ok in ["feat(ingest): add x", "docs: establish product spec", "feat(api)!: drop v0"]:
             self.assertTrue(verdict(title_script, PR_TITLE=ok), ok)
         for bad in ["Add stuff", "feat(Ingest): x", "release: v1", "feat:x"]:
             self.assertFalse(verdict(title_script, PR_TITLE=bad), bad)
 
     def test_pr_conventions_branches(self):
-        _, branch_script = heredocs((WF / "pr-conventions.yml").read_text())
-        for ok in ["feat/8-stripe-adapter", "docs/product-roadmap", "release/v0.1.0",
-                   "dependabot/github_actions/actions/checkout-7"]:
+        _, branch_script, _ = heredocs((WF / "pr-conventions.yml").read_text())
+        for ok in ["feat/8-stripe-adapter", "docs/first-session", "chore/sync-main-v0.3.0", "release/v0.1.0",
+                   "release/v12.0.3", "dependabot/github_actions/actions/checkout-7"]:
             self.assertTrue(verdict(branch_script, HEAD_REF=ok), ok)
-        for bad in ["claude/focused-goodall-ubvycr", "Feat/x", "build/x", "feat/", "main"]:
+        for bad in ["claude/focused-goodall-ubvycr", "Feat/x", "build/x", "feat/", "main", "release/5-publish-v1.0.0",
+                    "release/prepare-v0.2.0", "release/v1.0", "release/v1.0.0-rc.1"]:
             self.assertFalse(verdict(branch_script, HEAD_REF=bad), bad)
+
+    def test_pr_conventions_bases(self):
+        *_, base_script = heredocs((WF / "pr-conventions.yml").read_text())
+        def ok(head, base, template="false"):
+            return verdict(base_script, HEAD_REF=head, BASE_REF=base, DEFAULT_BRANCH="main", IS_TEMPLATE=template)
+        for head, base in [("feat/8-x", "release/v0.1.0"), ("docs/typo", "release/v0.1.0"),
+                           ("chore/sync-main-v0.3.0", "release/v0.3.0"), ("release/v0.1.0", "main"),
+                           ("docs/first-session", "main"), ("dependabot/npm/x", "main")]:
+            self.assertTrue(ok(head, base), (head, base))
+        for head, base in [("feat/8-x", "main"), ("docs/typo", "main"), ("release/v0.1.0", "release/v0.2.0"),
+                           ("docs/first-session", "release/v0.1.0"), ("feat/8-x", "release/next")]:
+            self.assertFalse(ok(head, base), (head, base))
+        self.assertTrue(ok("feat/8-x", "main", template="true"))          # Scaffold's own pull requests
+
+    def test_secret_scan_runs_on_release_branches(self):
+        text = (WF / "secret-scan.yml").read_text()
+        self.assertRegex(text, r'pull_request:\n\s+branches: \[main, "release/\*\*"\]')
+        self.assertRegex(text, r"push:\n\s+branches: \[main\]")
 
     def test_required_check_names_exist_as_jobs(self):
         self.assertIn("name: PR Conventions", (WF / "pr-conventions.yml").read_text())
