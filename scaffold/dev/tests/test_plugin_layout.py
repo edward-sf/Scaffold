@@ -66,7 +66,8 @@ class PluginLayout(unittest.TestCase):
         self.assertIn("the last scaffold review on each of those pull requests leaves nothing to fix now", text)
         self.assertIn("the last audit round in the release record is clean and ran on the head commit", text)
         self.assertIn("the epic has no open sub-issue", text)
-        self.assertIn("The three skills are still to come.", text)
+        self.assertIn("- `scaffold:leg`: start, resume or carry on one leg of a release", text)
+        self.assertNotIn("The three skills are still to come.", text)
         self.assertNotRegex(text, r"`leg` subcommand .{0,40}still to come")
         self.assertNotIn("neither is `scaffold-check`", text)
 
@@ -75,6 +76,42 @@ class PluginLayout(unittest.TestCase):
         line = next(l for l in text.splitlines() if l.startswith("- `superpowers`"))
         self.assertIn("`claude-plugins-official`", line)
         self.assertNotIn("superpowers-marketplace", text)
+
+    def test_the_leg_skill_and_its_parts(self):
+        leg = ROOT / "plugin/skills/leg"
+        skill = (leg / "SKILL.md").read_text()
+        self.assertRegex(skill, r"(?m)^name: leg$")
+        for part in ("implementer-brief.md", "reviewer-prompt.md", "auditor-prompt.md", "vulnerabilities.md",
+                     "release-record.md", "commands.md"):
+            self.assertTrue((leg / part).is_file(), part)
+            self.assertIn(part, skill)
+        for phrase in ["scaffold-check conventions", "scaffold-check leg", "Workflow conventions: Scaffold 2"]:
+            self.assertIn(phrase, skill, phrase)
+        self.assertIn("<!-- scaffold:review round=N fix-now=K -->", (leg / "reviewer-prompt.md").read_text())
+        self.assertIn("| Round | Commit | Must fix | Should fix | Nice to have | Left out | Clean |",
+                      (leg / "release-record.md").read_text())
+        tests = (ROOT / "scaffold/dev/skill-tests/leg.md").read_text()
+        for n in range(1, 10):
+            self.assertRegex(tests, rf"(?m)^## L{n}\b")
+
+    def test_only_a_skill_file_names_the_paths_claude_code_fills_in(self):
+        """Claude Code replaces ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_SKILL_DIR} only in a SKILL.md's body; in any other
+        file under plugin/skills/ they would reach an agent as they are."""
+        files = [f for f in (ROOT / "plugin/skills").rglob("*") if f.is_file() and f.name != "SKILL.md"]
+        self.assertTrue(files, "no part file under plugin/skills/ to scan")
+        for f in files:
+            for variable in ("${CLAUDE_PLUGIN_ROOT}", "${CLAUDE_SKILL_DIR}"):
+                self.assertNotIn(variable, f.read_text(), f"{f.relative_to(ROOT)} names {variable}")
+
+    def test_the_skills_reach_github_only_through_rest_and_git(self):
+        """A cloud session refuses `gh pr` and `gh issue` and allows `gh api`; REST cannot mark a pull request ready,
+        so `gh pr ready` is the one exception."""
+        files = [f for f in (ROOT / "plugin/skills").rglob("*.md") if f.is_file()]
+        self.assertTrue(files, "no skill file under plugin/skills/ to scan")
+        for f in files:
+            found = [line.strip() for line in f.read_text().splitlines()
+                     if re.search(r"gh pr (?!ready\b)|gh issue ", line)]
+            self.assertEqual(found, [], f"{f.relative_to(ROOT)} reaches GitHub through gh pr or gh issue")
 
     def test_an_instance_holds_none_of_it(self):
         with tempfile.TemporaryDirectory() as tmp:

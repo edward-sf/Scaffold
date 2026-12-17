@@ -16,13 +16,14 @@ It works with workflow conventions version 2: the repository's `AGENTS.md` holds
 - `L-AUDIT`: the last audit round in the release record is clean and ran on the head commit.
 - `L-RELEASE-TIER`: each check the release tier names has completed with `success` on the head commit.
 
-It takes the same options as `conventions` and exits the same way. The three skills are still to come.
+It takes the same options as `conventions` and exits the same way. Run it from the repository's root; if it says it cannot tell the repository, pass `--repo OWNER/NAME`.
 
 ## Skills
 
-These skills are still to come. They arrive in later releases of the plugin.
+- `scaffold:leg`: start, resume or carry on one leg of a release, from cutting the release branch to a release pull request marked ready for the owner to merge.
 
-- `scaffold:leg`: run one leg of a release.
+Still to come, in later releases of the plugin:
+
 - `scaffold:release`: the steps after the owner's merge.
 - `scaffold:design-foundation`: set the design foundation.
 

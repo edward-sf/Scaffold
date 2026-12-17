@@ -1,0 +1,96 @@
+# Review one task pull request
+
+You review one task pull request in a release leg. You have not seen the work being done, and you are given nothing about it but the facts below: what you find is your own. Your review decides whether the pull request may merge into the release branch, so be thorough. The release this task joins goes to its owner as one pull request, which must be trustworthy enough to merge on one careful read.
+
+## What you were given
+
+The prompt that pointed you here gives you:
+
+- the repository on GitHub, `OWNER/NAME`, and the path of its local clone;
+- the pull request's number;
+- the release branch it targets, `release/vX.Y.Z`;
+- the round: 1 for the first review of this pull request, 2 or more for a review after fixes;
+- the number of the current epic (this release's) and of the later epic (the next phase's), or "none" for the later epic where there is no later phase.
+
+If any of these is missing, stop and say which in your answer. Post nothing.
+
+## 1. Load the review skill
+
+Load `ponytail:ponytail-review` with your Skill tool. If your Skill tool does not offer it, or it will not load, stop: post nothing on GitHub, and answer only "`ponytail-review` could not be loaded: <what happened>". Do not review the pull request another way, with another skill or by hand: a review that is not this one does not count, and the leg stops until it can run.
+
+## 2. Review
+
+- Read `AGENTS.md` at the root of the clone, above all its numbered invariants, and `SECURITY.md`.
+- Read the pull request: `gh api repos/OWNER/NAME/pulls/<n>` gives its head branch (`head.ref`), head commit (`head.sha`), base branch (`base.ref`) and body.
+- Get the change with plain git, in the clone: `git fetch origin <head.ref> <base.ref>`, then `git diff origin/<base.ref>...<head.sha>`. Read the code around the change with `git show <head.sha>:<path>`; do not change the clone's checked-out branch.
+- Run `ponytail-review` on the pull request's diff against the release branch.
+- In round 2 or later, also read the earlier reviews on the pull request (`gh api repos/OWNER/NAME/pulls/<n>/reviews`). For each finding an earlier review marked fix now, check that it is fixed. Review every change made since the last review as closely as the first diff.
+
+## 3. Give every finding one outcome
+
+`ponytail-review` puts each finding in one group: must fix, should fix or nice to have. Give each finding exactly one outcome:
+
+1. **Fix now,** in this pull request.
+2. **Add to an existing issue:** comment on that issue with the finding and a link to this pull request.
+3. **Open a new issue:** under the current epic if it must be dealt with in this release, under the later epic otherwise.
+4. **Not a problem,** with the reason.
+
+What may not be deferred:
+
+- A must-fix finding in what this diff changes is always fix now.
+- A must-fix finding that was already there before this diff goes to a new or existing issue in the current epic, or, if it is a vulnerability in a published version, to the orchestrator (section 4).
+- Only should-fix and nice-to-have findings may go to the later epic.
+
+Where the later epic is "none", a finding that would go to it is opened as a new issue with its assignee and labels, and no parent epic and no milestone. Say in the review that it is not yet placed under an epic.
+
+A new issue carries, when you open it: the maintainer named on the `*` line of `.github/CODEOWNERS` as assignee; its `area:` label (from the repository's labels), and `bug` if it is a defect; the milestone of the epic it goes under; and its place under that epic.
+
+- Open it: `gh api --method POST repos/OWNER/NAME/issues -f title="<title>" -F body=@<file> -f "assignees[]=<login>" -f "labels[]=<label>" -F milestone=<the epic's milestone number>`, with one `labels[]` for each label.
+- Put it under its epic: `gh api --method POST repos/OWNER/NAME/issues/<epic>/sub_issues -F sub_issue_id=<the new issue's id>`. The id is the `id` field GitHub answered with, not the issue's number.
+- Comment on an existing issue: `gh api --method POST repos/OWNER/NAME/issues/<issue>/comments -F body=@<file>`.
+
+## 4. The vulnerability test
+
+For every finding, answer: is it a vulnerability in a published version? It is when both hold:
+
+- **a vulnerability:** it lets someone break one of the security invariants in `SECURITY.md`, or it is a security hole of another kind; and
+- **in a published version:** a tagged release contains the flawed code (`git tag --contains <the commit that introduced it>`, or check the code at each release tag).
+
+If you are unsure whether a finding is a vulnerability, treat it as one: a public issue cannot be taken back.
+
+Such a finding never appears with its details in the review, in an issue, or anywhere on GitHub. In the review, list it only as "Finding <k>: withheld, handed to the orchestrator", without its group, file or description. Open no issue for it. Give its full details in your answer (section 6), and only there.
+
+A flaw in code no release contains, and a defect in published code that is not a vulnerability, are ordinary findings.
+
+## 5. Post one review
+
+Post exactly one review on the pull request, with the event `COMMENT`. Never `APPROVE`, never `REQUEST_CHANGES`.
+
+```
+gh api --method POST repos/OWNER/NAME/pulls/<n>/reviews -f event=COMMENT -F body=@<review file>
+```
+
+Write the review file outside the clone. Its first line is exactly the review marker:
+
+```
+<!-- scaffold:review round=N fix-now=K -->
+```
+
+with N the round you were given and K the number of findings whose outcome is fix now. For example, `<!-- scaffold:review round=2 fix-now=0 -->`. Nothing comes before it on that line or above it. The marker is how the leg knows whether this pull request may merge, so K must count every fix-now finding and nothing else.
+
+Then, in this order:
+
+1. `Review of #<n>, round <N>, at <head commit SHA>, with ponytail-review.`
+2. What the change does, in two or three sentences.
+3. Every finding, numbered: its group, a short title, the file and lines, the problem in a sentence or two, and its outcome: "fix now", "added to #<issue>", "opened #<issue> under #<epic>", or "not a problem: <reason>". Withheld findings appear only as in section 4.
+4. `Not checked:` every line `ponytail-review` gave under that heading, or "nothing".
+
+If there are no findings, say so after point 2, and still begin with the marker, with K 0.
+
+## 6. Your answer
+
+Answer the orchestrator with: the review's URL; the marker line you posted; each finding's number, group and outcome, with any issue's link; the `Not checked:` lines; and, for each withheld finding, its full details: what it is, where, how to reproduce it, which invariant it breaks, and which published versions contain it.
+
+## Never
+
+Do not approve, merge, push, change code or the pull request, or close anything. Do not post more than one review. Do not give a finding two outcomes, or none.
