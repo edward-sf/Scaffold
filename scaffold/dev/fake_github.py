@@ -34,6 +34,9 @@ REVIEW_STATES = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", 
 GIT_IDENTITY = {"GIT_AUTHOR_NAME": "GitHub", "GIT_AUTHOR_EMAIL": "noreply@github.com",
                 "GIT_COMMITTER_NAME": "GitHub", "GIT_COMMITTER_EMAIL": "noreply@github.com"}
 NOT_MERGEABLE = (405, {"message": "Pull Request is not mergeable"})
+# GitHub's closing keywords, as its documentation lists them, then `#n` or `owner/repo#n`.
+_CLOSING = re.compile(r"(?<![\w-])(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?\s+(?:([\w.-]+/[\w.-]+))?#([0-9]+)\b",
+                      re.IGNORECASE)
 MERGED_AT = "2026-01-01T00:00:00Z"      # every merge and every submitted review is stamped with this: the fake has no clock
 
 
@@ -548,8 +551,18 @@ class FakeGitHub:
                 return 405, {"message": refused}
             pull["merge_commit_sha"] = sha
         pull["state"], pull["merged_at"] = "closed", MERGED_AT
+        if pull["base"]["ref"] == self.repo_settings["default_branch"]:
+            self._close_named_issues(pull.get("body") or "")
         self.merges.append((pull["number"], pull["base"]["ref"], method))
         return 200, {"sha": sha, "merged": True, "message": "Pull Request successfully merged"}
+
+    def _close_named_issues(self, body: str) -> None:
+        """A merge into the default branch closes each issue of this repository that the body names with a closing
+        keyword, as GitHub does; a merge into any other branch closes nothing."""
+        for repo, number in _CLOSING.findall(body):
+            issue = self.issues.get(int(number))
+            if issue is not None and repo.lower() in ("", f"{self.owner}/{self.repo}".lower()):
+                issue["state"], issue["state_reason"] = "closed", "completed"
 
     def _pull_reviews(self, tail: list[str], method: str, body: dict, query: dict) -> tuple[int, Any]:
         if tail[1] != "reviews" or _int(tail[0]) not in self.pulls:

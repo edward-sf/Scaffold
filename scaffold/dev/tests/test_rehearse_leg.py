@@ -370,6 +370,39 @@ class Refusals(LegCase):
         self.assertEqual(other["base"]["ref"], "main")
 
 
+class ClosingKeywords(LegCase):
+    def epic_and_sub(self):
+        state = self.state()
+        epic = next(n for n, i in state.issues.items() if i["title"] == EPIC_TITLE)
+        return epic, next(n for n in state.sub_issues[epic] if state.issues[n]["state"] == "open")
+
+    def test_a_merge_into_the_default_branch_closes_the_issues_its_body_names(self):
+        epic, sub = self.epic_and_sub()
+        self.git("push", "-q", "origin", "main:refs/heads/release/v0.1.0")
+        self.push_branch("feat/2-task", "release/v0.1.0")
+        task = self.open_pull("feat/2-task", "release/v0.1.0", "feat: task", "-f", f"body=Closes #{sub}")["number"]
+        self.api("PUT", f"pulls/{task}/merge", "-f", "merge_method=squash")
+        self.assertEqual(self.state().issues[sub]["state"], "open")          # not the default branch: nothing closes
+        release = self.open_pull("release/v0.1.0", "main", "chore(devops): release v0.1.0",
+                                 "-f", f"body=Closes #{epic}\n\nSee also #{sub}, fixes {sub}.")["number"]
+        self.gh("pr", "ready", str(release))
+        self.api("PUT", f"pulls/{release}/merge", "-f", "merge_method=merge")
+        issues = self.state().issues
+        self.assertEqual((issues[epic]["state"], issues[epic]["state_reason"]), ("closed", "completed"))
+        self.assertEqual(issues[sub]["state"], "open")                       # "#n" alone, and "fixes n", name nothing
+
+    def test_every_keyword_and_the_full_reference_close_and_a_refs_does_not(self):
+        epic, sub = self.epic_and_sub()
+        others = [n for n, i in self.state().issues.items() if i["state"] == "open" and n not in (epic, sub)][:2]
+        self.push_branch("docs/2-note", "main")
+        body = f"Refs #{sub}\nResolves: #{epic}\nfixed octo/demo#{others[0]}\ncloses other/repo#{others[1]}"
+        number = self.open_pull("docs/2-note", "main", "docs: note", "-f", f"body={body}")["number"]
+        self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=merge")
+        issues = self.state().issues
+        self.assertEqual([issues[n]["state"] for n in (epic, sub, others[0], others[1])],
+                         ["closed", "open", "closed", "open"])
+
+
 class Calls(LegCase):
     """The calls of a leg that the stand-in had to learn."""
 
