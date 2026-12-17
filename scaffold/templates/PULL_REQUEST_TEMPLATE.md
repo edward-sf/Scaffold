@@ -2,7 +2,7 @@
 <!-- Briefly describe what this PR changes and why. -->
 
 ## Linked Issue
-<!-- Use `Closes #<number>` for the sub-issue this PR completes, or `Refs #<number>` if a later PR will complete it. -->
+<!-- A task PR targets the release branch, `release/vX.Y.Z`, not `main`. Use `Closes #<number>` for the sub-issue this PR completes, or `Refs #<number>` if a later PR will complete it; the keyword records which sub-issue the PR completes. -->
 Closes #
 
 ## Type of Change
