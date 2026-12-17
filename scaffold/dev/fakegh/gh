@@ -47,7 +47,9 @@ class Call:
 
 def parse(args: list[str]) -> Call:
     if args[:1] != ["api"]:
-        raise Refused(f"only `gh api` and `gh pr ready` are supported, not `{' '.join(['gh', *args[:1]])}`")
+        # `gh pr` is named with its subcommand, since `gh pr ready` is supported.
+        rejected = " ".join(["gh", *args[:2 if args[:1] == ["pr"] else 1]])
+        raise Refused(f"`{rejected}` is not supported; only `gh api` and `gh pr ready <number>` are")
     call, paths, rest = Call(""), [], iter(args[1:])
     for arg in rest:
         if not arg.startswith("-") or arg == "-":
@@ -160,8 +162,10 @@ def load(state_file: str | None) -> FakeGitHub:
 def pr_ready(args: list[str], state_file: str | None) -> int:
     """`gh pr ready <number>`: the pull request stops being a draft. No flag is supported."""
     number = args[0] if len(args) == 1 and args[0].isdecimal() else None
+    if not args:
+        raise Refused("gh pr ready needs a pull request number")
     if number is None:
-        raise Refused("pr ready takes one pull request number and no options")
+        raise Refused(f"gh pr ready takes one pull request number and no options, not `{' '.join(args)}`")
     fake = load(state_file)
     pull = fake.pulls.get(int(number))
     if pull is None:

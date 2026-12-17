@@ -148,6 +148,15 @@ class PrReady(ShimCase):
                 self.assertEqual((done.returncode, done.stdout), (2, ""))
                 self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
 
+    def test_each_refusal_names_what_was_rejected(self):
+        for argv, said in ((["pr", "merge", "9"], "`gh pr merge` is not supported; only `gh api` and `gh pr ready <number>` are"),
+                           (["issue", "list"], "`gh issue` is not supported; only `gh api` and `gh pr ready <number>` are"),
+                           (["pr", "ready"], "gh pr ready needs a pull request number"),
+                           (["pr", "ready", "9", "--undo"], "gh pr ready takes one pull request number and no options, not `9 --undo`")):
+            with self.subTest(argv=argv):
+                done = self.gh(*argv)
+                self.assertEqual(done.stderr, f"fake gh: {said}\n")
+
 
 class PrSpecCommands(ShimCase):
     """The `gh api` commands of specs/pr.md, as an agent or the owner would type them."""
