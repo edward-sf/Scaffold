@@ -1,3 +1,4 @@
+import copy
 import dataclasses
 import unittest
 
@@ -65,7 +66,7 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
         r = self.res(gh=None, m=None)
         self.assertEqual({id for id, x in r.items() if x.detail == "the roadmap manifest is missing or invalid; "
                                                                    "run scaffold/first-session plan to see why"},
-                         {"G-LABELS", "G-MILESTONE", "G-EPICS", "G-SUB-ISSUES", "G-RULESET"})
+                         {"G-LABELS", "G-MILESTONE", "G-EPICS", "G-SUB-ISSUES", "G-RULESET", "G-RULESET-RELEASE"})
 
     def test_unreadable_repository(self):
         self.fake.refuse.add(("GET", ""))
@@ -79,6 +80,46 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
     def test_ruleset_detail_names_what_is_missing(self):
         self.fake.rulesets[1]["rules"] = [r for r in self.fake.rulesets[1]["rules"] if r["type"] != "non_fast_forward"]
         r = self.res()["G-RULESET"]; self.assertEqual(r.status, Status.FAIL); self.assertIn("non_fast_forward", r.detail)
+
+    def release(self): return next(r for r in self.fake.rulesets.values() if r["name"] == "Protect release branches")
+
+    def main_rs(self): return next(r for r in self.fake.rulesets.values() if r["name"] == "Protect main")
+
+    def test_the_release_ruleset_is_checked(self):
+        self.assertEqual(self.res()["G-RULESET-RELEASE"].status, Status.PASS)
+        cases = {
+            "no non_fast_forward rule": lambda r: r["rules"].pop(0),
+            "has a deletion rule": lambda r: r["rules"].append({"type": "deletion"}),
+            "does not include refs/heads/release/*": lambda r: r["conditions"]["ref_name"].update(include=["~DEFAULT_BRANCH"]),
+            "allows the merge methods": lambda r: r["rules"][1]["parameters"].update(allowed_merge_methods=["rebase"]),
+            "enforced when the branch is created": lambda r: r["rules"][2]["parameters"].update(do_not_enforce_on_create=False),
+        }
+        for expected, edit in cases.items():
+            with self.subTest(expected):
+                saved = copy.deepcopy(self.release()); edit(self.release())
+                r = self.res()["G-RULESET-RELEASE"]
+                self.assertEqual(r.status, Status.FAIL); self.assertIn(expected, r.detail)
+                self.fake.rulesets[saved["id"]] = saved
+
+    def test_main_takes_merge_commits_only_and_no_linear_history(self):
+        self.assertEqual(self.res()["G-RULESET"].status, Status.PASS)
+        pull = next(r for r in self.main_rs()["rules"] if r["type"] == "pull_request")
+        pull["parameters"]["allowed_merge_methods"] = ["squash", "merge"]
+        self.assertIn("allows the merge methods", self.res()["G-RULESET"].detail)
+
+    def test_a_release_ruleset_not_available_does_not_fail(self):
+        del self.fake.rulesets[self.release()["id"]]
+        r = self.res(unavailable={"G-RULESET-RELEASE": "Upgrade to GitHub Pro"})["G-RULESET-RELEASE"]
+        self.assertEqual((r.status, r.detail), (Status.NOT_AVAILABLE, "Upgrade to GitHub Pro"))
+
+    def test_an_unassigned_issue_fails(self):
+        self.fake.issues[3]["assignees"] = []
+        r = self.res()["G-SUB-ISSUES"]
+        self.assertEqual(r.status, Status.FAIL); self.assertIn("#3 is not assigned to octo-maintainer", r.detail)
+
+    def test_the_docs_branch_is_exactly_docs_first_session(self):
+        self.fake.pulls[7]["head"]["ref"] = "docs/roadmap"
+        self.assertEqual(self.res(pr=7)["G-PR"].status, Status.FAIL)
 
     def test_ruleset_excluding_the_default_branch_fails(self):
         self.fake.rulesets[1]["conditions"]["ref_name"]["exclude"] = ["refs/heads/main"]

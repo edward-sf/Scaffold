@@ -39,6 +39,7 @@ DELIVERABLES: tuple[Deliverable, ...] = (
     Deliverable("G-SUB-ISSUES", "Sub-issues", "github"),
     Deliverable("G-SCAFFOLD-ISSUE", "Scaffold sub-issue", "github"),
     Deliverable("G-RULESET", "Protect main ruleset", "github"),
+    Deliverable("G-RULESET-RELEASE", "Protect release branches ruleset", "github"),
     Deliverable("G-MERGE-SETTINGS", "Merge settings", "github"),
     Deliverable("G-SECRET-SCANNING", "Secret scanning", "github"),
     Deliverable("G-PUSH-PROTECTION", "Push protection", "github"),
@@ -50,8 +51,9 @@ DELIVERABLES: tuple[Deliverable, ...] = (
 
 # The repository settings the owner may confirm when the credential in use cannot read them. Nothing else can
 # be confirmed: an unverified item outside this list must be read.
-CONFIRMABLE: tuple[str, ...] = ("G-RULESET", "G-MERGE-SETTINGS", "G-SECRET-SCANNING", "G-PUSH-PROTECTION",
-                                "G-DEPENDABOT-ALERTS", "G-DEPENDABOT-UPDATES", "G-VULN-REPORTING")
+CONFIRMABLE: tuple[str, ...] = ("G-RULESET", "G-RULESET-RELEASE", "G-MERGE-SETTINGS", "G-SECRET-SCANNING",
+                                "G-PUSH-PROTECTION", "G-DEPENDABOT-ALERTS", "G-DEPENDABOT-UPDATES",
+                                "G-VULN-REPORTING")
 
 _BY_ID = {d.id: d for d in DELIVERABLES}
 

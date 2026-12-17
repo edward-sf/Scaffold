@@ -15,7 +15,7 @@ from firstsession.paths import Paths
 
 DEV = Path(__file__).resolve().parents[1]
 TITLE = "docs: establish product spec and roadmap"
-SUMMARY = "Summary: 35 passed, 0 failed, 0 not available, 0 unverified, 0 confirmed by owner"
+SUMMARY = "Summary: 36 passed, 0 failed, 0 not available, 0 unverified, 0 confirmed by owner"
 TOKENS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
 NO_GIT_CONFIG = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
 

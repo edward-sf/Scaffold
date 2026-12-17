@@ -28,6 +28,11 @@ Lendwell is one Django service backed by PostgreSQL.
 
 ## 4. Git, Branch and Pull Request Workflow
 
+Workflow conventions: Scaffold 2
+
+- **Task tier:** `PR Conventions`, `Secret scan`
+- **Release tier:** `PR Conventions`, `Secret scan`
+
 - Each sub-issue owns one branch named `<type>/<issue-number>-<short-kebab-summary>`. No branch carries work for two issues.
 - Each pull request addresses exactly one sub-issue. The pull request that completes it uses `Closes #<number>`; when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`.
 - Pull request titles follow Conventional Commits, as `CONTRIBUTING.md` describes.

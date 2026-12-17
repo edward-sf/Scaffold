@@ -13,6 +13,7 @@ from enum import Enum
 from functools import cached_property
 
 from firstsession.deliverables import DELIVERABLES
+from firstsession.desired import REQUIRED_CHECKS
 from firstsession.manifest import Manifest
 from firstsession.markers import find_markers, fixed_chunks, strip_banner
 from firstsession.paths import Paths
@@ -43,6 +44,7 @@ _RENDER = "run: scaffold/first-session render"
 _HYGIENE = (".editorconfig", ".gitattributes", ".gitignore")
 _WORKFLOWS = ("pr-conventions.yml", "secret-scan.yml", "codeql.yml", "first-session.yml")
 _AGENT_POINTERS = ("docs/PRODUCT.md", "docs/ROADMAP.md", "docs/adr/", "CONTRIBUTING.md", "SECURITY.md")
+_CONVENTIONS_LINE = "Workflow conventions: Scaffold 2"
 _ADR_HEADER = ("Status", "Date", "Decision")
 _LINK = re.compile(r"https?://")
 _HEADING_LINE = re.compile(r" {0,3}#{1,6}(?:[ \t]|$)")
@@ -208,7 +210,30 @@ class _Checker:
         absent = [pointer for pointer in _AGENT_POINTERS if pointer not in body]
         if absent:
             problems.append(f"does not mention: {', '.join(absent)}")
-        return _verdict(problems)
+        return _verdict(problems + self.conventions(body))
+
+    @staticmethod
+    def conventions(body: str) -> list[str]:
+        """What the guide lacks of the workflow conventions line and the two tier lines, outside fenced code."""
+        lines, fence = [], ""
+        for line in body.splitlines():
+            marker = re.match(r" {0,3}(`{3,}|~{3,})", line)
+            if fence:
+                if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence):
+                    fence = ""
+            elif marker:
+                fence = marker.group(1)
+            else:
+                lines.append(line)
+        problems = [] if _CONVENTIONS_LINE in lines else [f'no line "{_CONVENTIONS_LINE}"']
+        for tier in ("task", "release"):
+            line = next((x for x in lines if x.startswith(f"- **{tier.capitalize()} tier:**")), None)
+            if line is None:
+                problems.append(f"no {tier} tier line")
+            else:
+                problems += [f"the {tier} tier does not name `{job}`" for job in REQUIRED_CHECKS
+                             if f"`{job}`" not in line]
+        return problems
 
     def claude(self, rel: str) -> _Verdict:
         text = self.text(rel)

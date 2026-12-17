@@ -193,7 +193,8 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
         self.fake.refuse |= {("POST", "rulesets"), ("PATCH", ""), ("PUT", "vulnerability-alerts"),
                              ("PUT", "automated-security-fixes"), ("GET", "code-scanning")}
         save_repo(self.p, RepoIdentity("octo", "demo", True, "main"))
-        declined = {"G-RULESET": RULESETS_NEED_A_PLAN, "G-SECRET-SCANNING": NO_SECRET_SCANNING,
+        declined = {"G-RULESET": RULESETS_NEED_A_PLAN, "G-RULESET-RELEASE": RULESETS_NEED_A_PLAN,
+                    "G-SECRET-SCANNING": NO_SECRET_SCANNING,
                     "G-PUSH-PROTECTION": NO_SECRET_SCANNING, "F-CODEQL": NO_CODE_SCANNING}
         with captured() as (out, _):
             self.assertEqual(main(["apply"], paths=self.p, runner=self.fake.runner), 0)

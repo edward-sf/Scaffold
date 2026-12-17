@@ -15,8 +15,8 @@ from typing import Callable
 from firstsession.apply import SETTINGS_ITEMS, VULN_REPORTING_PRIVATE
 from firstsession.check_files import NO_MANIFEST, Result, Status
 from firstsession.deliverables import CONFIRMABLE, DELIVERABLES
-from firstsession.desired import (MERGE_SETTINGS, MILESTONE_TITLE, REQUIRED_CHECKS, RULESET_NAME, epic_body,
-                                  epic_labels, epic_title, issue_body, issue_labels, labels)
+from firstsession.desired import (MERGE_SETTINGS, MILESTONE_TITLE, RELEASE_RULESET_NAME, REQUIRED_CHECKS,
+                                  RULESET_NAME, epic_body, epic_labels, epic_title, issue_body, issue_labels, labels)
 from firstsession.github import GhError, GhMissing, GitHub, Response
 from firstsession.manifest import Manifest
 from firstsession.state import Approval, Approvals, IssueRef, Lock, RepoIdentity
@@ -35,7 +35,7 @@ _BRANCH_STEP = ('head branch "{ref}" does not conform; the owner can create a co
 _BRANCH_STEP_NO_SHA = ('head branch "{ref}" does not conform, and GitHub did not return its head commit; the owner '
                        "can create a branch named docs/first-session from it and open the pull request from "
                        "docs/first-session, " + _RECORD_PR)
-_DOCS_BRANCH = re.compile(r"docs/[a-z0-9][a-z0-9._-]*")
+_DOCS_BRANCH = re.compile(r"docs/first-session")
 _DOCS_TITLE = re.compile(r"docs(\([a-z0-9._-]+\))?!?: .+")
 _SECURITY = {"G-SECRET-SCANNING": "secret_scanning", "G-PUSH-PROTECTION": "secret_scanning_push_protection",
              "G-DEPENDABOT-UPDATES": "dependabot_security_updates"}
@@ -69,7 +69,7 @@ def check_github(gh: GitHub | None, m: Manifest | None, repo: RepoIdentity, lock
     c = _Checker(gh, m, repo, lock, pr, adr_path, settings, offline)
     checks: dict[str, Callable[[_Findings], _Verdict | None]] = {
         "G-LABELS": c.labels, "G-MILESTONE": c.milestone, "G-EPICS": c.epics, "G-SUB-ISSUES": c.sub_issues,
-        "G-SCAFFOLD-ISSUE": c.scaffold_issue, "G-RULESET": c.ruleset, "G-MERGE-SETTINGS": c.merge_settings,
+        "G-SCAFFOLD-ISSUE": c.scaffold_issue, "G-RULESET": c.ruleset, "G-RULESET-RELEASE": c.release_ruleset, "G-MERGE-SETTINGS": c.merge_settings,
         "G-SECRET-SCANNING": lambda f: c.security(f, "G-SECRET-SCANNING"),
         "G-PUSH-PROTECTION": lambda f: c.security(f, "G-PUSH-PROTECTION"),
         "G-DEPENDABOT-ALERTS": c.dependabot_alerts,
@@ -193,6 +193,9 @@ class _Checker:
             f.fail(f"#{ref.number} has a different title")
         if not is_body(issue.get("body") or ""):
             f.fail(f"#{ref.number} has a different body")
+        maintainer = self.m.project.maintainer
+        if not any((a.get("login") or "").lower() == maintainer.lower() for a in issue.get("assignees") or []):
+            f.fail(f"#{ref.number} is not assigned to {maintainer}")
         if (issue.get("milestone") or {}).get("number") != self.lock.milestone:
             f.fail(f"#{ref.number} is not in milestone {MILESTONE_TITLE}")
         names = {label.get("name") for label in issue.get("labels") or []}
@@ -280,29 +283,47 @@ class _Checker:
     # -- the settings side ---------------------------------------------------
 
     def ruleset(self, f: _Findings) -> None:
+        self.check_ruleset(f, RULESET_NAME, self.ruleset_gap)
+
+    def release_ruleset(self, f: _Findings) -> None:
+        self.check_ruleset(f, RELEASE_RULESET_NAME, self.release_ruleset_gap)
+
+    def check_ruleset(self, f: _Findings, name: str, gap_of: Callable[[dict], str]) -> None:
         if self.m is None:
             f.fail(_NO_MANIFEST)
             return
         listed = self.read(f, "the rulesets", "rulesets", every_page=True)      # "none" is 200 [], not 404
         if listed is None:
             return
-        named = [r for r in listed.data if r.get("name") == RULESET_NAME]
+        named = [r for r in listed.data if r.get("name") == name]
         if not named:
-            f.fail(f'no ruleset named "{RULESET_NAME}"')
+            f.fail(f'no ruleset named "{name}"')
             return
         ruleset_id = min(named, key=lambda r: r["id"])["id"]
         stored = self.read(f, f"ruleset {ruleset_id}", f"rulesets/{ruleset_id}")
         if stored is None:
             return
-        gap = self.ruleset_gap(stored.data, self.m.project.required_approvals)
+        gap = gap_of(stored.data)
         if gap:
             f.wrong(gap)
 
-    def ruleset_gap(self, r: dict, approvals: int) -> str:
-        """The first thing the ruleset lacks, or ""."""
+    @staticmethod
+    def _rules(r: dict) -> dict[str, dict]:
         rules: dict[str, dict] = {}
         for rule in r.get("rules") or []:
             rules.setdefault(rule.get("type"), rule.get("parameters") or {})
+        return rules
+
+    @staticmethod
+    def _merge_methods_gap(review: dict, wanted: set[str], words: str) -> tuple[bool, str]:
+        found = review.get("allowed_merge_methods")
+        return (found is not None and set(found) == wanted,
+                f"the pull_request rule allows the merge methods {json.dumps(found)}, not {words}")
+
+    def ruleset_gap(self, r: dict) -> str:
+        """The first thing the Protect main ruleset lacks, or ""."""
+        approvals = self.m.project.required_approvals
+        rules = self._rules(r)
         ref_name = (r.get("conditions") or {}).get("ref_name") or {}
         default_branch = {"~DEFAULT_BRANCH", f"refs/heads/{self.repo.default_branch}"}
         review, checks = rules.get("pull_request", {}), rules.get("required_status_checks", {})
@@ -318,9 +339,34 @@ class _Checker:
             (review.get("required_review_thread_resolution") is True,
              "the pull_request rule does not require conversation resolution"),
             (count == approvals, f"the pull_request rule's required approval count is {count}, not {approvals}"),
+            self._merge_methods_gap(review, {"merge"}, "merge"),
             ("required_status_checks" in rules, "no required_status_checks rule"),
             (checks.get("strict_required_status_checks_policy") is True,
              "the required_status_checks rule is not strict"),
+            *((context in contexts, f'the required_status_checks rule does not require "{context}"')
+              for context in REQUIRED_CHECKS)]
+        return next((what for met, what in requirements if not met), "")
+
+    def release_ruleset_gap(self, r: dict) -> str:
+        """The first thing the Protect release branches ruleset lacks, or ""."""
+        rules = self._rules(r)
+        ref_name = (r.get("conditions") or {}).get("ref_name") or {}
+        review, checks = rules.get("pull_request", {}), rules.get("required_status_checks", {})
+        contexts = {c.get("context") for c in checks.get("required_status_checks") or []}
+        count = review.get("required_approving_review_count")
+        requirements = [
+            (r.get("enforcement") == "active", f'not active (enforcement is "{r.get("enforcement")}")'),
+            ("refs/heads/release/*" in (ref_name.get("include") or []), "does not include refs/heads/release/*"),
+            ("non_fast_forward" in rules, "no non_fast_forward rule"),
+            ("deletion" not in rules, "has a deletion rule, so GitHub cannot delete a merged release branch"),
+            ("pull_request" in rules, "no pull_request rule"),
+            (count == 0, f"the pull_request rule's required approval count is {count}, not 0"),
+            self._merge_methods_gap(review, {"squash", "merge"}, "squash and merge"),
+            ("required_status_checks" in rules, "no required_status_checks rule"),
+            (checks.get("strict_required_status_checks_policy") is True,
+             "the required_status_checks rule is not strict"),
+            (checks.get("do_not_enforce_on_create") is True,
+             "the required_status_checks rule is enforced when the branch is created"),
             *((context in contexts, f'the required_status_checks rule does not require "{context}"')
               for context in REQUIRED_CHECKS)]
         return next((what for met, what in requirements if not met), "")

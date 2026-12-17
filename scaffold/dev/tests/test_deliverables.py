@@ -10,7 +10,7 @@ from firstsession.desired import MERGE_SETTINGS
 class Registry(unittest.TestCase):
     def test_ids_are_unique_and_grouped(self):
         ids = [d.id for d in DELIVERABLES]
-        self.assertEqual(len(ids), 35); self.assertEqual(len(set(ids)), 35)
+        self.assertEqual(len(ids), 36); self.assertEqual(len(set(ids)), 36)
         for d in DELIVERABLES:
             self.assertEqual(d.group, {"P": "process", "F": "files", "G": "github"}[d.id[0]])
 

@@ -198,7 +198,7 @@ def args_record(p: argparse.ArgumentParser) -> None:
     kinds = p.add_subparsers(dest="kind", required=True, metavar="{gate,confirm,unavailable,pr}")
     gate = kinds.add_parser("gate", help="record the owner's approval of Gate 1 or Gate 2")
     gate.add_argument("gate", choices=["1", "2"])
-    confirm = kinds.add_parser("confirm", help="record the owner's confirmation that one of the seven repository "
+    confirm = kinds.add_parser("confirm", help="record the owner's confirmation that one of the eight repository "
                                                "settings is on, when the check cannot read it")
     confirm.add_argument("id", metavar="ID", help=f"one of: {', '.join(CONFIRMABLE)}")
     for sub in (gate, confirm):

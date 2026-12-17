@@ -152,5 +152,17 @@ class CheckFiles(unittest.TestCase):
         self.assertEqual(self.status("F-AGENTS"), Status.FAIL)
 
 
+    def test_agents_states_the_conventions_and_the_tiers(self):
+        agents = self.p.root / "AGENTS.md"; text = agents.read_text()
+        for line in ("Workflow conventions: Scaffold 2\n",
+                     "- **Task tier:** `PR Conventions`, `Secret scan`\n",
+                     "- **Release tier:** `PR Conventions`, `Secret scan`\n"):
+            with self.subTest(line):
+                agents.write_text(text.replace(line, ""))
+                self.assertEqual(self.status("F-AGENTS"), Status.FAIL)
+        agents.write_text(text.replace("`Secret scan`\n", "\n", 1))        # the task tier no longer names it
+        self.assertIn("the task tier does not name `Secret scan`", {x.id: x for x in self.results()}["F-AGENTS"].detail)
+
+
 if __name__ == "__main__":
     unittest.main()
