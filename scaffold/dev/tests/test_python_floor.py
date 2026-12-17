@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[3]
 FLOOR = "python3.11"        # the oldest Python the READMEs promise; its syntax is the limit for the code
 ROOTS = ("plugin/scripts", "scaffold/firstsession")
 ENTRY_SCRIPTS = ("plugin/scripts/scaffold-check", "scaffold/first-session", "scaffold/dev/rehearse",
+                 "scaffold/dev/rehearse-leg",
                  "scaffold/dev/fakegh/gh")
 CHECKER = ("import sys\n"
            "bad = 0\n"

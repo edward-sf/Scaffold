@@ -2,7 +2,9 @@
 
 import copy
 import json
+import os
 import re
+import subprocess
 from http import HTTPStatus
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -24,10 +26,13 @@ MERGE_FIELDS = ("allow_squash_merge", "allow_merge_commit", "allow_rebase_merge"
                 "delete_branch_on_merge", "squash_merge_commit_title", "squash_merge_commit_message",
                 "merge_commit_title", "merge_commit_message")
 SECURITY_FIELDS = ("secret_scanning", "secret_scanning_push_protection", "dependabot_security_updates")
-INT_KEYED = ("issues", "milestones", "sub_issues", "rulesets", "pulls", "reviews")
+INT_KEYED = ("issues", "milestones", "sub_issues", "rulesets", "pulls", "reviews", "comments")
 MERGE_METHODS = ("merge", "squash", "rebase")
 # Review events and the state GitHub gives each. No event leaves a review pending, which has not been submitted.
 REVIEW_STATES = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", "COMMENT": "COMMENTED"}
+GIT_IDENTITY = {"GIT_AUTHOR_NAME": "GitHub", "GIT_AUTHOR_EMAIL": "noreply@github.com",
+                "GIT_COMMITTER_NAME": "GitHub", "GIT_COMMITTER_EMAIL": "noreply@github.com"}
+NOT_MERGEABLE = (405, {"message": "Pull Request is not mergeable"})
 MERGED_AT = "2026-01-01T00:00:00Z"      # every merge and every submitted review is stamped with this: the fake has no clock
 
 
@@ -94,8 +99,14 @@ class FakeGitHub:
         self.pulls: dict[int, dict] = {}
         self.merges: list[tuple[int, str, str]] = []        # (number, base_ref, merge_method), one per API merge
         self.reviews: dict[int, list[dict]] = {}            # pull request number -> its reviews, oldest first
+        self.comments: dict[int, list[dict]] = {}           # issue or pull request number -> its comments
         self.check_runs: dict[str, list[dict]] = {}         # commit sha -> its check runs, oldest first
         self.refs: dict[str, str] = {}            # "refs/heads/<branch>" -> sha, only those made through the API
+        # Names of checks that every commit has passed, unless it has a run of its own by that name. Empty: none does.
+        self.auto_pass_checks: list[str] = []
+        # A bare git repository standing for GitHub's copy of the code, or None. Not saved: the caller sets it each time.
+        # With it the fake looks branches up, keeps each open pull request's head sha right, and merges in it.
+        self.origin: str | None = None
         self.vulnerability_alerts = False
         self.private_vulnerability_reporting = False
         self.repo_settings: dict = {
@@ -135,6 +146,7 @@ class FakeGitHub:
             "state": "closed" if merged else state,
             "draft": draft,
             "merged_at": MERGED_AT if merged else None,
+            "merge_commit_sha": None,
             "head": {"ref": head_ref, "sha": sha},
             "base": {"ref": base_ref},
             "milestone": self._milestone_ref(milestone),
@@ -194,6 +206,7 @@ class FakeGitHub:
 
     def handle(self, method: str, path: str, body: dict | None) -> tuple[int, Any]:
         self.calls.append((method, path, copy.deepcopy(body)))
+        self._follow_branches()
         watched = [key for key in self.fail_after if key[0] == method and path.startswith(key[1])]
         for key in watched:
             if self.fail_after.succeeded[key] >= self.fail_after[key]:
@@ -227,8 +240,8 @@ class FakeGitHub:
             ("POST", 1, "issues"): lambda: self._post_issue(body),
             ("GET", 2, "issues"): lambda: self._get_issue(tail[0]),
             ("PATCH", 2, "issues"): lambda: self._patch_issue(tail[0], body),
-            ("GET", 3, "issues"): lambda: self._get_sub_issues(tail, query),
-            ("POST", 3, "issues"): lambda: self._post_sub_issue(tail, body),
+            ("GET", 3, "issues"): lambda: self._get_issue_children(tail, query),
+            ("POST", 3, "issues"): lambda: self._post_issue_child(tail, body),
             ("GET", 1, "rulesets"): lambda: (200, [{"id": r["id"], "name": r.get("name")}
                                                   for r in self.rulesets.values()]),
             ("POST", 1, "rulesets"): lambda: self._post_ruleset(body),
@@ -389,6 +402,30 @@ class FakeGitHub:
         store[issue["number"]] = updated
         return 200, (updated if store is self.issues else self._pull_as_issue(updated))
 
+    def _get_issue_children(self, tail: list[str], query: dict) -> tuple[int, Any]:
+        if tail[1] == "comments":
+            number = _int(tail[0])
+            return (200, _page(self.comments.get(number, []), query)) if self._issue_or_pull(number) else NOT_FOUND
+        return self._get_sub_issues(tail, query)
+
+    def _post_issue_child(self, tail: list[str], body: dict) -> tuple[int, Any]:
+        if tail[1] == "comments":
+            return self._post_comment(tail[0], body)
+        return self._post_sub_issue(tail, body)
+
+    def _post_comment(self, n: str, body: dict) -> tuple[int, Any]:
+        """A comment on an issue or a pull request, through its number."""
+        number = _int(n)
+        if self._issue_or_pull(number) is None:
+            return NOT_FOUND
+        if not isinstance(body.get("body"), str) or not body["body"]:
+            return INVALID
+        comments = self.comments.setdefault(number, [])
+        comment = {"id": 1 + sum(len(c) for c in self.comments.values()), "user": {"login": self.owner},
+                   "body": body["body"], "created_at": MERGED_AT}
+        comments.append(comment)
+        return 201, comment
+
     def _get_sub_issues(self, tail: list[str], query: dict) -> tuple[int, Any]:
         parent = _int(tail[0])
         if tail[1] != "sub_issues" or parent not in self.issues:
@@ -447,15 +484,29 @@ class FakeGitHub:
         return 200, _page(found, query)
 
     def _post_pull(self, body: dict) -> tuple[int, Any]:
-        """An open pull request numbered with the issues. The fake has no branches: the head is not looked up."""
+        """An open pull request numbered with the issues, a draft if `draft` is true. Without an origin the fake has no
+        branches and the head is not looked up; with one, both branches must be there and differ by a commit."""
         title, head, base = body.get("title"), body.get("head"), body.get("base")
-        if not (title and isinstance(head, str) and head and base):
+        draft = body.get("draft", False)
+        if not (title and isinstance(head, str) and head and base and isinstance(draft, bool)):
             return INVALID
         ref = head.removeprefix(f"{self.owner}:")
         if any(p["state"] == "open" and p["head"]["ref"] == ref for p in self.pulls.values()):
             return INVALID
+        sha = PULL_HEAD_SHA
+        if self.origin is not None:
+            heads = self._origin_heads()
+            missing = [(field, name) for field, name in (("head", ref), ("base", base)) if name not in heads]
+            if missing:
+                return 422, {"message": "Validation Failed", "errors": [
+                    {"resource": "PullRequest", "field": field, "code": "invalid",
+                     "message": f"the branch {name} is not in the repository"} for field, name in missing]}
+            sha = heads[ref]
+            if self._origin("rev-list", "--count", f"{heads[base]}..{sha}").stdout.strip() == "0":
+                return 422, {"message": "Validation Failed", "errors": [
+                    {"resource": "PullRequest", "code": "custom", "message": f"No commits between {base} and {ref}"}]}
         number = max(set(self.issues) | set(self.pulls), default=0) + 1
-        self.add_pull(number, title, ref, base_ref=base, body=body.get("body"))
+        self.add_pull(number, title, ref, base_ref=base, body=body.get("body"), draft=draft, sha=sha)
         return 201, self.pulls[number]
 
     def _patch_pull(self, n: str, body: dict) -> tuple[int, Any]:
@@ -468,8 +519,8 @@ class FakeGitHub:
         return 200, pull
 
     def _put_pull(self, tail: list[str], body: dict) -> tuple[int, Any]:
-        """Merge a pull request. Only the fake's state changes: nothing in any repository does. One that is not open is
-        refused with 405, which is how GitHub refuses a merge it will not make."""
+        """Merge a pull request. Without an origin only the fake's state changes. One that is not open, or that cannot be
+        merged in the origin, is refused with 405, which is how GitHub refuses a merge it will not make."""
         pull = self.pulls.get(_int(tail[0]))
         if tail[1] != "merge" or pull is None:
             return NOT_FOUND
@@ -477,10 +528,16 @@ class FakeGitHub:
         if method not in MERGE_METHODS:
             return INVALID
         if pull["state"] != "open":
-            return 405, {"message": "Pull Request is not mergeable"}
+            return NOT_MERGEABLE
+        sha = pull["head"]["sha"]
+        if self.origin is not None:
+            sha = self._merge_in_origin(pull, method)
+            if sha is None:
+                return NOT_MERGEABLE
+            pull["merge_commit_sha"] = sha
         pull["state"], pull["merged_at"] = "closed", MERGED_AT
         self.merges.append((pull["number"], pull["base"]["ref"], method))
-        return 200, {"sha": pull["head"]["sha"], "merged": True, "message": "Pull Request successfully merged"}
+        return 200, {"sha": sha, "merged": True, "message": "Pull Request successfully merged"}
 
     def _pull_reviews(self, tail: list[str], method: str, body: dict, query: dict) -> tuple[int, Any]:
         if tail[1] != "reviews" or _int(tail[0]) not in self.pulls:
@@ -507,8 +564,72 @@ class FakeGitHub:
     def _get_check_runs(self, tail: list[str], query: dict) -> tuple[int, Any]:
         if tail[1] != "check-runs":
             return NOT_FOUND
-        runs = self.check_runs.get(tail[0], [])
+        runs = list(self.check_runs.get(tail[0], []))
+        for index, name in enumerate(self.auto_pass_checks):
+            if not any(run["name"] == name for run in runs):
+                runs.append({"id": 1_000_000 + index, "name": name, "head_sha": tail[0], "status": "completed",
+                             "conclusion": "success"})
         return 200, {"total_count": len(runs), "check_runs": _page(runs, query)}
+
+    # -- the origin ----------------------------------------------------------
+
+    def _origin(self, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", "--git-dir", str(self.origin), *args], input=stdin, capture_output=True,
+                              text=True, env={**os.environ, **GIT_IDENTITY, "GIT_CONFIG_GLOBAL": os.devnull,
+                                              "GIT_CONFIG_SYSTEM": os.devnull})
+
+    def _origin_heads(self) -> dict[str, str]:
+        """Branch name -> commit sha, for every branch in the origin."""
+        listed = self._origin("for-each-ref", "--format=%(refname:strip=2) %(objectname)", "refs/heads").stdout
+        return {name: sha for name, _, sha in (line.rpartition(" ") for line in listed.splitlines())}
+
+    def _follow_branches(self) -> None:
+        """Each open pull request's head sha is that of its branch in the origin, as on GitHub."""
+        if self.origin is not None:
+            heads = self._origin_heads()
+            for pull in self.pulls.values():
+                if pull["state"] == "open" and pull["head"]["ref"] in heads:
+                    pull["head"]["sha"] = heads[pull["head"]["ref"]]
+
+    def _merge_in_origin(self, pull: dict, method: str) -> str | None:
+        """Merge the pull request's head into its base branch in the origin as GitHub does: a squash is one commit with
+        one parent, a merge is a commit with two. The commit's message follows the repository's merge settings, as
+        modelled here from GitHub's documentation. The head branch goes if the settings say so. The new commit's sha,
+        or None, with the origin unchanged, if the merge cannot be made."""
+        base, head = pull["base"]["ref"], pull["head"]["ref"]
+        heads = self._origin_heads()
+        if base not in heads or head not in heads or method == "rebase":
+            return None
+        merged = self._origin("merge-tree", "--write-tree", heads[base], heads[head])
+        if merged.returncode != 0:
+            return None
+        title, number, settings = pull["title"], pull["number"], self.repo_settings
+        parents = ["-p", heads[base]]
+        if method == "squash":
+            commits = [m.strip() for m in self._origin("log", "--reverse", "--format=%B%x00",
+                                                       f"{heads[base]}..{heads[head]}").stdout.split("\0") if m.strip()]
+            if settings["squash_merge_commit_title"] == "COMMIT_OR_PR_TITLE" and len(commits) == 1:
+                title = commits[0].splitlines()[0]
+            text = {"COMMIT_MESSAGES": "\n\n".join("* " + m for m in commits), "PR_BODY": pull["body"] or "",
+                    "BLANK": ""}.get(settings["squash_merge_commit_message"], "")
+            subject = f"{title} (#{number})"
+        else:
+            parents += ["-p", heads[head]]
+            text = {"PR_TITLE": title, "PR_BODY": pull["body"] or "", "BLANK": ""}.get(
+                settings["merge_commit_message"], "")
+            subject = (f"{title} (#{number})" if settings["merge_commit_title"] == "PR_TITLE"
+                       else f"Merge pull request #{number} from {self.owner}/{head}")
+        message = subject + (f"\n\n{text}" if text else "") + "\n"
+        made = self._origin("commit-tree", merged.stdout.splitlines()[0], *parents, "-F", "-", stdin=message)
+        if made.returncode != 0:
+            return None
+        sha = made.stdout.strip()
+        if self._origin("update-ref", f"refs/heads/{base}", sha, heads[base]).returncode != 0:
+            return None
+        pull["head"]["sha"] = heads[head]
+        if settings["delete_branch_on_merge"] and head != settings["default_branch"]:
+            self._origin("update-ref", "-d", f"refs/heads/{head}", heads[head])
+        return sha
 
     # -- branches ------------------------------------------------------------
 
@@ -570,7 +691,7 @@ class FakeGitHub:
             "fail_after": [[m, p, n, self.fail_after.succeeded[(m, p)]]
                            for (m, p), n in self.fail_after.items()],
             "calls": [list(c) for c in self.calls], "merges": [list(m) for m in self.merges],
-            "check_runs": self.check_runs,
+            "check_runs": self.check_runs, "auto_pass_checks": self.auto_pass_checks,
             "labels": self.labels, "refs": self.refs, "repo_settings": self.repo_settings,
             "vulnerability_alerts": self.vulnerability_alerts,
             "private_vulnerability_reporting": self.private_vulnerability_reporting,
@@ -591,13 +712,14 @@ class FakeGitHub:
         fake.calls = [tuple(c) for c in data["calls"]]
         fake.merges = [tuple(m) for m in data["merges"]]
         fake.check_runs = data["check_runs"]
+        fake.auto_pass_checks = data.get("auto_pass_checks", [])
         fake.labels = data["labels"]
         fake.refs = data["refs"]
         fake.repo_settings = data["repo_settings"]
         fake.vulnerability_alerts = data["vulnerability_alerts"]
         fake.private_vulnerability_reporting = data["private_vulnerability_reporting"]
         for name in INT_KEYED:
-            setattr(fake, name, {int(k): v for k, v in data[name].items()})
+            setattr(fake, name, {int(k): v for k, v in data.get(name, {}).items()})
         return fake
 
 

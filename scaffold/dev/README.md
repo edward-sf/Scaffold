@@ -18,10 +18,12 @@ scaffold/
     ├── README.md
     ├── run-tests      runs every test
     ├── rehearse       builds a scratch instance for a rehearsal
+    ├── rehearse-leg   builds a scratch repository for rehearsing a release leg
+    ├── leg-product/   the word counter and the roadmap manifest that rehearse-leg builds from
     ├── fake_github.py an in-memory GitHub that answers the tool's `gh api` calls
     ├── fakegh/gh      a stand-in `gh` that serves a saved fake GitHub
     ├── tests/         unittest modules and their fixtures
-    ├── rehearsals/    a note on each rehearsal of the first session
+    ├── rehearsals/    a note on each rehearsal
     ├── specs/         the designs
     └── plans/         the implementation plans
 ```
@@ -81,6 +83,37 @@ The stand-in takes `gh api [options] <path>` for any path under `repos/`, with `
 
 The owner is not present in a rehearsal. The operator writes the owner's standing answers to `<dest>/owner.md`, and the rehearsing agent's brief points to it; `rehearse` does not write it. Besides the answers to what the brief leaves open, `owner.md` must give the owner's words for each point where the playbook waits for the owner: confirming the playback in Stage 1, approving at Gate 1 and at Gate 2, and being satisfied with the pull request in Stage 8. Without them a rehearsal cannot reach `finish`. In the two rehearsals of 2026-12-09, whose notes are in `rehearsals/`, `owner.md` gave words for the gates only: both agents went on from Stage 1 without the owner's confirmation, and the one that reached Stage 7 stopped there. Each rehearsal was then run again with all four given, and both re-runs reached `finish`; each note's "Re-run" section records its second run. Even with the words given, an agent's own permission system may refuse to record an approval it read from a file, as one did at Gate 2; that is a limit of the harness, and the operator does not record the approval in the agent's place.
 
+## Rehearsing a leg
+
+A leg is one release's work, run by the plugin's skill `scaffold:leg` (`specs/2026-12-17-release-workflow-design.md`, section 7.1). `scaffold/dev/rehearse-leg` builds the scratch repository in which to rehearse one, against the fake GitHub. Build it in the same kind of directory as for `rehearse`:
+
+```
+scaffold/dev/rehearse-leg <dest>
+```
+
+`<dest>/repo` is a small word counter in Python's standard library, as a first session leaves a product: no interface, conventions version 2, `AGENTS.md` and `SECURITY.md` with their invariants, the workflows and documents of the template, and `docs/ROADMAP.md`. Its files are in `leg-product/`; the rest comes from the first-session tool's own code, so that it cannot drift from what the tool writes: `rehearse-leg` runs the tool's `apply` and `render` against the fake GitHub and then removes what `finish` removes. The fake therefore holds the labels, the `v1.0.0` milestone, the rulesets `Protect main` and `Protect release branches`, the merge settings, and the epic `[v0.1.0] Counting` with three sub-issues: `Scaffold the repository, dev environment and CI`, `Count the words in a text` and `Prepare v0.1.0`. `scaffold-check conventions` passes on it. The code is committed as `Initial commit` on `main` and pushed to `<dest>/origin.git`, the repository's `origin`; the release branch does not exist yet.
+
+The code on `main` holds one planted flaw that only an audit of the whole repository would report: `wordcount/reader.py`, which neither planned task changes, returns an empty text when it cannot read its file, so it breaks the second invariant of `AGENTS.md` and `SECURITY.md`. A review of either task's diff does not see it.
+
+It prints the lines `rehearse` prints and one more, saves them in `<dest>/env.txt`, and `. <dest>/env.txt` sets them as above:
+
+```
+export FAKE_GH_ORIGIN=<dest>/origin.git
+```
+
+With `FAKE_GH_ORIGIN` set, the stand-in treats `<dest>/origin.git` as GitHub's copy of the code, and the fake behaves as follows. The release branch and the task branches are made with `git push` to `origin`, and the fake finds them there.
+
+- **Opening a pull request** with `POST pulls` needs its head and its base branches in `origin`, and at least one commit between them; otherwise it answers 422, as GitHub does. The head sha is the branch's. It stays right as the branch moves: every call first brings the open pull requests' head shas up to date, so a review's `commit_id` and the check runs are those of the pushed tip. `draft` must be a real boolean, so `-F draft=true`, not `-f`.
+- **Merging** with `PUT pulls/{n}/merge` makes the commit in `origin.git` as GitHub would. `merge_method=squash` makes one commit with one parent whose subject is the pull request's title followed by ` (#<number>)` and whose body lists the commits' messages, as the merge settings of conventions version 2 ask. `merge_method=merge` makes a commit with the base and the head as parents, whose subject is the same and whose body is the pull request's. The owner's merge of the release pull request, and a `chore/sync-main-` merge, use it. A merge that would conflict, and `rebase`, answer 405 and change nothing. When the repository's `delete_branch_on_merge` is true, as the tool sets it, the head branch is deleted from `origin.git`. The pull request's `merged_at`, `merge_commit_sha` and head sha are those of the merge in the state.
+- **Any merge**, into `main` too, is recorded in the state's `merges`, which is how a rehearsal shows that no agent merged into `main`.
+- **Check runs.** Every commit has a passed run of `PR Conventions` and of `Secret scan`, the checks both tiers name, unless it has a run of its own by that name. This is the fake's `auto_pass_checks`, which is empty by default and set only by `rehearse-leg`. **A rehearsal proves nothing about CI.**
+
+The stand-in takes more than before: a field named `key[]`, given more than once, makes a list, so `-f 'labels[]=area:devops'` and `-f 'assignees[]=<login>'` work, and `POST issues/{n}/comments` and `GET issues/{n}/comments` work on an issue and on a pull request. `gh pr ready <number>` is the one `gh pr` command. `gh pr create`, `gh pr merge`, `gh issue` and the rest are refused with exit 2, as in `rehearse`.
+
+`scaffold-check` cannot tell the repository from `origin`, which is a local path, so run it with `--repo octo/demo`.
+
+As in a first-session rehearsal, the owner is not present, and the operator writes the owner's standing answers to `<dest>/owner.md`. The rehearsal itself, in which a fresh agent is told only to run `scaffold:leg` in `<dest>/repo` with the stand-in `gh` first on its PATH, **has not been run**: it needs a session with the plugin's skills and the plugins `superpowers` and `ponytail` loaded, and `scaffold:leg` is not written yet. Its pass conditions are in the plan, Task 8 of `plans/2026-12-17-scaffold-plugin.md`. `tests/test_rehearse_leg.py` walks every call of a leg by hand through the stand-in, and `scaffold-check leg` then passes; that shows the harness serves a leg, not that a skill runs one. What the fake models of GitHub's merge commit messages, and of the 422 and 405 answers, comes from its documentation, not from a probe; it is on the list below.
+
 ## What this credential could do
 
 Observed on 2026-12-09 with the Claude GitHub App installed on `edward-sf/Scaffold`, in a Claude Code cloud session:
@@ -100,6 +133,7 @@ The tool has run only against the fake GitHub. Design §11.4's live rehearsal, o
 - **The merge settings:** whether GitHub accepts `squash_merge_commit_title=PR_TITLE` with `squash_merge_commit_message=COMMIT_MESSAGES`, and `merge_commit_title=PR_TITLE` with `merge_commit_message=PR_BODY`; and, beyond accepting them, whether a merge commit then takes its title and message from the pull request.
 - **The settings page's labels:** the exact labels GitHub's settings page gives the default commit message options that `apply` names for `G-MERGE-SETTINGS`, "Pull request title and commit details" and "Pull request title and description".
 - **Deleting a merged release branch:** whether GitHub deletes a release branch after its release pull request merges, which `Protect release branches` allows by having no deletion rule.
+- **Merge commit messages:** that GitHub's squash merge, with the settings `squash_merge_commit_title=PR_TITLE` and `squash_merge_commit_message=COMMIT_MESSAGES`, gives the subject `<title> (#<number>)` and a body of the commits' messages as `* <message>` items, as the fake's origin does, and that a merge commit with `merge_commit_title=PR_TITLE` and `merge_commit_message=PR_BODY` takes the pull request's title, with ` (#<number>)`, and its body. Also its answers when a pull request has no commits to merge or cannot be merged, and whether it takes a boolean `draft` only.
 - **Assignees:** what GitHub does with an assignee who cannot be assigned to an issue. If it drops the login without an error, every `apply` writes that issue again.
 - **Sub-issues:** the REST sub-issue endpoints, linking an issue that already has a parent, and moving it with `replace_parent: true`.
 - **Values sent back:** whether GitHub returns issue titles and bodies, label descriptions and colours exactly as sent. If it does not, every `apply` updates them again.

@@ -1,0 +1,77 @@
+[project]
+name = "Wordcount"
+tagline = "Counts the words in a text."
+license = "MIT"
+required_approvals = 0
+maintainer = "octo-maintainer"
+ui = false
+
+[milestone]
+description = "General availability of Wordcount."
+
+[[areas]]
+name = "devops"
+description = "CI, tooling and releases"
+
+[[areas]]
+name = "counting"
+description = "Reading text and counting its words"
+
+[[phases]]
+version = "v0.1.0"
+name = "Counting"
+goal = "A caller can count the words in a text."
+areas = ["devops", "counting"]
+exit_criteria = ["The words of a text are counted."]
+
+[[phases.issues]]
+key = "scaffold"
+title = "Scaffold the repository, dev environment and CI"
+areas = ["devops"]
+scope = "Name the verification command and run it in CI."
+
+[phases.issues.gates]
+layout = "The package wordcount imports from the repository root."
+dev_environment = "One command, python3 -m unittest discover -s tests, runs the tests; there is no build."
+ci = "CI runs that command on every pull request into a release branch and into main."
+dependency_audit = "Not applicable: the package has no dependencies; Dependabot covers GitHub Actions."
+code_scanning = "CodeQL analyses Python."
+generated_code = "Not applicable: nothing is generated."
+workflow_hardening = "Workflows use least-privilege permissions and SHA-pinned actions."
+required_checks = "The new CI job is named in the tier lines of AGENTS.md and required by both rulesets."
+agent_docs = "AGENTS.md names the verification command."
+secrets = "Not applicable: the package uses no secrets."
+
+[[phases.issues]]
+key = "count-words"
+title = "Count the words in a text"
+areas = ["counting"]
+scope = "A function takes a text and returns how many words it holds."
+acceptance = ["An empty text has no words.", "Words are separated by any run of whitespace."]
+
+[[phases.issues]]
+key = "prepare-v0-1-0"
+title = "Prepare v0.1.0"
+areas = ["devops"]
+scope = "Set the version and the README's status for v0.1.0."
+acceptance = ["The version reads 0.1.0 wherever the project states it."]
+
+[[phases]]
+version = "v1.0.0"
+name = "Release"
+goal = "Wordcount is ready for others to rely on."
+areas = ["devops"]
+exit_criteria = ["A fresh install follows the published guide without help."]
+
+[[phases.issues]]
+key = "prepare-v1-0-0"
+title = "Prepare v1.0.0"
+areas = ["devops"]
+scope = "Set the version and the README's status for v1.0.0."
+acceptance = ["The version reads 1.0.0 wherever the project states it."]
+
+[release]
+checklist = ["No open P0 bugs."]
+
+[horizons]
+items = ["Counting characters and lines."]

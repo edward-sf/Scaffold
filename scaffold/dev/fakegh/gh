@@ -4,10 +4,12 @@
 It takes the tool's calls and the `gh api [options] <path>` an agent types by hand, with -X/--method,
 -f/--raw-field, -F/--field, --input, -i/--include and -H/--header (accepted and ignored). As in gh, the method is GET,
 or POST when a field or an input is given; fields make up a JSON body, except that they go to the query string of a
-GET or of a request whose body is an input. A field named key[subkey]... nests objects in the body, as in gh; array
-fields, key[]=value, are not supported. The path is under repos/, with or without a leading slash, and may name
+GET or of a request whose body is an input. A field named key[subkey]... nests objects in the body, as in gh, and
+a field named key[], given more than once, makes the list key (only at the top level of the body). The path is under repos/, with or without a leading slash, and may name
 the repository as {owner}/{repo}. The one other command is `gh pr ready <number>`, which clears the draft flag of a
 pull request: REST has no endpoint for it. Anything else exits 2 with one line saying what is not supported.
+
+If $FAKE_GH_ORIGIN names a bare git repository, it stands for GitHub's copy of the code: see FakeGitHub.origin.
 """
 import sys
 sys.dont_write_bytecode = True
@@ -30,6 +32,7 @@ WITH_VALUE = {"-X": "--method", "--method": "--method", "-f": "--raw-field", "--
 INCLUDE = ("-i", "--include")
 _INTEGER = re.compile(r"[+-]?[0-9]+")
 _NESTED = re.compile(r"([^\[\]]+)((?:\[[^\[\]]+\])+)")      # key[subkey]..., each name non-empty
+_ARRAY = re.compile(r"([^\[\]]+)\[\]")                          # key[]
 
 
 class Refused(Exception):
@@ -77,8 +80,8 @@ def parse(args: list[str]) -> Call:
             key, eq, item = value.partition("=")
             if not eq:
                 raise Refused(f"{name} takes key=value, not {value}")
-            if ("[" in key or "]" in key) and not _NESTED.fullmatch(key):
-                raise Refused(f"array fields and field names such as {key} are not supported")
+            if ("[" in key or "]" in key) and not (_NESTED.fullmatch(key) or _ARRAY.fullmatch(key)):
+                raise Refused(f"field names such as {key} are not supported")
             call.fields.append((key, item, option == "--field"))
     if len(paths) != 1:
         raise Refused(f"api takes one endpoint path, not {len(paths)}")
@@ -135,7 +138,13 @@ def _in_query(value) -> str:
 
 def request(call: Call, fake: FakeGitHub) -> tuple[str, str, str | None]:
     """(method, path, body text or None) of the call to the fake."""
-    values = {key: typed(value) if is_typed else value for key, value, is_typed in call.fields}
+    values: dict = {}
+    for key, value, is_typed in call.fields:
+        item = typed(value) if is_typed else value
+        if _ARRAY.fullmatch(key):
+            values.setdefault(key[:-2], []).append(item)
+        else:
+            values[key] = item
     method = call.method or ("POST" if call.fields or call.input is not None else "GET")
     path = call.path.replace("{owner}", fake.owner).replace("{repo}", fake.repo)
     if call.input is not None:
@@ -146,7 +155,9 @@ def request(call: Call, fake: FakeGitHub) -> tuple[str, str, str | None]:
     else:
         body, query = (json.dumps(nest(values)) if values else None), {}
     if query:
-        path += ("&" if "?" in path else "?") + urlencode(sorted((k, _in_query(v)) for k, v in query.items()))
+        pairs = [(f"{k}[]", _in_query(item)) if isinstance(v, list) else (k, _in_query(v))
+                 for k, v in sorted(query.items()) for item in (v if isinstance(v, list) else [v])]
+        path += ("&" if "?" in path else "?") + urlencode(pairs)
     return method, path, body
 
 
@@ -154,9 +165,11 @@ def load(state_file: str | None) -> FakeGitHub:
     if not state_file:
         raise Refused("FAKE_GH_STATE is not set")
     try:
-        return FakeGitHub.load(json.loads(read(state_file)))
+        fake = FakeGitHub.load(json.loads(read(state_file)))
     except (ValueError, KeyError, TypeError) as e:
         raise Refused(f"cannot load the fake GitHub from {state_file}: {type(e).__name__}: {e}") from e
+    fake.origin = os.environ.get("FAKE_GH_ORIGIN") or None
+    return fake
 
 
 def pr_ready(args: list[str], state_file: str | None) -> int:

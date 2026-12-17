@@ -68,6 +68,13 @@ class Options(ShimCase):
                          "-f", "a[e]=1", "-f", "title=t")
         self.assertEqual(call[2], {"a": {"b": {"c": "x", "d": True}, "e": "1"}, "title": "t"})
 
+    def test_a_field_named_key_with_empty_brackets_makes_a_list(self):
+        call = self.call("api", "-X", "PATCH", "repos/octo/demo/issues/1", "-f", "labels[]=a", "-f", "labels[]=b",
+                         "-F", "ids[]=3", "-f", "title=t")
+        self.assertEqual(call[2], {"labels": ["a", "b"], "ids": [3], "title": "t"})
+        self.assertEqual(self.call("api", "repos/octo/demo/issues", "-X", "GET", "-f", "labels[]=a", "-f", "labels[]=b")[1],
+                         "issues?labels%5B%5D=a&labels%5B%5D=b")
+
     def test_fields_go_to_the_query_of_a_get_or_beside_an_input(self):
         self.assertEqual(self.call("api", "-X", "GET", "repos/octo/demo/issues", "-f", "state=all", "-F", "per_page=1",
                                    "-F", "draft=true"),
@@ -107,7 +114,8 @@ class Options(ShimCase):
                             (["pr", "create", "--fill"], "gh pr"),
                             ([], "gh"),
                             (["api", "licenses/mit"], "licenses/mit"),
-                            (["api", "repos/octo/demo/issues", "-f", "labels[]=epic"], "labels[]"),
+                            (["api", "repos/octo/demo/issues", "-f", "labels[][a]=epic"], "labels[][a]"),
+                            (["api", "repos/octo/demo/issues", "-f", "a[b][]=x"], "a[b][]"),
                             (["api", "repos/octo/demo/issues", "-f", "a[b=x"], "a[b"),
                             (["api", "repos/octo/demo/issues", "-f", "a=1", "-f", "a[b]=2"], "a[b]"),
                             (["api", "repos/octo/demo/issues", "-f", "title"], "title"),
