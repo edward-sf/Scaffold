@@ -535,6 +535,8 @@ class FakeGitHub:
         """Merge a pull request. Without an origin only the fake's state changes. One that is not open, or that cannot be
         merged in the origin, is refused with 405, which is how GitHub refuses a merge it will not make."""
         pull = self.pulls.get(_int(tail[0]))
+        if tail[1] == "update-branch" and pull is not None:
+            return self._update_branch(pull)
         if tail[1] != "merge" or pull is None:
             return NOT_FOUND
         method = body.get("merge_method", "merge")
@@ -544,6 +546,8 @@ class FakeGitHub:
             return NOT_MERGEABLE
         if pull["draft"]:
             return 405, {"message": "Pull Request is still a draft"}
+        if "sha" in body and body["sha"] != pull["head"]["sha"]:
+            return 409, {"message": "Head branch was modified. Review and try the merge again."}
         sha = pull["head"]["sha"]
         if self.origin is not None:
             sha, refused = self._merge_in_origin(pull, method)
@@ -616,6 +620,27 @@ class FakeGitHub:
                 if pull["state"] == "open" and pull["head"]["ref"] in heads:
                     pull["head"]["sha"] = heads[pull["head"]["ref"]]
 
+    def _update_branch(self, pull: dict) -> tuple[int, Any]:
+        """PUT pulls/{n}/update-branch: with an origin, the base branch's tip is merged into the head branch with a merge
+        commit and the answer is 202. Nothing to bring in, a conflict, a pull request that is not open and a fake with no
+        origin are 422 and change nothing."""
+        base, head = pull["base"]["ref"], pull["head"]["ref"]
+        heads = self._origin_heads() if self.origin is not None else {}
+        if pull["state"] != "open" or base not in heads or head not in heads:
+            return INVALID
+        if self._origin("merge-base", "--is-ancestor", heads[base], heads[head]).returncode == 0:
+            return 422, {"message": "There are no new commits on the base branch."}
+        merged = self._origin("merge-tree", "--write-tree", heads[base], heads[head])
+        if merged.returncode != 0:
+            return 422, {"message": "merge conflict between base and head"}
+        made = self._origin("commit-tree", merged.stdout.splitlines()[0], "-p", heads[head], "-p", heads[base], "-F", "-",
+                            stdin=f"Merge branch '{base}' into {head}\n")
+        if made.returncode != 0 or self._origin("update-ref", f"refs/heads/{head}", made.stdout.strip(),
+                                                heads[head]).returncode != 0:
+            return INVALID
+        pull["head"]["sha"] = made.stdout.strip()
+        return 202, {"message": "Updating pull request branch.", "url": f"https://api.github.com/repos/{self.owner}/{self.repo}/pulls/{pull['number']}"}
+
     def _strict(self, base: str) -> bool:
         """Whether an active ruleset that applies to the branch `base` requires it to be up to date: its
         `required_status_checks` rule has `strict_required_status_checks_policy` true."""
@@ -675,8 +700,19 @@ class FakeGitHub:
     # -- branches ------------------------------------------------------------
 
     def _git_ref(self, method: str, name: list[str], body: dict) -> tuple[int, Any]:
-        """POST git/refs creates a ref; PATCH git/refs/<name> moves one made that way. The fake has no commits, so
-        a sha is checked for its form only and a move is never refused as not a fast-forward."""
+        """POST git/refs creates a ref; PATCH git/refs/<name> moves one made that way. Without an origin the fake has no
+        commits, so a sha is checked for its form only and a move is never refused as not a fast-forward. With one,
+        POST of a branch (refs/heads/...) makes it in the origin, at a commit that must be there and under a name that
+        is not taken, as 422 otherwise; a move and any other ref are recorded in the state only."""
+        if method == "POST" and not name and self.origin is not None:
+            ref, sha = body.get("ref"), body.get("sha")
+            if not (isinstance(ref, str) and ref.startswith("refs/heads/") and isinstance(sha, str)
+                    and _SHA.fullmatch(sha)) or self._origin("rev-parse", "--verify", "-q", ref).returncode == 0 \
+                    or self._origin("cat-file", "-e", f"{sha}^{{commit}}").returncode != 0 \
+                    or self._origin("update-ref", ref, sha, "").returncode != 0:
+                return INVALID
+            self.refs[ref] = sha
+            return 201, {"ref": ref, "object": {"type": "commit", "sha": sha}}
         if method == "POST" and not name:
             ref, status = body.get("ref"), 201
             valid = isinstance(ref, str) and ref.startswith("refs/") and ref.count("/") >= 2 and ref not in self.refs

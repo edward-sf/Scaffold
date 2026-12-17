@@ -403,6 +403,157 @@ class ClosingKeywords(LegCase):
                          ["closed", "open", "closed", "open"])
 
 
+class SkillCalls(LegCase):
+    """The calls the leg skill tells an orchestrator to run."""
+
+    def main_sha(self):
+        return self.git("rev-parse", "main").strip()
+
+    def test_a_branch_is_cut_through_git_refs_in_the_origin(self):
+        sha = self.main_sha()
+        made = self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0", "-f", f"sha={sha}")
+        self.assertEqual((made["ref"], made["object"]["sha"]), ("refs/heads/release/v0.1.0", sha))
+        self.assertEqual(self.origin_git("rev-parse", "release/v0.1.0").strip(), sha)
+        self.git("fetch", "-q", "origin")
+        self.assertEqual(self.git("rev-parse", "origin/release/v0.1.0").strip(), sha)
+        again = self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0", "-f", f"sha={sha}", check=False)
+        self.assertIn("422", again.stderr)
+        missing = self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.2.0", "-f", f"sha={'a' * 40}",
+                           check=False)
+        self.assertIn("422", missing.stderr)
+        self.assertFalse(self.branch_exists("release/v0.2.0"))
+        self.push_branch("docs/2-a", "release/v0.1.0")                       # a pull request can name it
+        self.open_pull("docs/2-a", "release/v0.1.0", "docs: a")
+
+    def test_without_an_origin_a_ref_is_only_recorded(self):
+        fake = FakeGitHub()
+        self.assertEqual(fake.handle("POST", "git/refs", {"ref": "refs/heads/x", "sha": "a" * 40})[0], 201)
+        self.assertEqual(fake.refs, {"refs/heads/x": "a" * 40})
+
+    def test_a_ready_pull_request_goes_back_to_draft_only_while_open(self):
+        self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0", "-f", f"sha={self.main_sha()}")
+        self.push_branch("docs/2-a", "release/v0.1.0")
+        number = self.open_pull("docs/2-a", "release/v0.1.0", "docs: a")["number"]
+        self.gh("pr", "ready", str(number), "--undo")
+        self.assertTrue(self.state().pulls[number]["draft"])
+        self.gh("pr", "ready", str(number))
+        self.assertFalse(self.state().pulls[number]["draft"])
+        self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=squash")
+        done = self.gh("pr", "ready", str(number), "--undo", check=False)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("not open", done.stderr)
+        self.assertFalse(self.state().pulls[number]["draft"])
+        self.assertEqual(self.gh("pr", "ready", "--undo", check=False).returncode, 2)
+
+    def test_a_merge_with_a_sha_takes_only_that_commit(self):
+        self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0", "-f", f"sha={self.main_sha()}")
+        reviewed = self.push_branch("docs/2-a", "release/v0.1.0")
+        number = self.open_pull("docs/2-a", "release/v0.1.0", "docs: a")["number"]
+        (self.repo / "late.txt").write_text("late\n"); self.git("add", "late.txt")
+        self.git("commit", "-q", "-m", "late"); self.git("push", "-q", "origin", "docs/2-a")
+        before = self.origin_git("rev-parse", "release/v0.1.0")
+        refused = self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=squash", "-f", f"sha={reviewed}",
+                           check=False)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("409", refused.stderr)
+        self.assertEqual(self.origin_git("rev-parse", "release/v0.1.0"), before)
+        self.assertEqual((self.state().pulls[number]["state"], self.state().merges), ("open", []))
+        self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=squash",
+                 "-f", f"sha={self.git('rev-parse', 'HEAD').strip()}")
+        self.assertEqual(self.state().pulls[number]["state"], "closed")
+
+    def test_update_branch_brings_the_base_in_with_a_merge_commit(self):
+        self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0", "-f", f"sha={self.main_sha()}")
+        self.push_branch("docs/2-a", "release/v0.1.0", files={"a.txt": "a\n"})
+        self.push_branch("docs/3-b", "release/v0.1.0", files={"b.txt": "b\n"})
+        number = self.open_pull("docs/3-b", "release/v0.1.0", "docs: b")["number"]
+        nothing = self.api("PUT", f"pulls/{number}/update-branch", check=False)
+        self.assertEqual(nothing.returncode, 1)
+        self.assertIn("422", nothing.stderr)
+        first = self.open_pull("docs/2-a", "release/v0.1.0", "docs: a")["number"]
+        self.api("PUT", f"pulls/{first}/merge", "-f", "merge_method=squash")
+        base, old = (self.origin_git("rev-parse", "release/v0.1.0").strip(), self.origin_git("rev-parse", "docs/3-b").strip())
+        answer = self.api("PUT", f"pulls/{number}/update-branch")
+        self.assertIn("Updating pull request branch", answer["message"])
+        head = self.origin_git("rev-parse", "docs/3-b").strip()
+        self.assertEqual(self.origin_git("rev-list", "--parents", "-1", head).split(), [head, old, base])
+        self.assertEqual(self.api("GET", f"pulls/{number}")["head"]["sha"], head)
+
+    def test_update_branch_refuses_a_conflict_and_a_closed_pull_request(self):
+        self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0", "-f", f"sha={self.main_sha()}")
+        self.push_branch("docs/2-a", "release/v0.1.0", files={"same.txt": "a\n"})
+        self.push_branch("docs/3-b", "release/v0.1.0", files={"same.txt": "b\n"})
+        first = self.open_pull("docs/2-a", "release/v0.1.0", "docs: a")["number"]
+        second = self.open_pull("docs/3-b", "release/v0.1.0", "docs: b")["number"]
+        self.api("PUT", f"pulls/{first}/merge", "-f", "merge_method=squash")
+        before = self.origin_git("rev-parse", "docs/3-b")
+        refused = self.api("PUT", f"pulls/{second}/update-branch", check=False)
+        self.assertIn("422", refused.stderr)
+        self.assertEqual(self.origin_git("rev-parse", "docs/3-b"), before)
+        self.assertIn("422", self.api("PUT", f"pulls/{first}/update-branch", check=False).stderr)
+        self.assertIn("404", self.api("PUT", "pulls/99/update-branch", check=False).stderr)
+
+    def test_a_leg_of_two_tasks_cut_merged_and_brought_up_to_date_through_the_calls_the_skill_runs(self):
+        self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0", "-f", f"sha={self.main_sha()}")
+        first_head = self.push_branch("feat/2-a", "release/v0.1.0", files={"a.txt": "a\n"})
+        second_head = self.push_branch("feat/3-b", "release/v0.1.0", files={"b.txt": "b\n"})
+        first = self.open_pull("feat/2-a", "release/v0.1.0", "feat: a")["number"]
+        second = self.open_pull("feat/3-b", "release/v0.1.0", "feat: b")["number"]
+        self.api("PUT", f"pulls/{first}/merge", "-f", "merge_method=squash", "-f", f"sha={first_head}")
+        refused = self.api("PUT", f"pulls/{second}/merge", "-f", "merge_method=squash", "-f", f"sha={second_head}",
+                           check=False)
+        self.assertIn("not up to date", refused.stdout)
+        self.api("PUT", f"pulls/{second}/update-branch")
+        moved = self.api("GET", f"pulls/{second}")["head"]["sha"]
+        self.assertNotEqual(moved, second_head)
+        stale = self.api("PUT", f"pulls/{second}/merge", "-f", "merge_method=squash", "-f", f"sha={second_head}",
+                         check=False)
+        self.assertIn("409", stale.stderr)
+        self.api("PUT", f"pulls/{second}/merge", "-f", "merge_method=squash", "-f", f"sha={moved}")
+        self.assertEqual([m[0] for m in self.state().merges], [first, second])
+        self.assertEqual(self.origin_git("rev-list", "--count", "main..release/v0.1.0").strip(), "2")
+
+
+class Reviewing(LegCase):
+    """What a reviewer does: post a review from a file, read the pull request, then plain git."""
+
+    def test_a_review_and_a_release_record_are_posted_from_files_intact(self):
+        self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0", "-f", f"sha={self.git('rev-parse', 'main').strip()}")
+        self.push_branch("docs/2-a", "release/v0.1.0")
+        number = self.open_pull("docs/2-a", "release/v0.1.0", "docs: a")["number"]
+        review = Path(self.tmp.name) / "review.md"
+        text = f"{MARKER}\n\n## Findings\n\n- none, \"quoted\" and `code`\n\n@-not-a-file\n"
+        review.write_text(text)
+        self.gh("api", "--method", "POST", f"repos/octo/demo/pulls/{number}/reviews", "-f", "event=COMMENT",
+                "-F", f"body=@{review}")
+        self.assertEqual(self.state().reviews[number][0]["body"], text)
+        record = Path(self.tmp.name) / "record.md"
+        record.write_text("Closes #1\n\nThe record.\n")
+        self.gh("api", "--method", "PATCH", f"repos/octo/demo/pulls/{number}", "-F", f"body=@{record}")
+        self.assertEqual(self.state().pulls[number]["body"], "Closes #1\n\nThe record.\n")
+        self.gh("api", "--method", "PATCH", f"repos/octo/demo/pulls/{number}", "-f", f"body=@{record}")
+        self.assertEqual(self.state().pulls[number]["body"], f"@{record}")      # -f keeps the text
+        missing = self.gh("api", "--method", "PATCH", f"repos/octo/demo/pulls/{number}", "-F", "body=@/no/such",
+                          check=False)
+        self.assertEqual(missing.returncode, 1)
+        self.assertEqual(self.state().pulls[number]["body"], f"@{record}")
+
+    def test_the_answer_for_a_pull_request_serves_a_reviewer_who_then_uses_plain_git(self):
+        self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0", "-f", f"sha={self.git('rev-parse', 'main').strip()}")
+        self.push_branch("feat/2-a", "release/v0.1.0", files={"a.txt": "a\n"})
+        number = self.open_pull("feat/2-a", "release/v0.1.0", "feat: a")["number"]
+        (self.repo / "b.txt").write_text("b\n"); self.git("add", "b.txt"); self.git("commit", "-q", "-m", "more")
+        self.git("push", "-q", "origin", "feat/2-a")                    # pushed after the pull request was opened
+        tip = self.git("rev-parse", "HEAD").strip()
+        pull = self.api("GET", f"pulls/{number}")
+        self.assertEqual((pull["head"]["ref"], pull["head"]["sha"], pull["base"]["ref"]), ("feat/2-a", tip, "release/v0.1.0"))
+        reviewer = Path(self.tmp.name) / "reviewer"                     # a fresh clone: it has only the origin
+        self.git("clone", "-q", str(self.dest / "origin.git"), str(reviewer), cwd=self.dest)
+        self.git("fetch", "-q", "origin", pull["head"]["ref"], pull["base"]["ref"], cwd=reviewer)
+        diff = self.git("diff", "--name-only", f"origin/{pull['base']['ref']}...{pull['head']['sha']}", cwd=reviewer)
+        self.assertEqual(diff.split(), ["a.txt", "b.txt"])
+
+
 class Calls(LegCase):
     """The calls of a leg that the stand-in had to learn."""
 

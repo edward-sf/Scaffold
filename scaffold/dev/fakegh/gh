@@ -7,8 +7,8 @@ or POST when a field or an input is given; fields make up a JSON body, except th
 GET or of a request whose body is an input. A field named key[subkey]... nests objects in the body, as in gh.
 A field named key[], given more than once, makes the list key; that works only at the top level of the body.
 The path is under repos/, with or without a leading slash, and may name the repository as {owner}/{repo}. The one
-other command is `gh pr ready <number>`, which clears the draft flag of an open pull request: REST has no endpoint for
-it. Anything else exits 2 with one line saying what is not supported.
+other command is `gh pr ready <number> [--undo]`, which clears the draft flag of an open pull request, or sets it with
+`--undo`: REST has no endpoint for either. Anything else exits 2 with one line saying what is not supported.
 
 If $FAKE_GH_ORIGIN names a bare git repository, it stands for GitHub's copy of the code: see FakeGitHub.origin.
 """
@@ -38,6 +38,10 @@ _ARRAY = re.compile(r"([^\[\]]+)\[\]")                          # key[]
 
 class Refused(Exception):
     """A command line the stand-in will not run; the message is the one line it prints."""
+
+
+class Unreadable(Exception):
+    """A file or standard input that -F key=@path or --input names and that cannot be read; gh exits 1."""
 
 
 @dataclass
@@ -100,7 +104,7 @@ def read(source: str) -> str:
         with open(source, encoding="utf-8", newline="") as f:
             return f.read()
     except (OSError, UnicodeDecodeError) as e:
-        raise Refused(f"cannot read {source}: {e}") from e
+        raise Unreadable(f"cannot read {source}: {e}") from e
 
 
 def typed(value: str):
@@ -167,6 +171,8 @@ def load(state_file: str | None) -> FakeGitHub:
         raise Refused("FAKE_GH_STATE is not set")
     try:
         fake = FakeGitHub.load(json.loads(read(state_file)))
+    except Unreadable as e:
+        raise Refused(str(e)) from e
     except (ValueError, KeyError, TypeError) as e:
         raise Refused(f"cannot load the fake GitHub from {state_file}: {type(e).__name__}: {e}") from e
     fake.origin = os.environ.get("FAKE_GH_ORIGIN") or None
@@ -174,23 +180,28 @@ def load(state_file: str | None) -> FakeGitHub:
 
 
 def pr_ready(args: list[str], state_file: str | None) -> int:
-    """`gh pr ready <number>`: the pull request stops being a draft. No flag is supported."""
-    number = args[0] if len(args) == 1 and args[0].isdecimal() else None
-    if not args:
+    """`gh pr ready <number>`: the open pull request stops being a draft; with `--undo` it becomes one. No other flag
+    is supported."""
+    undo = "--undo" in args
+    rest = [a for a in args if a != "--undo"]
+    number = rest[0] if len(rest) == 1 and rest[0].isdecimal() else None
+    if not rest:
         raise Refused("gh pr ready needs a pull request number")
     if number is None:
-        raise Refused(f"gh pr ready takes one pull request number and no options, not `{' '.join(args)}`")
+        raise Refused(f"gh pr ready takes one pull request number and --undo only, not `{' '.join(args)}`")
     fake = load(state_file)
     pull = fake.pulls.get(int(number))
     if pull is None:
         print(f"fake gh: no pull request #{number} in {fake.owner}/{fake.repo}", file=sys.stderr)
         return 1
     if pull["state"] != "open":
-        print(f"fake gh: pull request #{number} is not open, so it cannot be marked ready", file=sys.stderr)
+        print(f"fake gh: pull request #{number} is not open, so it cannot be marked "
+              f"{'as a draft' if undo else 'ready'}", file=sys.stderr)
         return 1
-    pull["draft"] = False
+    pull["draft"] = undo
     Path(state_file).write_text(json.dumps(fake.dump()), encoding="utf-8")
-    print(f"Pull request {fake.owner}/{fake.repo}#{number} is marked as \"ready for review\"", file=sys.stderr)
+    print(f"Pull request {fake.owner}/{fake.repo}#{number} is converted to \"draft\"" if undo else
+          f"Pull request {fake.owner}/{fake.repo}#{number} is marked as \"ready for review\"", file=sys.stderr)
     return 0
 
 
@@ -206,6 +217,9 @@ def main(args: list[str]) -> int:
     except Refused as e:
         print(f"fake gh: {e}", file=sys.stderr)
         return 2
+    except Unreadable as e:
+        print(f"fake gh: {e}", file=sys.stderr)
+        return 1
     argv = ["gh", "api", "--include", "--method", method, path] + (["--input", "-"] if body is not None else [])
     try:
         code, out, err = fake.runner(argv, body)

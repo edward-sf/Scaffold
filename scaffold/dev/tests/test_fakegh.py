@@ -120,7 +120,6 @@ class Options(ShimCase):
                             (["api", "repos/octo/demo/issues", "-f", "a=1", "-f", "a[b]=2"], "a[b]"),
                             (["api", "repos/octo/demo/issues", "-f", "title"], "title"),
                             (["api", "repos/octo/demo/issues", "-X"], "-X"),
-                            (["api", "repos/octo/demo/issues", "-F", "body=@missing.md"], "missing.md"),
                             (["api"], "api")):
             with self.subTest(argv=argv):
                 done = self.gh(*argv)
@@ -128,6 +127,22 @@ class Options(ShimCase):
                 self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
                 self.assertIn(named, done.stderr)
         self.assertEqual(len(self.fake().calls), 1)                         # none of them reached the fake
+
+    def test_a_field_file_is_read_for_big_f_and_kept_as_text_for_little_f(self):
+        (self.dir / "body.md").write_text("<!-- scaffold:review round=1 fix-now=0 -->\nOne.\n\nTwo.\n")
+        call = self.call("api", "-X", "PATCH", "repos/octo/demo/issues/1", "-F", "body=@body.md", "-f", "note=@body.md")
+        self.assertEqual(call[2], {"body": "<!-- scaffold:review round=1 fix-now=0 -->\nOne.\n\nTwo.\n",
+                                   "note": "@body.md"})
+
+    def test_a_file_that_cannot_be_read_exits_1_with_one_line_and_changes_nothing(self):
+        for argv in (["api", "repos/octo/demo/issues", "-F", "body=@missing.md"],
+                     ["api", "repos/octo/demo/issues", "--input", "missing.json"]):
+            with self.subTest(argv=argv):
+                done = self.gh(*argv)
+                self.assertEqual((done.returncode, done.stdout), (1, ""))
+                self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
+                self.assertIn("missing", done.stderr)
+        self.assertEqual(len(self.fake().calls), 1)
 
     def test_a_state_that_cannot_be_read_exits_2_with_one_line(self):
         for text in ("not JSON", '{"owner": "octo"}'):
@@ -149,7 +164,7 @@ class PrReady(ShimCase):
 
     def test_pr_ready_needs_one_existing_pull_request_number_and_other_pr_commands_exit_2(self):
         self.assertEqual(self.gh("pr", "ready", "9").returncode, 1)                  # no such pull request
-        for argv in (["pr", "ready"], ["pr", "ready", "x"], ["pr", "ready", "9", "--undo"], ["pr", "merge", "9"],
+        for argv in (["pr", "ready"], ["pr", "ready", "x"], ["pr", "ready", "9", "--web"], ["pr", "merge", "9"],
                      ["pr", "view", "9"], ["pr", "list"]):
             with self.subTest(argv=argv):
                 done = self.gh(*argv)
@@ -160,7 +175,7 @@ class PrReady(ShimCase):
         for argv, said in ((["pr", "merge", "9"], "`gh pr merge` is not supported; only `gh api` and `gh pr ready <number>` are"),
                            (["issue", "list"], "`gh issue` is not supported; only `gh api` and `gh pr ready <number>` are"),
                            (["pr", "ready"], "gh pr ready needs a pull request number"),
-                           (["pr", "ready", "9", "--undo"], "gh pr ready takes one pull request number and no options, not `9 --undo`")):
+                           (["pr", "ready", "9", "--web"], "gh pr ready takes one pull request number and --undo only, not `9 --web`")):
             with self.subTest(argv=argv):
                 done = self.gh(*argv)
                 self.assertEqual(done.stderr, f"fake gh: {said}\n")
