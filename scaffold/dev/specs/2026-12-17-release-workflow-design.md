@@ -1,7 +1,7 @@
 # Scaffold: release workflow design
 
 - **Date:** 2026-12-17
-- **Status:** Draft, waiting for the owner's approval.
+- **Status:** Approved by the owner on 2026-12-17.
 - **Builds on:** `2026-12-09-first-session-design.md`. Section 12 lists what this design changes in it.
 - **Evidence:** `groveworklabs/briarhedge` and `groveworklabs/latticevine`, two repositories made from the template, as they stood on 2026-12-17.
 - **Pilot:** a new `living-metal/bronze`, made from the updated template in place of the present repository of that name.
