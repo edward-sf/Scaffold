@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from scaffoldcheck import CONVENTIONS, record
-from scaffoldcheck.github import GhError, GhMissing, GitHub, Response
-from scaffoldcheck.report import Result, Status
+from scaffoldcheck.github import GitHub, read
+from scaffoldcheck.report import Findings, Result, Status
 
 DATA = Path(__file__).resolve().parent / "data"
 MAIN, RELEASE = "Protect main", "Protect release branches"
@@ -30,26 +30,13 @@ def _data(name: str) -> Any:
     return json.loads((DATA / name).read_text(encoding="utf-8"))
 
 
-class _Findings:
-    def __init__(self) -> None:
-        self.problems: list[str] = []
-        self.unread: list[str] = []
-
-    def result(self, id: str) -> Result:
-        if self.problems:
-            return Result(id, Status.FAIL, "; ".join(self.problems + self.unread))
-        if self.unread:
-            return Result(id, Status.UNVERIFIED, "; ".join(self.unread))
-        return Result(id, Status.PASS, "")
-
-
 def check(gh: GitHub, root: Path) -> list[Result]:
     """The six conventions items, in order, for the repository at `root` and on GitHub."""
     agents_path = Path(root) / "AGENTS.md"
     agents = agents_path.read_text(encoding="utf-8") if agents_path.is_file() else None
     tiers = {t: (record.read_tier(agents, t)[0] or []) if agents is not None else [] for t in ("task", "release")}
-    repo, repo_why = _read(gh, "", "the repository")
-    listed, listed_why = _read(gh, "rulesets", "the rulesets", every_page=True)
+    repo, repo_why = read(gh, "", "the repository")
+    listed, listed_why = read(gh, "rulesets", "the rulesets", every_page=True)
     private = repo.get("private") if isinstance(repo, dict) and isinstance(repo.get("private"), bool) else None
     return [
         _version(agents),
@@ -63,17 +50,6 @@ def check(gh: GitHub, root: Path) -> list[Result]:
                  gh, listed, listed_why, private, other=MAIN),
         _merge_settings(repo, repo_why),
     ]
-
-
-def _read(gh: GitHub, path: str, what: str, *, every_page: bool = False) -> tuple[Any, str | None]:
-    """(the answer's data, None), or (None, why it could not be read)."""
-    try:
-        r: Response = gh.get_all(path) if every_page else gh.get(path)
-    except (GhMissing, GhError) as e:
-        return None, f"could not read {what}: {e}"
-    if not r.ok:
-        return None, f"could not read {what}: GitHub answered HTTP {r.status}"
-    return r.data, None
 
 
 def _version(agents: str | None) -> Result:
@@ -97,7 +73,7 @@ def _version(agents: str | None) -> Result:
 
 
 def _tiers(agents: str | None) -> Result:
-    f = _Findings()
+    f = Findings()
     if agents is None:
         f.problems.append("no AGENTS.md at the root of the repository")
         return f.result("C-TIERS")
@@ -112,7 +88,7 @@ def _tiers(agents: str | None) -> Result:
 
 
 def _workflows(root: Path) -> Result:
-    f = _Findings()
+    f = Findings()
     for line in (DATA / "shipped.sha256").read_text(encoding="utf-8").splitlines():
         digest, rel = line.split(maxsplit=1)
         path = root / rel
@@ -127,7 +103,7 @@ def _workflows(root: Path) -> Result:
 
 def _ruleset(id: str, name: str, data_file: str, tier: list[str], banned: str, banned_why: str, gh: GitHub,
              listed: Any, listed_why: str | None, private: bool | None, *, other: str) -> Result:
-    f = _Findings()
+    f = Findings()
     if listed_why:
         f.unread.append(listed_why)
         return f.result(id)
@@ -142,7 +118,7 @@ def _ruleset(id: str, name: str, data_file: str, tier: list[str], banned: str, b
                             "repository")
         return f.result(id)
     ruleset_id = min(named, key=lambda r: r["id"])["id"]
-    stored, why = _read(gh, f"rulesets/{ruleset_id}", f'ruleset "{name}"')
+    stored, why = read(gh, f"rulesets/{ruleset_id}", f'ruleset "{name}"')
     if why:
         f.unread.append(why)
     else:
@@ -205,7 +181,7 @@ def _differences(wanted: Any, found: Any, label: str) -> list[str]:
 
 
 def _merge_settings(repo: Any, why: str | None) -> Result:
-    f = _Findings()
+    f = Findings()
     if why:
         f.unread.append(why)
         return f.result("C-MERGE-SETTINGS")

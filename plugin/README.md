@@ -6,7 +6,7 @@ It works with workflow conventions version 2: the repository's `AGENTS.md` holds
 
 ## The script
 
-`scaffold-check conventions` is available. It reads the repository and GitHub and reports each item as PASS, FAIL, UNVERIFIED or NOT AVAILABLE: the version line in `AGENTS.md`, the two tier lines, the shipped workflows, the two rulesets and the merge settings. An item it could not read is UNVERIFIED, never PASS, and the script exits 1 unless every item is PASS or NOT AVAILABLE. Its `leg` subcommand and the three skills are still to come.
+`scaffold-check conventions` is available. It reads the repository and GitHub and reports each item as PASS, FAIL, UNVERIFIED or NOT AVAILABLE: the version line in `AGENTS.md`, the two tier lines, the shipped workflows, the two rulesets and the merge settings. An item it could not read is UNVERIFIED, never PASS, and the script exits 1 unless every item is PASS or NOT AVAILABLE. `scaffold-check leg --release vX.Y.Z` reports whether a release leg is ready for its release pull request to be marked ready, as seven items: the release pull request (a draft, with an assignee, a label, a milestone, and `Closes #<epic>` as the first line of its body), the metadata of the task pull requests merged into `release/vX.Y.Z`, a scaffold review with nothing left to fix now on each of them, the issues they close and the epic's sub-issues closed, the metadata of the sub-issues, a clean audit round in the release record that ran on the head commit, and the release tier's checks completed with `success` on the head commit. It takes the same options as `conventions` and exits the same way. The three skills are still to come.
 
 ## Skills
 

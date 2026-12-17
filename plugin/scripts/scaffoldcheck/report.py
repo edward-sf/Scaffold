@@ -45,3 +45,19 @@ def exit_code(results: list[Result]) -> int:
 def _cell(value: str) -> str:
     """`value` made safe for one table cell."""
     return " ".join(value.replace("|", "\\|").splitlines())
+
+
+class Findings:
+    """What one item has found. It is FAIL if anything was found wrong, otherwise UNVERIFIED if anything could not be
+    read, otherwise PASS. So a failure already found stays a failure, and nothing passes that was not read."""
+
+    def __init__(self) -> None:
+        self.problems: list[str] = []
+        self.unread: list[str] = []
+
+    def result(self, id: str) -> Result:
+        if self.problems:
+            return Result(id, Status.FAIL, "; ".join(self.problems + self.unread))
+        if self.unread:
+            return Result(id, Status.UNVERIFIED, "; ".join(self.unread))
+        return Result(id, Status.PASS, "")

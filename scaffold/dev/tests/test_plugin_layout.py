@@ -59,7 +59,9 @@ class PluginLayout(unittest.TestCase):
     def test_readme_says_what_the_script_offers_and_what_is_still_to_come(self):
         text = " ".join((ROOT / "plugin/README.md").read_text().split())
         self.assertIn("`scaffold-check conventions` is available", text)
-        self.assertRegex(text, r"`leg` subcommand and the three skills are still to come")
+        self.assertIn("`scaffold-check leg --release vX.Y.Z` reports whether a release leg is ready", text)
+        self.assertRegex(text, r"The three skills are still to come\.")
+        self.assertNotRegex(text, r"`leg` subcommand .{0,40}still to come")
         self.assertNotIn("neither is `scaffold-check`", text)
 
     def test_readme_names_the_marketplace_superpowers_comes_from(self):

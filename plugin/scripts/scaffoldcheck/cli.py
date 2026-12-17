@@ -1,4 +1,5 @@
-"""The command line: `scaffold-check conventions [--repo OWNER/NAME] [--root PATH] [--format text|markdown]`."""
+"""The command line: `scaffold-check conventions|leg [--repo OWNER/NAME] [--root PATH] [--format text|markdown]`;
+`leg` also takes `--release vX.Y.Z`."""
 
 from __future__ import annotations
 
@@ -7,13 +8,20 @@ import re
 import subprocess
 from pathlib import Path
 
-from scaffoldcheck import conventions
+from scaffoldcheck import conventions, leg
 from scaffoldcheck.github import GitHub, Runner
 from scaffoldcheck.report import exit_code, render
 
 _REPO = re.compile(r"[\w.-]+/[\w.-]+")
+_VERSION = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
 _REMOTE = re.compile(r"(?:https://(?:[^@/]+@)?github\.com/|ssh://git@github\.com/|git@github\.com:)"
                      r"([\w.-]+)/([\w.-]+?)(?:\.git)?/?")
+
+
+def _release(text: str) -> str:
+    if not _VERSION.fullmatch(text):
+        raise argparse.ArgumentTypeError(f'"{text}" is not a version; write it as vX.Y.Z, for example v0.1.0')
+    return text
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -21,12 +29,16 @@ def _parser() -> argparse.ArgumentParser:
         prog="scaffold-check",
         description="Read a repository and GitHub, and report each item as PASS, FAIL, UNVERIFIED or NOT AVAILABLE. "
                     "Exits 0 only when every item is PASS or NOT AVAILABLE, 1 otherwise, 2 for a usage error.")
-    sub = p.add_subparsers(dest="command", required=True, metavar="{conventions}")
+    sub = p.add_subparsers(dest="command", required=True, metavar="{conventions,leg}")
     c = sub.add_parser("conventions", help="report how the repository differs from the Scaffold conventions")
-    c.add_argument("--repo", metavar="OWNER/NAME",
-                   help="the repository on GitHub; default: the origin remote of --root")
-    c.add_argument("--root", type=Path, default=Path("."), help="the repository's directory; default: this one")
-    c.add_argument("--format", choices=("text", "markdown"), default="text", help="how to write the report")
+    l = sub.add_parser("leg", help="report whether a release leg is ready for its release pull request to be "
+                                   "marked ready")
+    l.add_argument("--release", required=True, type=_release, metavar="vX.Y.Z", help="the release the leg builds")
+    for sp in (c, l):
+        sp.add_argument("--repo", metavar="OWNER/NAME",
+                        help="the repository on GitHub; default: the origin remote of --root")
+        sp.add_argument("--root", type=Path, default=Path("."), help="the repository's directory; default: this one")
+        sp.add_argument("--format", choices=("text", "markdown"), default="text", help="how to write the report")
     return p
 
 
@@ -60,6 +72,7 @@ def main(argv: list[str], runner: Runner | None = None) -> int:
             parser.error(f"--root {args.root} is not a directory")
     except SystemExit as e:
         return e.code if isinstance(e.code, int) else 2
-    results = conventions.check(GitHub(owner, name, runner), args.root)
+    gh = GitHub(owner, name, runner)
+    results = leg.check(gh, args.root, args.release) if args.command == "leg" else conventions.check(gh, args.root)
     print(render(results, args.format))
     return exit_code(results)

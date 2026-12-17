@@ -1,0 +1,232 @@
+import sys
+import unittest
+from pathlib import Path
+
+from dev.tests.helpers import AppliedInstance
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "plugin/scripts"))
+from scaffoldcheck import cli, leg  # noqa: E402
+from scaffoldcheck.github import GitHub  # noqa: E402
+from scaffoldcheck.report import Status, exit_code  # noqa: E402
+
+HEAD = "c" * 40
+RECORD = f"""Closes #1
+
+## Audit
+
+| Round | Commit | Must fix | Should fix | Nice to have | Left out | Clean |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | {"a" * 40} | 2 | 1 | 0 | 0 | no |
+| 2 | {HEAD} | 0 | 1 | 2 | 0 | yes |
+"""
+REVIEWED = "<!-- scaffold:review round=1 fix-now=0 -->\nNothing to fix now."
+META = dict(assignees=["octo-maintainer"], labels=["area:devops"], milestone=1)
+IDS = ["L-RELEASE-PR", "L-TASK-METADATA", "L-TASK-REVIEWS", "L-ISSUES-CLOSED", "L-ISSUE-METADATA", "L-AUDIT",
+       "L-RELEASE-TIER"]
+
+
+class Leg(AppliedInstance, unittest.TestCase):
+    """Epic #1 with sub-issues #2, #3 and #4, all merged into release/v0.1.0 and closed; release pull request #20."""
+
+    def setUp(self):
+        super().setUp()
+        f = self.fake
+        for issue, pull in ((2, 11), (3, 12), (4, 13)):
+            f.issues[issue]["state"] = "closed"
+            f.add_pull(pull, "feat: x", f"feat/{issue}-x", base_ref="release/v0.1.0", state="closed", merged=True,
+                       body=f"Closes #{issue}", **META)
+            f.add_review(pull, REVIEWED)
+        f.add_pull(20, "chore(devops): release v0.1.0", "release/v0.1.0", body=RECORD, draft=True, sha=HEAD, **META)
+        for name in ("PR Conventions", "Secret scan"):
+            f.add_check_run(HEAD, name)
+
+    def res(self, runner=None):
+        gh = GitHub("octo", "demo", runner or self.fake.runner)
+        return {r.id: r for r in leg.check(gh, self.p.root, "v0.1.0")}
+
+    def test_a_finished_leg_passes(self):
+        results = self.res()
+        self.assertEqual(list(results), IDS)
+        self.assertEqual([r for r in results.values() if r.status is not Status.PASS], [])
+
+    def test_an_unreviewed_task_fails_by_number(self):
+        del self.fake.reviews[12]
+        self.assertIn("#12 has no scaffold review", self.res()["L-TASK-REVIEWS"].detail)
+        self.fake.add_review(12, "<!-- scaffold:review round=2 fix-now=1 -->")
+        self.assertIn("#12's last review leaves 1 finding to fix now", self.res()["L-TASK-REVIEWS"].detail)
+        self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.FAIL)
+
+    def test_a_later_clean_review_replaces_an_earlier_one(self):
+        self.fake.add_review(12, "<!-- scaffold:review round=2 fix-now=1 -->")
+        self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.FAIL)
+        self.fake.add_review(12, "<!-- scaffold:review round=3 fix-now=0 -->")
+        self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.PASS)
+
+    def test_a_merge_after_the_clean_round_fails(self):
+        self.fake.pulls[20]["head"]["sha"] = "d" * 40
+        r = self.res()["L-AUDIT"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("the last clean round ran on cccccccc", r.detail)
+        self.fake.pulls[20]["body"] = "Closes #1\n"
+        self.assertIn("no audit round is recorded", self.res()["L-AUDIT"].detail)
+
+    def test_the_last_round_must_be_clean_and_the_record_must_parse(self):
+        self.fake.pulls[20]["body"] = RECORD + f"| 3 | {HEAD} | 1 | 0 | 0 | 0 | no |\n"
+        self.assertIn("round 3 is not clean", self.res()["L-AUDIT"].detail)
+        self.fake.pulls[20]["body"] = RECORD + "| 3 | abc | 1 | 0 | 0 | 0 | no |\n"
+        r = self.res()["L-AUDIT"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("| 3 | abc |", r.detail)
+
+    def test_the_release_tier_must_have_run_and_finished(self):
+        self.fake.check_runs[HEAD] = [c for c in self.fake.check_runs[HEAD] if c["name"] != "Secret scan"]
+        self.assertIn("`Secret scan` has not run on", self.res()["L-RELEASE-TIER"].detail)
+        self.fake.add_check_run(HEAD, "Secret scan", conclusion=None, status="in_progress")
+        self.assertIn("`Secret scan` is still running", self.res()["L-RELEASE-TIER"].detail)
+        self.assertEqual(self.res()["L-RELEASE-TIER"].status, Status.FAIL)
+        self.fake.add_check_run(HEAD, "Secret scan", conclusion="failure")
+        self.assertIn("`Secret scan` finished with `failure`", self.res()["L-RELEASE-TIER"].detail)
+        self.fake.add_check_run(HEAD, "Secret scan")
+        self.assertEqual(self.res()["L-RELEASE-TIER"].status, Status.PASS)
+
+    def test_pull_requests_that_are_not_ordinary_tasks(self):
+        f = self.fake
+        f.add_pull(14, "chore: sync", "chore/sync-main-v0.1.0", base_ref="release/v0.1.0", state="closed", merged=True,
+                   **META)
+        f.add_pull(15, "docs: note", "docs/3-note", base_ref="release/v0.1.0", state="closed", merged=True,
+                   body="Refs #3", **META)
+        f.add_review(15, REVIEWED)
+        self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.PASS)       # the sync needs no review
+        f.issues[3]["state"] = "open"; f.pulls[12]["body"] = "Refs #3"
+        self.assertIn("epic #1 has an open sub-issue: #3", self.res()["L-ISSUES-CLOSED"].detail)
+        f.issues[3]["state"] = "closed"; f.pulls[12]["body"] = "Closes #3 and closes #2"; f.issues[2]["state"] = "open"
+        self.assertIn("#2 is open, and #12 closes it", self.res()["L-ISSUES-CLOSED"].detail)
+
+    def test_a_closed_pull_request_that_did_not_merge_is_not_a_task(self):
+        self.fake.add_pull(16, "feat: dropped", "feat/9-x", base_ref="release/v0.1.0", state="closed", **META)
+        self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.PASS)
+
+    def test_metadata_and_the_release_pull_request(self):
+        self.fake.pulls[11]["milestone"] = None; self.fake.issues[4]["assignees"] = []
+        self.assertIn("#11 has no milestone", self.res()["L-TASK-METADATA"].detail)
+        self.assertIn("#4 has no assignee", self.res()["L-ISSUE-METADATA"].detail)
+        self.fake.pulls[20]["draft"] = False
+        self.assertIn("is not a draft", self.res()["L-RELEASE-PR"].detail)
+        del self.fake.pulls[20]
+        self.assertIn("no open pull request from release/v0.1.0", self.res()["L-RELEASE-PR"].detail)
+
+    def test_without_a_release_pull_request_the_items_that_need_it_fail(self):
+        del self.fake.pulls[20]
+        results = self.res()
+        for id in ("L-RELEASE-PR", "L-ISSUES-CLOSED", "L-ISSUE-METADATA", "L-AUDIT", "L-RELEASE-TIER"):
+            self.assertEqual(results[id].status, Status.FAIL, id)
+            self.assertIn("no open pull request from release/v0.1.0", results[id].detail)
+        self.assertEqual(results["L-TASK-METADATA"].status, Status.PASS)
+
+    def test_a_release_pull_request_without_its_epic_or_labels_fails(self):
+        self.fake.pulls[20].update(body="Intro\n" + RECORD, labels=[], assignees=[])
+        r = self.res()
+        self.assertIn("does not begin with `Closes #", r["L-RELEASE-PR"].detail)
+        self.assertIn("#20 has no assignee", r["L-RELEASE-PR"].detail)
+        self.assertIn("#20 has no label", r["L-RELEASE-PR"].detail)
+        self.assertEqual(r["L-ISSUES-CLOSED"].status, Status.FAIL)
+        self.assertIn("#20", r["L-ISSUES-CLOSED"].detail)
+
+    def test_a_sub_issue_needs_an_area_label(self):
+        self.fake.issues[3]["labels"] = [{"name": "bug"}]
+        self.assertIn("#3 has no `area:` label", self.res()["L-ISSUE-METADATA"].detail)
+
+    def test_a_leg_with_no_merged_task_fails(self):
+        for n in (11, 12, 13):
+            del self.fake.pulls[n]
+        self.assertIn("no pull request has merged into release/v0.1.0", self.res()["L-TASK-METADATA"].detail)
+
+    def test_nothing_passes_when_github_cannot_be_read(self):
+        def no_gh(argv, stdin):
+            raise FileNotFoundError("gh")
+        results = self.res(no_gh)
+        self.assertEqual({r.status for r in results.values()}, {Status.UNVERIFIED})
+        self.assertEqual(exit_code(list(results.values())), 1)
+
+    def test_an_answer_that_cannot_be_read_is_unverified_not_a_traceback(self):
+        real = self.fake.runner
+
+        def runner(argv, stdin):
+            if argv[-1].endswith("/pulls/12/reviews") or "/pulls/12/reviews?" in argv[-1]:
+                return 0, "HTTP/2.0 200 OK\r\n\r\n{}", ""            # an object where a list is expected
+            if "/commits/" in argv[-1]:
+                return 0, "HTTP/2.0 200 OK\r\n\r\n", ""              # a 2xx with an empty body
+            return real(argv, stdin)
+        results = self.res(runner)
+        self.assertEqual(results["L-TASK-REVIEWS"].status, Status.UNVERIFIED)
+        self.assertIn("#12", results["L-TASK-REVIEWS"].detail)
+        self.assertEqual(results["L-RELEASE-TIER"].status, Status.UNVERIFIED)
+        self.assertEqual(results["L-AUDIT"].status, Status.PASS)
+
+    def test_an_item_missing_its_field_is_unverified(self):
+        del self.fake.pulls[11]["assignees"]
+        r = self.res()["L-TASK-METADATA"]
+        self.assertEqual(r.status, Status.UNVERIFIED)
+        self.assertIn("#11", r.detail)
+
+    def test_a_failure_is_not_hidden_by_something_unread(self):
+        del self.fake.pulls[11]["assignees"]; self.fake.pulls[12]["milestone"] = None
+        r = self.res()["L-TASK-METADATA"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("#12 has no milestone", r.detail)
+        self.assertIn("#11", r.detail)
+
+    def test_a_missing_agents_file_fails_the_release_tier_by_name(self):
+        (self.p.root / "AGENTS.md").unlink()
+        r = self.res()["L-RELEASE-TIER"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("AGENTS.md", r.detail)
+        (self.p.root / "AGENTS.md").write_bytes(b"\xff\xfe\x00bad")
+        self.assertIn("AGENTS.md", self.res()["L-RELEASE-TIER"].detail)
+        self.assertEqual(self.res()["L-RELEASE-TIER"].status, Status.FAIL)
+
+    def test_a_malformed_tier_line_fails_the_release_tier(self):
+        agents = self.p.root / "AGENTS.md"
+        agents.write_text(agents.read_text().replace("- **Release tier:** `PR Conventions`, `Secret scan`",
+                                                     "- **Release tier:** PR Conventions"))
+        r = self.res()["L-RELEASE-TIER"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("release tier line is malformed", r.detail)
+
+    def test_only_get_requests_are_made(self):
+        self.fake.calls.clear()
+        self.res()
+        self.assertTrue(self.fake.calls)
+        self.assertEqual({m for m, _, _ in self.fake.calls}, {"GET"})
+
+
+class LegCommand(AppliedInstance, unittest.TestCase):
+    def run_cli(self, *argv):
+        import contextlib, io
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(list(argv), self.fake.runner)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_command_reports_every_item_and_exits_1_when_one_fails(self):
+        code, out, _ = self.run_cli("leg", "--release", "v0.1.0", "--repo", "octo/demo", "--root", str(self.p.root))
+        self.assertEqual(code, 1)
+        for id in IDS:
+            self.assertIn(id, out)
+        self.assertIn("FAIL", out)
+
+    def test_the_version_is_required_and_must_look_like_one(self):
+        self.assertEqual(self.run_cli("leg", "--repo", "octo/demo", "--root", str(self.p.root))[0], 2)
+        code, _, err = self.run_cli("leg", "--release", "0.1", "--repo", "octo/demo", "--root", str(self.p.root))
+        self.assertEqual(code, 2)
+        self.assertIn("vX.Y.Z", err)
+
+    def test_it_takes_the_options_of_conventions(self):
+        code, out, _ = self.run_cli("leg", "--release", "v0.1.0", "--repo", "octo/demo", "--root", str(self.p.root),
+                                    "--format", "markdown")
+        self.assertIn("| Result | ID | Detail |", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

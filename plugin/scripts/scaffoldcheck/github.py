@@ -65,15 +65,30 @@ class GitHub:
         except json.JSONDecodeError as e:
             raise GhError(f"HTTP {status}: the response body is not JSON") from e
 
-    def get_all(self, path: str, params: dict[str, str] | None = None) -> Response:
-        """GET every page of a list. The first answer that is not a list of items is returned as it is."""
+    def get_all(self, path: str, params: dict[str, str] | None = None, key: str | None = None) -> Response:
+        """GET every page of a list, which is the answer itself or, given `key`, the list under that key of an object.
+        The first answer that does not hold a list of items is returned as it is."""
         items: list = []
         page = 1
         while True:
             r = self.get(path, {**(params or {}), "per_page": str(PER_PAGE), "page": str(page)})
+            if key is not None and r.ok and isinstance(r.data, dict) and isinstance(r.data.get(key), list):
+                r = Response(r.status, r.data[key])
             if not r.ok or not isinstance(r.data, list):
                 return r
             items.extend(r.data)
             if len(r.data) < PER_PAGE:
                 return Response(r.status, items)
             page += 1
+
+
+def read(gh: GitHub, path: str, what: str, params: dict[str, str] | None = None, *, every_page: bool = False,
+         key: str | None = None) -> tuple[Any, str | None]:
+    """(the answer's data, None), or (None, why it could not be read). An empty body reads as `None` data."""
+    try:
+        r: Response = gh.get_all(path, params, key) if every_page else gh.get(path, params)
+    except (GhMissing, GhError) as e:
+        return None, f"could not read {what}: {e}"
+    if not r.ok:
+        return None, f"could not read {what}: GitHub answered HTTP {r.status}"
+    return r.data, None

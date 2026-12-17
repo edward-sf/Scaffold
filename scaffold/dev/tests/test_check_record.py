@@ -7,6 +7,9 @@ sys.path.insert(0, str(ROOT / "plugin/scripts"))
 from scaffoldcheck import record  # noqa: E402
 
 
+HEADER = "| Round | Commit | Must fix | Should fix | Nice to have | Left out | Clean |"
+
+
 class Record(unittest.TestCase):
     def test_tiers_and_version(self):
         agents = ("# G\n\nWorkflow conventions: Scaffold 2\n- **Task tier:** `PR Conventions`, `Secret scan`\n"
@@ -61,6 +64,47 @@ class Record(unittest.TestCase):
         agents = "  - **Task tier:** `A`; x\n- **Task tier:** `A`\n- **Release tier:** `A`\n"
         self.assertEqual(record.parse_tiers(agents), {"task": ["A"], "release": ["A"]})
         self.assertIsNone(record.conventions_version(" Workflow conventions: Scaffold 2\n"))
+
+    def test_the_review_marker_must_be_the_first_line(self):
+        self.assertEqual(record.review_marker("<!-- scaffold:review round=2 fix-now=1 -->\nThree findings."), (2, 1))
+        self.assertEqual(record.review_marker("<!-- scaffold:review round=1 fix-now=0 -->"), (1, 0))
+        self.assertIsNone(record.review_marker("Looks fine."))
+        self.assertIsNone(record.review_marker(""))
+        self.assertIsNone(record.review_marker("Notes\n<!-- scaffold:review round=1 fix-now=0 -->"))
+        self.assertIsNone(record.review_marker("<!-- scaffold:review round=one fix-now=0 -->"))
+
+    def test_closes_reads_the_closing_keywords_and_not_refs(self):
+        self.assertEqual(record.closes("Closes #3"), [3])
+        self.assertEqual(record.closes("fixes #4"), [4])
+        self.assertEqual(record.closes("Refs #5"), [])
+        self.assertEqual(record.closes("Closes #3 and closes #2.\nResolved: #9, refs #8, Fixes #3"), [3, 2, 9])
+        self.assertEqual(record.closes(""), [])
+
+    def test_the_epic_is_named_on_the_first_line(self):
+        self.assertEqual(record.epic_of("Closes #12\n\nBody"), 12)
+        self.assertIsNone(record.epic_of("Intro\nCloses #12"))
+        self.assertIsNone(record.epic_of("Refs #12"))
+        self.assertIsNone(record.epic_of(""))
+
+    def test_audit_rounds_are_read_from_the_table(self):
+        a, b = "a" * 40, "c" * 40
+        text = (f"Closes #1\n\n## Audit\n\n{HEADER}\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                f"| 1 | {a} | 2 | 1 | 0 | 0 | no |\n| 2 | {b} | 0 | 1 | 2 | 0 | yes |\n\n## Deferred\n| 9 | x |\n")
+        self.assertEqual(record.audit_rounds(text), [record.AuditRound(1, a, False), record.AuditRound(2, b, True)])
+        self.assertEqual(record.audit_rounds("Closes #1\n"), [])
+        self.assertEqual(record.audit_rounds(f"## Audit\n\nNo round yet.\n"), [])
+
+    def test_a_row_the_parser_cannot_read_is_named(self):
+        for row, why in ((f"| 2 | {'c' * 7} | 0 | 0 | 0 | 0 | yes |", "40-character"),
+                         (f"| 2 | {'c' * 40} | 0 | 0 | 0 | 0 | maybe |", "yes or no"),
+                         (f"| two | {'c' * 40} | 0 | 0 | 0 | 0 | yes |", "round"),
+                         (f"| 2 | {'c' * 40} | 0 | yes |", "7 cells")):
+            with self.assertRaises(ValueError) as cm:
+                record.audit_rounds(f"## Audit\n\n{HEADER}\n| :--- | :--- |\n{row}\n")
+            self.assertIn(row, str(cm.exception)); self.assertIn(why, str(cm.exception))
+        with self.assertRaises(ValueError) as cm:
+            record.audit_rounds("## Audit\n\n| Round | Commit |\n| :--- | :--- |\n| 1 | x |\n")
+        self.assertIn("header row", str(cm.exception))
 
 
 if __name__ == "__main__":
