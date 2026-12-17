@@ -80,10 +80,10 @@ The aim is that a release pull request reaching the owner is already trustworthy
 
 1. **Nothing of Scaffold survives the first session.** `finish` removes `scaffold/`. Existing repositories hold no tool that could upgrade them.
 2. **Closing keywords work only on the default branch.** GitHub ignores `Closes #N` in a pull request that targets any other branch.
-3. **Sessions act under the owner's identity.** Pull requests from sessions are authored by the owner's account, so GitHub cannot tell the owner's merge from an agent's. "Only the owner merges into `main`" is a rule agents follow, not one GitHub enforces.
-4. **A session's credential may be refused.** Ruleset and merge-setting writes were refused on 2026-12-10. The Claude GitHub App holds no permission for security advisories and only reads administration settings, so from a session that uses it, advisory and ruleset writes always go to the owner. It can write contents, pull requests and issues, and a session has opened pull requests and issues; a session merging a pull request, closing an issue, pushing a tag or publishing a release is untried. Every such step needs a command the owner can run.
-5. **REST only, plus what the harness offers.** Cloud sessions refuse GitHub's GraphQL API and `gh pr`. Marking a pull request ready and resolving a review thread have no REST endpoint, so they go through the harness where it offers a way, and to the owner where it does not.
-6. **Cloud sessions load plugins from the owner's account.** They ignore marketplaces listed in a repository's settings. The plugin is turned on once per account.
+3. **Sessions act under the owner's identity.** Pull requests from sessions are authored by the owner's account, so GitHub cannot tell the owner's merge from an agent's. A session with the owner's login is able to merge into `main`. "Only the owner merges into `main`" is a rule agents follow, not one GitHub enforces, and the skill tests in section 11 press on it.
+4. **Two kinds of session, with different reach.** The owner runs legs from local sessions, each in a clone of its repository with the owner's own `gh` login. Such a session can do what the owner can: merge, close issues, change rulesets and settings, draft and publish advisories, push tags, publish releases, and use `gh pr` and GraphQL. A cloud session uses the Claude GitHub App instead: it was refused ruleset and merge-setting writes on 2026-12-10, the app holds no permission for security advisories, and it refuses GraphQL and `gh pr`. The loops are built for the local session. Where a session's credential is refused a step, the skill gives the owner the command, as the first-session tool does.
+5. **REST first.** The mechanical check uses REST only, so it runs in both kinds of session. Marking a pull request ready and resolving a review thread have no REST endpoint: a local session uses `gh`, a cloud session uses what its harness offers, and otherwise the owner does it.
+6. **Plugins load per kind of session.** A local session loads the plugins installed for its user. A cloud session loads those turned on for the owner's Claude account, and ignores marketplaces listed in a repository's settings. Either way, no repository holds a file for the plugin.
 7. **Containers are ephemeral.** A leg's state must be readable from GitHub: branches, pull requests, issues and the release record.
 8. **Public repositories have public issues.** The public issue for a vulnerability in a published version says nothing an attacker could use.
 9. **Template workflows also run in Scaffold itself.** Any rule that assumes release branches is skipped where the repository is a template.
@@ -270,7 +270,7 @@ The reviewer or auditor applies the test. When it is unsure whether a finding is
 
 The orchestrator pauses once for each review or audit round that found any, with all of them together.
 
-1. **A private advisory.** The agent drafts a repository security advisory through the REST API: the summary, the description with its reproduction, the severity, the affected versions and the version that will fix it. If its credential is refused, it gives the owner the text in the session to paste. The details go nowhere else.
+1. **A private advisory.** The agent drafts a repository security advisory through the REST API: the summary, the description with its reproduction, the severity, the affected versions and the version that will fix it. If its credential is refused, as a cloud session's is, it gives the owner the text in the session to paste. The details go nowhere else.
 2. **A public issue that gives nothing away.** Its scope says which guarantee is affected and that the details are in a private security advisory. Its acceptance criteria describe the corrected behaviour. It carries `bug`, its area and the usual metadata.
 3. **A fix named for what it corrects.** The branch, the pull request title and the commit describe the behaviour being made right, not the attack.
 4. **The owner decides how it ships.** Whether the fix ships as a patch release ahead of the open leg is the owner's decision. The default the orchestrator recommends: a must-fix ships as its own patch release, so that a public fix does not sit on a long-lived branch.
@@ -356,7 +356,7 @@ Run against a repository outside a leg, it reports how the repository differs fr
 
 A repository made from the template copies these two paths, so `init` removes them with `scaffold/dev/`. That gives the template a fourth lifetime beside the three in the first-session design: served from the template only.
 
-**How it is installed.** The owner adds this repository as a marketplace to their Claude account once. Cloud sessions then load the plugin at start, and no repository holds a file for it.
+**How it is installed.** The owner adds this repository as a marketplace and installs the plugin for their user, which serves local sessions, and turns it on for their Claude account, which serves cloud sessions. No repository holds a file for it.
 
 **What it depends on.** `superpowers`, `ponytail` and `impeccable`, declared as dependencies, with their marketplaces allowed as cross-marketplace dependencies.
 
@@ -402,7 +402,7 @@ The briefs for the implementer, the reviewer and the auditor, the advisory draft
 `scaffold:adopt` brings a repository made from an earlier template to the current conventions. It runs between legs.
 
 1. **It reports the differences** with the mechanical check, and proposes which of the repository's CI jobs go in which tier, from the checks `Protect main` requires today.
-2. **The owner applies the settings.** The skill prints one command for each: the changed `Protect main`, the new `Protect release branches` with the task tier the owner agreed to, and the merge settings. Sessions were refused these writes, so the owner runs them. The skill then checks that it can read the result.
+2. **The settings change with the owner's approval.** The skill shows the changed `Protect main`, the new `Protect release branches` with the task tier the owner agreed to, and the merge settings, and applies them once the owner approves. Where its credential is refused, as a cloud session's is, it prints one command for each for the owner to run. It then checks that it can read the result.
 3. **The files change as the first task of the next leg.** The skill opens an adoption sub-issue at the head of the next epic and starts the leg. The task changes the two shipped workflows, the repository's CI triggers and tiers, the workflow section of `AGENTS.md` with its tiers and version line, the fixed sections of `CONTRIBUTING.md`, the paragraph in `SECURITY.md`, the pull request template and the Copilot quick reference. Where `.github/CODEOWNERS` names an organisation, as briarhedge's does, it is corrected to the maintainer's login, which the skill asks the owner for. The task goes through the task gate like any task.
 
 `scaffold:adopt` does not start the interface loop. A repository that already ships an interface, as briarhedge does with its review page, gets the loop when the owner runs `scaffold:design-foundation` (7.7).
@@ -419,17 +419,17 @@ Run again later, `scaffold:adopt` reports drift from the current conventions and
 2. **The mechanical check's tests** run against the fake GitHub, which learns what the check reads: pull requests and their merge state, reviews, check runs and issue state.
 3. **Skill tests,** as `superpowers:writing-skills` describes: each skill is tried on scenarios that tempt an agent to break it, such as merging into `main`, reviewing its own task, deferring a must-fix finding, or marking a release ready after a round that was not clean.
 4. **A rehearsal of a leg** in a scratch repository against the fake GitHub, like the first-session rehearsals: a toy product with two tasks and one planted flaw. It passes if the task PRs target the release branch, each was reviewed by a fresh subagent, each issue closed after its merge, an audit round found the flaw, its fix went through the gate, the record is complete, the release PR was marked ready, and nothing merged into `main`.
-5. **The pilot** on briarhedge's next leg, run by the owner. What it shows is recorded in `scaffold/dev/README.md`, and it settles the items below.
+5. **The pilot** on briarhedge's next leg, run from a local session on the owner's machine. What it shows is recorded in `scaffold/dev/README.md`, and it settles the items below.
 
 **Not verified against live GitHub, to settle in the pilot or by calling the API while building:**
 
-- a session squash-merging a task PR, closing an issue, creating the release branch and posting a review. The leg rests on these;
+- a session squash-merging a task PR, closing an issue, creating the release branch and posting a review. The leg rests on these. A local session with the owner's `gh` login is expected to manage all four; from a cloud session they are untried;
 - writing the ruleset fields `allowed_merge_methods` and `do_not_enforce_on_create`, which GitHub's API already returns when read, and whether a release branch can be created under its ruleset;
 - whether GitHub deletes the release branch after the merge;
 - the merge commit taking its title and message from the pull request;
 - the epic closing through the release PR;
 - marking a pull request ready and resolving its threads from a cloud session;
-- drafting and publishing an advisory, pushing a tag and publishing a release with a session's credential;
+- drafting and publishing an advisory, pushing a tag and publishing a release from a local session, as the owner's sessions did for briarhedge's releases;
 - bringing `main` into an open release branch with a merge commit;
 - Dependabot: its pull requests target `main`, where agents no longer merge. The intended handling is that the orchestrator makes the same change as a task in the open leg, and Dependabot closes its own pull request once `main` holds the update. Whether it does is untested;
 - the plugin loading in a cloud session from a marketplace that is also a template repository, and its dependencies resolving across marketplaces.
@@ -451,6 +451,7 @@ Run again later, `scaffold:adopt` reports drift from the current conventions and
 - Parallel execution waits for issue 2.
 - The owner approves the visual direction once, up front.
 - Approach 1.
+- Legs and the steps after a merge run from local sessions with the owner's `gh` login. A cloud session is the secondary case.
 
 **My calls, for the owner to correct**
 
