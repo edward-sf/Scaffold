@@ -98,6 +98,7 @@ class Playbook(unittest.TestCase):
                        "`G-RULESET-RELEASE`", "merge commit", "`scaffold:leg`"]:
             self.assertIn(phrase, self.text, phrase)
         self.assertNotIn("seven settings items", self.text)
+        self.assertIn("the maintainer's GitHub login", self.cards()["Stage 1: Brief"])
 
 
 class Readmes(unittest.TestCase):

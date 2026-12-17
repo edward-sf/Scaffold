@@ -16,6 +16,7 @@ from firstsession.paths import Paths
 DEV = Path(__file__).resolve().parents[1]
 TITLE = "docs: establish product spec and roadmap"
 SUMMARY = "Summary: 36 passed, 0 failed, 0 not available, 0 unverified, 0 confirmed by owner"
+PRIVATE_SUMMARY = "Summary: 30 passed, 0 failed, 6 not available, 0 unverified, 0 confirmed by owner"
 TOKENS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
 NO_GIT_CONFIG = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
 
@@ -129,7 +130,7 @@ class EndToEnd(unittest.TestCase):
             self.assertRegex(checked, r"\n  NOT AVAILABLE\s+G-RULESET  ")
             self.assertRegex(checked, r"\n  NOT AVAILABLE\s+G-RULESET-RELEASE  ")
             self.assertNotRegex(checked, r"\n  FAIL ")
-            self.assertRegex(checked.splitlines()[-1], r"^Summary: \d+ passed, 0 failed, \d+ not available, 0 unverified")
+            self.assertEqual(checked.splitlines()[-1], PRIVATE_SUMMARY)
         else:
             self.assertEqual(sorted(r["name"] for r in gh_state.rulesets.values()),
                              ["Protect main", "Protect release branches"])
