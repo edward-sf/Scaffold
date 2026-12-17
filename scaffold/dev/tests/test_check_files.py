@@ -118,7 +118,8 @@ class CheckFiles(unittest.TestCase):
 
     def test_template_tree_itself_is_within_the_allowed_paths(self):
         root = Path(__file__).resolve().parents[3]
-        r = [x for x in check_files(Paths(root), None, REPO, Lock(), {}, Git(root).ls_files()) if x.id == "F-PATHS"][0]
+        tracked = [t for t in Git(root).ls_files() if not t.startswith(("plugin/", ".claude-plugin/"))]   # init removes both
+        r = [x for x in check_files(Paths(root), None, REPO, Lock(), {}, tracked) if x.id == "F-PATHS"][0]
         self.assertEqual(r.status, Status.PASS)
 
     def test_license_may_be_absent_for_a_proprietary_project(self):

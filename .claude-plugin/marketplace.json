@@ -2,7 +2,7 @@
   "name": "scaffold",
   "description": "The Scaffold plugin: skills for running a release and the design foundation in a repository made from the Scaffold template.",
   "owner": {
-    "name": "Scaffold"
+    "name": "edward-sf"
   },
   "allowCrossMarketplaceDependenciesOn": ["superpowers-marketplace", "ponytail", "impeccable"],
   "plugins": [

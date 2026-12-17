@@ -14,11 +14,9 @@ None of these is available yet. They arrive in later releases of the plugin.
 
 ## Other plugins it needs
 
-| Plugin | Marketplace |
-| --- | --- |
-| `superpowers` | `superpowers-marketplace` (`obra/superpowers-marketplace`) |
-| `ponytail` | `ponytail` (`DietrichGebert/ponytail`) |
-| `impeccable` | `impeccable` (`pbakaus/impeccable`) |
+- `superpowers`: taken from the marketplace `superpowers-marketplace` (`obra/superpowers-marketplace`), not from `claude-plugins-official`.
+- `ponytail`: taken from the marketplace `ponytail` (`DietrichGebert/ponytail`).
+- `impeccable`: taken from the marketplace `impeccable` (`pbakaus/impeccable`).
 
 Claude Code installs them with this plugin. The `scaffold` marketplace lists those three marketplaces as allowed, so the install does not stop to ask. If you install one of them yourself first, it must be enabled at the same scope.
 
@@ -27,11 +25,11 @@ Claude Code installs them with this plugin. The `scaffold` marketplace lists tho
 In a Claude Code session:
 
 ```
-/plugin marketplace add <owner>/<this-repository>
+/plugin marketplace add edward-sf/Scaffold
 /plugin install scaffold@scaffold
 ```
 
-Replace `<owner>/<this-repository>` with the GitHub repository that serves the marketplace. Then run `/reload-plugins`, or start a new session.
+Then run `/reload-plugins`, or start a new session.
 
 To try the plugin from a clone without installing it, start Claude Code with `claude --plugin-dir ./plugin --plugin-dir <path to each dependency>`.
 

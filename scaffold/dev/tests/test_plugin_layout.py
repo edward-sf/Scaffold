@@ -36,6 +36,20 @@ class PluginLayout(unittest.TestCase):
         found = {d["name"]: d["marketplace"] for d in plugin["dependencies"]}
         self.assertEqual(found, DEPENDENCIES)
 
+    def test_marketplace_owner_is_a_real_name(self):
+        market = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())
+        self.assertTrue(market["owner"]["name"].strip())
+        self.assertNotEqual(market["owner"]["name"], "Scaffold")
+
+    def test_plugin_manifest_has_an_author(self):
+        plugin = json.loads((ROOT / "plugin/.claude-plugin/plugin.json").read_text())
+        self.assertTrue(plugin["author"]["name"].strip())
+
+    def test_readme_gives_the_install_line_without_a_placeholder(self):
+        text = (ROOT / "plugin/README.md").read_text()
+        self.assertIn("/plugin marketplace add edward-sf/Scaffold", text)
+        self.assertNotIn("<owner>", text)
+
     def test_an_instance_holds_none_of_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = make_instance(Path(tmp))
