@@ -51,8 +51,15 @@ class EndToEnd(unittest.TestCase):
         return Path(tmp.name).resolve()
 
     def test_a_whole_first_session(self):
+        self.first_session(private=False)
+
+    def test_a_whole_first_session_on_a_private_repository_without_a_paid_plan(self):
+        self.first_session(private=True)
+
+    def first_session(self, *, private: bool) -> None:
+        """Run a whole first session, init to finish, on a public or a private repository on GitHub's Free plan."""
         dest = self.tempdir()
-        built = rehearse(str(dest))
+        built = rehearse(str(dest), *(["--private"] if private else []))
         self.assertEqual(built.returncode, 0, built.stderr)
         self.assertEqual((dest / "env.txt").read_text(), built.stdout)
         sourced = sourced_env(dest)
@@ -106,8 +113,28 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(opened.returncode, 0, opened.stderr)
         number = json.loads(opened.stdout)["number"]
         expect(0, "record", "pr", str(number))
+        if private:                       # code scanning cannot run there, so the check asks for its workflow to go
+            expect(1, "check")
+            (repo / ".github/workflows/codeql.yml").unlink()
         commit(TITLE)
-        self.assertEqual(expect(0, "check").stdout.splitlines()[-1], SUMMARY)
+        checked = expect(0, "check").stdout
+        gh_state = FakeGitHub.load(json.loads((dest / "gh-state.json").read_text()))
+        self.assertTrue(gh_state.issues)
+        for issue in gh_state.issues.values():
+            self.assertEqual([a["login"] for a in issue["assignees"]], ["octo-maintainer"], issue["title"])
+        for name in ("protect-main.json", "protect-release.json"):
+            self.assertTrue((repo / "scaffold/session" / name).is_file(), name)
+        if private:                       # GitHub offers no ruleset on a private repository on the Free plan
+            self.assertEqual(gh_state.rulesets, {})
+            self.assertRegex(checked, r"\n  NOT AVAILABLE\s+G-RULESET  ")
+            self.assertRegex(checked, r"\n  NOT AVAILABLE\s+G-RULESET-RELEASE  ")
+            self.assertNotRegex(checked, r"\n  FAIL ")
+            self.assertRegex(checked.splitlines()[-1], r"^Summary: \d+ passed, 0 failed, \d+ not available, 0 unverified")
+        else:
+            self.assertEqual(sorted(r["name"] for r in gh_state.rulesets.values()),
+                             ["Protect main", "Protect release branches"])
+            self.assertRegex(checked, r"\n  PASS\s+G-RULESET-RELEASE  ")
+            self.assertEqual(checked.splitlines()[-1], SUMMARY)
         body.write_text(expect(0, "check", "--format", "markdown").stdout)
         updated = run(gh, "api", "-X", "PATCH", f"repos/octo/demo/pulls/{number}", "-F", f"body=@{body}")
         self.assertEqual(updated.returncode, 0, updated.stderr)
