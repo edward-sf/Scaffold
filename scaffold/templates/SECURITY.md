@@ -19,7 +19,7 @@ Please include:
 
 You can expect an initial acknowledgment within **48 hours** and a remediation timeline once reproduced.
 
-Where GitHub offers security advisories to this repository, a reported vulnerability is handled privately in a GitHub security advisory, which alone holds its details; where it does not, as on a private repository, its issue is private already and holds the details. The fix ships in a release, and any advisory is published with that release. Any public issue, branch or pull request for the fix names the behaviour it corrects, not the attack.
+Where GitHub offers security advisories to this repository, a reported vulnerability is handled privately in a GitHub security advisory, which alone holds its details; where it does not, as on a private repository, its issue is private already and holds the details. The fix ships in a release, and any advisory is published with that release. Any public issue, branch, pull request, commit or release note for the fix names the behavior it corrects, not the attack.
 
 ## Core Security Invariants in Scope
 

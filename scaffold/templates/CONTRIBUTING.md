@@ -16,7 +16,7 @@ Where GitHub offers rulesets to this repository, the `main` branch is protected 
   - **Task tier**, required on PRs into a release branch: `PR Conventions` and `Secret scan`, then the project's fast checks.
   - **Release tier**, required on PRs into `main`: `PR Conventions` and `Secret scan`, then the task tier's project checks plus the full matrix of operating systems and runtimes, the dependency audit and end-to-end runs.
 
-  CodeQL runs on every pull request and reports to the Security tab; it is not a required check until the scaffold sub-issue decides.
+  CodeQL runs on every pull request into `main` and reports to the Security tab; it is not a required check until the scaffold sub-issue decides.
 - **Conversation resolution:** All review threads on a PR into `main` must be resolved prior to merge.
 - **Auto-delete head branches:** Merged PR branches, release branches included, are deleted automatically on GitHub.
 
