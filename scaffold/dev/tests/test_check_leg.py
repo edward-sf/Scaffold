@@ -296,21 +296,28 @@ class Leg(AppliedInstance, unittest.TestCase):
             self.assertIn("gh auth status", r.detail, r.id)
             self.assertIn("run the check again", r.detail, r.id)
 
-    def test_each_kind_of_unread_thing_gets_the_advice_that_fits(self):
+    def test_each_kind_of_unread_thing_gets_the_one_remedy_that_fits(self):
+        missing, network, shape = ("gh auth login", "gh auth status", "expected form")
+
+        def only(detail, wanted):
+            for phrase in (missing, network, shape, "confirm by hand"):
+                (self.assertIn if phrase == wanted else self.assertNotIn)(phrase, detail, detail)
+
+        def no_gh(argv, stdin):
+            raise FileNotFoundError("gh")
+        for r in self.res(no_gh).values():
+            only(r.detail, missing)
         def no_net(argv, stdin):
             return 1, "", "no route"
-        down = self.res(no_net)["L-TASK-METADATA"].detail
-        self.assertIn("gh auth status", down)
-        self.assertNotIn("expected form", down)
+        for r in self.res(no_net).values():
+            only(r.detail, network)
+        def http_error(argv, stdin):
+            return 0, "HTTP/2.0 500 Server Error\r\n\r\n{}", ""
+        only(self.res(http_error)["L-TASK-METADATA"].detail, network)
         self.fake.pulls[11]["assignees"] = ["octo-maintainer"]
-        shape = self.res()["L-TASK-METADATA"].detail
-        self.assertIn("not in the expected form", shape)
-        self.assertNotIn("gh auth status", shape)
+        only(self.res()["L-TASK-METADATA"].detail, shape)
         self.fake.pulls[12]["body"] = "Closes other/repo#9"
-        by_hand = self.res()["L-ISSUES-CLOSED"].detail
-        self.assertIn("by hand", by_hand)
-        self.assertNotIn("gh auth status", by_hand)
-        self.assertNotIn("expected form", by_hand)
+        only(self.res()["L-ISSUES-CLOSED"].detail, "confirm by hand")
 
     def test_the_label_remedy_covers_a_pull_request_with_no_issue(self):
         self.fake.pulls[11]["labels"] = []

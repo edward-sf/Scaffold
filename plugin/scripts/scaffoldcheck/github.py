@@ -83,20 +83,22 @@ class GitHub:
 
 
 RETRY = "check `gh auth status` and the network, then run the check again"
-
-
-def retry(message: str) -> str:
-    """`message`, said once to end with what to do about something that could not be read."""
-    return message if message.endswith(RETRY) or "gh is not installed" in message else f"{message}; {RETRY}"
-
-
 SHAPE = ("GitHub's answer was not in the expected form; run the check again, and if it happens again, look at that "
          "item on GitHub by hand")
 
 
-def shaped(message: str) -> str:
-    """`message`, about an answer of the wrong shape, said once to end with what to do."""
-    return message if message.endswith((SHAPE, RETRY)) else f"{message}; {SHAPE}"
+class Remedied(str):
+    """A message about something unread that already ends with what to do about it."""
+
+
+def retry(message: str) -> Remedied:
+    """`message`, about a call that failed (the network, authentication, an error status), with what to do."""
+    return Remedied(f"{message}; {RETRY}")
+
+
+def shaped(message: str) -> Remedied:
+    """`message`, about an answer of the wrong shape, with what to do."""
+    return message if isinstance(message, Remedied) else Remedied(f"{message}; {SHAPE}")
 
 
 def read(gh: GitHub, path: str, what: str, params: dict[str, str] | None = None, *, every_page: bool = False,
@@ -105,7 +107,8 @@ def read(gh: GitHub, path: str, what: str, params: dict[str, str] | None = None,
     try:
         r: Response = gh.get_all(path, params, key) if every_page else gh.get(path, params)
     except (GhMissing, GhError) as e:
-        return None, retry(f"could not read {what}: {e}")
+        return None, (Remedied(f"could not read {what}: {e}") if isinstance(e, GhMissing)
+                      else retry(f"could not read {what}: {e}"))
     if not r.ok:
         return None, retry(f"could not read {what}: GitHub answered HTTP {r.status}")
     return r.data, None

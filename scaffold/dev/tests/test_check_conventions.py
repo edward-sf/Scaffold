@@ -43,6 +43,15 @@ class Conventions(AppliedInstance, unittest.TestCase):
         agents.unlink(); agents.mkdir()
         self.assertEqual(self.res()["C-VERSION"].status, Status.UNVERIFIED)
 
+    def test_an_unread_thing_gets_the_one_remedy_that_fits(self):
+        def no_gh(argv, stdin):
+            raise FileNotFoundError("gh")
+        def no_net(argv, stdin):
+            return 1, "", "no route"
+        for runner, wanted, other in ((no_gh, "gh auth login", "gh auth status"), (no_net, "gh auth status", "gh auth login")):
+            detail = self.res(GitHub("octo", "demo", runner))["C-MERGE-SETTINGS"].detail
+            self.assertIn(wanted, detail); self.assertNotIn(other, detail); self.assertNotIn("expected form", detail)
+
     def test_each_difference_is_named(self):
         agents = self.p.root / "AGENTS.md"; text = agents.read_text()
         agents.write_text(text.replace("Scaffold 2", "Scaffold 1"))

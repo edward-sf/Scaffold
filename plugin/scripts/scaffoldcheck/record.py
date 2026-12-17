@@ -11,8 +11,8 @@ A line that is malformed, or a second line of the same kind, is a problem; nothi
 """
 
 import re
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Iterator
 
 _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")

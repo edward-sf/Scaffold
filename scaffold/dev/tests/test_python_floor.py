@@ -24,6 +24,18 @@ def sources() -> list[Path]:
 
 
 class PythonFloor(unittest.TestCase):
+    def test_no_entry_script_is_missing_from_the_list(self):
+        for folder in ("plugin/scripts", "scaffold/dev", "scaffold/dev/fakegh"):
+            for path in sorted((ROOT / folder).iterdir()):
+                if path.is_file() and path.suffix != ".py":
+                    try:
+                        first = path.read_text(encoding="utf-8").splitlines()[:1]
+                    except (UnicodeDecodeError, OSError):
+                        continue
+                    if first and first[0].startswith("#!") and "python" in first[0]:
+                        self.assertIn(str(path.relative_to(ROOT)), ENTRY_SCRIPTS,
+                                      f"{path.relative_to(ROOT)} starts with a Python shebang; add it to ENTRY_SCRIPTS")
+
     def test_the_entry_scripts_are_python(self):
         for s in ENTRY_SCRIPTS:
             self.assertTrue((ROOT / s).read_text().startswith("#!") and "python" in (ROOT / s).read_text().splitlines()[0], s)

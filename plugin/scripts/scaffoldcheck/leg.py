@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from scaffoldcheck import record
-from scaffoldcheck.github import GitHub, read, shaped
+from scaffoldcheck.github import GitHub, Remedied, read, shaped
 from scaffoldcheck.report import Findings, Result
 
 _SYNC_BRANCH = "chore/sync-main-"      # a pull request that brings main into the release branch is not a task
@@ -25,7 +25,7 @@ class _Unread(list):
 
     def by_hand(self, message: str) -> None:
         """A thing that cannot be read here, whose message already says what to do."""
-        super().append(message)
+        super().append(Remedied(message))
 
 
 class _Findings(Findings):
