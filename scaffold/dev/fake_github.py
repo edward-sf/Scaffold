@@ -381,8 +381,8 @@ class FakeGitHub:
             return INVALID
         number = max(set(self.issues) | set(self.pulls), default=0) + 1
         issue = {"number": number, "id": 1000 + number, "title": body["title"],
-                 "body": body.get("body"), "state": "open", "labels": [], "milestone": None,
-                 "assignees": []}
+                 "body": body.get("body"), "state": "open", "state_reason": None, "labels": [],
+                 "milestone": None, "assignees": []}
         error = self._apply_issue_fields(issue, {k: v for k, v in body.items() if k != "state"})
         if error:
             return error
@@ -403,8 +403,22 @@ class FakeGitHub:
         error = self._apply_issue_fields(updated, body)
         if error:
             return error
+        if store is self.issues and not self._set_state_reason(issue, updated, body.get("state_reason")):
+            return INVALID
         store[issue["number"]] = updated
         return 200, (updated if store is self.issues else self._pull_as_issue(updated))
+
+    @staticmethod
+    def _set_state_reason(before: dict, after: dict, given: Any) -> bool:
+        """Closing an issue stores the given reason, `completed` if none; reopening sets `reopened`; any other change
+        keeps it. False for a reason GitHub has no such value for."""
+        if given not in (None, "completed", "not_planned", "duplicate"):
+            return False
+        if after["state"] == "closed" and (before["state"] != "closed" or given):
+            after["state_reason"] = given or "completed"
+        elif after["state"] == "open" and before["state"] != "open":
+            after["state_reason"] = "reopened"
+        return True
 
     def _get_issue_children(self, tail: list[str], query: dict) -> tuple[int, Any]:
         if tail[1] == "comments":
@@ -797,6 +811,8 @@ class FakeGitHub:
         fake.private_vulnerability_reporting = data["private_vulnerability_reporting"]
         for name in INT_KEYED:
             setattr(fake, name, {int(k): v for k, v in data.get(name, {}).items()})
+        for issue in fake.issues.values():          # a state saved before the key existed
+            issue.setdefault("state_reason", "completed" if issue["state"] == "closed" else None)
         return fake
 
 

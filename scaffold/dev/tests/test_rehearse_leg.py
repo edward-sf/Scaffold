@@ -554,6 +554,35 @@ class Reviewing(LegCase):
         self.assertEqual(diff.split(), ["a.txt", "b.txt"])
 
 
+class StateReason(LegCase):
+    def test_an_issue_has_a_reason_that_follows_how_it_was_closed_and_reopened(self):
+        made = self.api("POST", "issues", "-f", "title=A finding")
+        n = made["number"]
+        self.assertIsNone(made["state_reason"])
+        def patch(*fields):
+            return self.api("PATCH", f"issues/{n}", *fields)
+        self.assertEqual(patch("-f", "state=closed", "-f", "state_reason=not_planned")["state_reason"], "not_planned")
+        self.assertEqual(self.api("GET", f"issues/{n}")["state_reason"], "not_planned")
+        reopened = patch("-f", "state=open")
+        self.assertEqual((reopened["state"], reopened["state_reason"]), ("open", "reopened"))
+        self.assertEqual(patch("-f", "state=closed")["state_reason"], "completed")
+        self.assertEqual(patch("-f", "title=Renamed")["state_reason"], "completed")      # not touched by another change
+        self.assertEqual(patch("-f", "state=open")["state_reason"], "reopened")
+        self.assertEqual(patch("-f", "state=closed", "-f", "state_reason=completed")["state_reason"], "completed")
+        bad = self.api("PATCH", f"issues/{n}", "-f", "state=closed", "-f", "state_reason=because", check=False)
+        self.assertIn("422", bad.stderr)
+
+    def test_an_older_saved_state_without_the_key_loads_and_reads_null_or_completed(self):
+        def strip(saved):
+            for issue in saved["issues"].values():
+                issue.pop("state_reason", None)
+        self.edit_state(strip)
+        scaffold = next(i for i in self.state().issues.values() if i["title"].startswith("Scaffold"))
+        self.assertEqual(self.api("GET", f"issues/{scaffold['number']}")["state_reason"], "completed")
+        epic = next(i for i in self.state().issues.values() if i["title"] == EPIC_TITLE)
+        self.assertIsNone(self.api("GET", f"issues/{epic['number']}")["state_reason"])
+
+
 class Calls(LegCase):
     """The calls of a leg that the stand-in had to learn."""
 
