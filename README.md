@@ -25,7 +25,7 @@ The full list, with how each item is checked, is in [`scaffold/DELIVERABLES.md`]
 - the `Protect main` and `Protect release branches` rulesets; merge settings that squash with the pull request title and commit messages, make merge commits with the pull request title and body, allow no rebase merging and delete merged branches; and GitHub's security features, wherever GitHub offers them to the repository;
 - one docs pull request carrying the files above, opened after the GitHub setup, with a readiness report that covers both.
 
-The session ends by removing Scaffold's own files, so none of them reach `main` when you merge.
+The session ends by removing Scaffold's own files, so none of them are in `main`'s files after you merge; the session's commits, which added and then removed them, stay in its history.
 
 ## Requirements
 

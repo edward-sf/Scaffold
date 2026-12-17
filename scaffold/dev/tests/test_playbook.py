@@ -135,12 +135,17 @@ class Readmes(unittest.TestCase):
                        "Code scanning", "`GITHUB_TOKEN`", "The workflows in an instance",
                        "all four workflows ran", "`allowed_merge_methods`", "`do_not_enforce_on_create`",
                        "`refs/heads/release/*`", "a release branch can be created", "cannot be assigned",
-                       "`pull_request.base.repo.is_template` in an instance"]:
+                       "`pull_request.base.repo.is_template` in an instance",
+                       "whether GitHub deletes a release branch after its release pull request merges",
+                       "whether a merge commit then takes its title and message from the pull request",
+                       "the exact labels GitHub's settings page gives the default commit message options"]:
             self.assertIn(phrase, unverified)
         limits = " ".join(text.split("## Known limitations\n")[1].split("\n## ")[0].split())
         for phrase in ["Organisation-owned repositories", "`record --by`", "`/security/advisories/new`",
                        "private repository", "Dependabot", "until the docs pull request is merged",
-                       "`scaffold/templates/shipped.sha256`"]:
+                       "`scaffold/templates/shipped.sha256`",
+                       "must not reach the template's `main` before the `scaffold` plugin exists in `plugin/`",
+                       "`handle_shortcode`"]:
             self.assertIn(phrase, limits)
 
     def test_rehearsal_notes_record_their_re_runs(self):

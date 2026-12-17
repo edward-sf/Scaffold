@@ -24,6 +24,11 @@ scaffold/
     ├── rehearsals/    a note on each rehearsal of the first session
     ├── specs/         the designs
     └── plans/         the implementation plans
+```
+
+Two directories sit at the repository root, beside `scaffold/`:
+
+```
 .claude-plugin/        the marketplace that lists the `scaffold` plugin; removed by init
 plugin/                the `scaffold` plugin, served from this repository only; removed by init
 ```
@@ -38,7 +43,7 @@ Run `scaffold/dev/run-tests` from the repository root. To run one module: `cd sc
 
 ## Conventions for Scaffold's own pull requests
 
-Scaffold follows the conventions it sets up in an instance, and its `PR Conventions` and `Secret scan` workflows run on its own pull requests.
+Scaffold follows the branch, title and commit conventions it sets up in an instance, and its `PR Conventions` and `Secret scan` workflows run on its own pull requests. It does not follow the release conventions: it has no release branches, its pull requests target `main`, and `PR Conventions` skips its base-branch rule in the template.
 
 - **Branches:** `<type>/<issue-number>-<short-kebab-summary>`, or `<type>/<short-kebab-summary>` for a small change with no issue. The types are those the `PR Conventions` check allows.
 - **Titles and commits:** Conventional Commits, `<type>(<optional-scope>): <concise imperative summary>`.
@@ -92,7 +97,9 @@ Observed on 2026-12-09 with the Claude GitHub App installed on `edward-sf/Scaffo
 The tool has run only against the fake GitHub. Design §11.4's live rehearsal, on a throwaway repository created from the template, ideally a private one on the GitHub Free plan, is still to come. Until it has run, these are unverified:
 
 - **The rulesets:** whether GitHub accepts the payloads in `scaffold/templates/protect-main.json` and `scaffold/templates/protect-release.json`, and whether the settings page imports them; whether it accepts writing the fields `allowed_merge_methods` and `do_not_enforce_on_create`, which it already returns when read; whether the condition `refs/heads/release/*` matches release branches; and whether a release branch can be created under its ruleset.
-- **The merge settings:** whether GitHub accepts `squash_merge_commit_title=PR_TITLE` with `squash_merge_commit_message=COMMIT_MESSAGES`, and `merge_commit_title=PR_TITLE` with `merge_commit_message=PR_BODY`.
+- **The merge settings:** whether GitHub accepts `squash_merge_commit_title=PR_TITLE` with `squash_merge_commit_message=COMMIT_MESSAGES`, and `merge_commit_title=PR_TITLE` with `merge_commit_message=PR_BODY`; and, beyond accepting them, whether a merge commit then takes its title and message from the pull request.
+- **The settings page's labels:** the exact labels GitHub's settings page gives the default commit message options that `apply` names for `G-MERGE-SETTINGS`, "Pull request title and commit details" and "Pull request title and description".
+- **Deleting a merged release branch:** whether GitHub deletes a release branch after its release pull request merges, which `Protect release branches` allows by having no deletion rule.
 - **Assignees:** what GitHub does with an assignee who cannot be assigned to an issue. If it drops the login without an error, every `apply` writes that issue again.
 - **Sub-issues:** the REST sub-issue endpoints, linking an issue that already has a parent, and moving it with `replace_parent: true`.
 - **Values sent back:** whether GitHub returns issue titles and bodies, label descriptions and colours exactly as sent. If it does not, every `apply` updates them again.
@@ -108,7 +115,9 @@ Verified on GitHub on 2026-12-10, on pull request #1 in this repository: all fou
 
 ## Known limitations
 
+- **Not to be merged before the plugin.** The release conventions, `Workflow conventions: Scaffold 2`, must not reach the template's `main` before the `scaffold` plugin exists in `plugin/`. An instance made in between would be told to use a plugin it cannot get, and its `AGENTS.md` would leave only the owner able to merge.
 - **Organisation-owned repositories.** `record --by` defaults to the repository's owner, which is then the organisation's name, not the person who approved. Pass `--by <login>` to name them. `CODEOWNERS` and the assignees name the manifest's `maintainer`, a person, so they are not affected.
 - **The security-advisory link on a private repository.** The issue template's contact link, `/security/advisories/new`, does not work on a private repository, which has no private vulnerability reporting, and `F-ISSUE-TEMPLATES` requires it as rendered.
 - **Dependabot bumps.** Dependabot proposes updates to the pinned actions. In an instance, leave its pull requests unmerged until the docs pull request is merged: a bump merged into `main` and brought into the docs branch before `finish` makes `F-CODEQL` or `F-SECRET-SCAN` fail with "differs from the shipped file", and the agent may not edit those files. In Scaffold itself, a bump to a file shipped verbatim fails the tool tests until its line in `scaffold/templates/shipped.sha256` is regenerated with `sha256sum <path>`.
+- **Enterprise Managed User logins.** The manifest's `maintainer` must match a GitHub login pattern that rejects underscores, so a managed user's login, of the form `handle_shortcode`, cannot be the maintainer.
 - **The specs' "See also" links** still point at `edward-sf/baas.to`. They are to be updated once the owner has moved that repository.
