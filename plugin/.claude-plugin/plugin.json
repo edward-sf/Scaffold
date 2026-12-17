@@ -1,0 +1,10 @@
+{
+  "name": "scaffold",
+  "version": "0.1.0",
+  "description": "Skills for running a release leg, finishing a release after the owner's merge, and setting the design foundation, in a repository that follows Scaffold workflow conventions version 2.",
+  "dependencies": [
+    { "name": "superpowers", "marketplace": "superpowers-marketplace" },
+    { "name": "ponytail", "marketplace": "ponytail" },
+    { "name": "impeccable", "marketplace": "impeccable" }
+  ]
+}

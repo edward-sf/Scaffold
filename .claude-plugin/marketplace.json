@@ -1,0 +1,15 @@
+{
+  "name": "scaffold",
+  "description": "The Scaffold plugin: skills for running a release and the design foundation in a repository made from the Scaffold template.",
+  "owner": {
+    "name": "Scaffold"
+  },
+  "allowCrossMarketplaceDependenciesOn": ["superpowers-marketplace", "ponytail", "impeccable"],
+  "plugins": [
+    {
+      "name": "scaffold",
+      "description": "Run a release leg, finish a release after the owner's merge, and set the design foundation.",
+      "source": "./plugin"
+    }
+  ]
+}
