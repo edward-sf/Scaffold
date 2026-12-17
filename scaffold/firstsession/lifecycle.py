@@ -81,9 +81,9 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
             _error(problem)
         return 2
 
-    for served_by_the_template in (paths.dev, paths.plugin, paths.marketplace):
-        if served_by_the_template.exists():
-            shutil.rmtree(served_by_the_template)
+    for template_only in (paths.dev, paths.plugin, paths.marketplace):
+        if template_only.exists():
+            shutil.rmtree(template_only)
     paths.session.mkdir(parents=True, exist_ok=True)
     private = bool(data.get("private"))
     save_repo(paths, RepoIdentity(owner, name, private, data["default_branch"]))

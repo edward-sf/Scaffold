@@ -5,7 +5,7 @@ from pathlib import Path
 
 from dev.fake_github import RULESETS_NEED_A_PLAN, FakeGitHub
 from dev.tests.helpers import client, fixture_manifest, make_instance
-from firstsession.apply import Action, ApplyError, reconcile_settings
+from firstsession.apply import OWNER_STEPS, Action, ApplyError, reconcile_settings
 from firstsession.desired import MERGE_SETTINGS
 from firstsession.state import RepoIdentity
 
@@ -125,6 +125,18 @@ class ApplySettings(unittest.TestCase):
                 out = self.go(fake)
                 self.assertEqual(writes(fake), [("PUT", "rulesets/1")])
                 self.assertEqual(out.actions, [Action("update", 'ruleset "Protect main"')])
+
+    def test_merge_methods_in_another_order_are_not_an_update(self):
+        fake = FakeGitHub(); self.go(fake)
+        release = next(r for r in by_name(fake, "Protect release branches")["rules"] if r["type"] == "pull_request")
+        release["parameters"]["allowed_merge_methods"].reverse(); fake.calls.clear()
+        out = self.go(fake)
+        self.assertEqual(writes(fake), []); self.assertEqual(out.actions, [])
+
+    def test_the_settings_page_step_names_the_commit_message_options(self):
+        page = OWNER_STEPS["G-MERGE-SETTINGS"][1]
+        self.assertIn('"Pull request title and commit details"', page)
+        self.assertIn('"Pull request title and description"', page)
 
     def test_security_updates_wait_for_refused_alerts(self):
         fake = FakeGitHub(); fake.refuse.add(("PUT", "vulnerability-alerts")); out = self.go(fake)

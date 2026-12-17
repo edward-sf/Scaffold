@@ -1,10 +1,11 @@
 """Plan and apply: bring GitHub in line with the manifest, idempotently.
 
 The issues side reconciles the labels, the v1.0.0 milestone, one epic per phase with its sub-issues,
-and the sub-issue links. The settings side reconciles the Protect main and Protect release branches rulesets, the merge settings
-and the security features, and gives the owner a command and a settings-page path for each step
-GitHub refuses. A feature GitHub declines because the repository's plan does not offer it is not
-available, which is not a refusal. Neither side closes or deletes anything.
+and the sub-issue links. The settings side reconciles the Protect main and Protect release branches
+rulesets, the merge settings and the security features, and gives the owner a command and a
+settings-page path for each step GitHub refuses. A feature GitHub declines because the repository's
+plan does not offer it is not available, which is not a refusal. Neither side closes or deletes
+anything.
 """
 
 from __future__ import annotations
@@ -44,8 +45,9 @@ OWNER_STEPS = {
         "-F allow_rebase_merge=false -F delete_branch_on_merge=true -f squash_merge_commit_title=PR_TITLE "
         "-f squash_merge_commit_message=COMMIT_MESSAGES -f merge_commit_title=PR_TITLE "
         "-f merge_commit_message=PR_BODY",
-        "Settings → General → Pull Requests: allow squash merging with the pull request title, allow merge "
-        "commits with the pull request title and description, turn off rebase merging, and turn on "
+        "Settings → General → Pull Requests: allow squash merging with the default commit message "
+        "\"Pull request title and commit details\", allow merge commits with the default commit message "
+        "\"Pull request title and description\", turn off rebase merging, and turn on "
         "\"Automatically delete head branches\""),
     "G-SECRET-SCANNING": (
         "gh api -X PATCH repos/{o}/{r} -f 'security_and_analysis[secret_scanning][status]=enabled' "
@@ -323,7 +325,8 @@ def _matches(sent: Any, stored: Any) -> bool:
     """True when every value in `sent` equals `stored` at the same place.
 
     Fields only `stored` has are ignored. A list of objects that all carry a `type` (rules) or a
-    `context` (status checks) is matched by that key, not by position; any other list must be equal.
+    `context` (status checks) is matched by that key, not by position. A list of strings (merge methods)
+    is matched as a set; any other list must be equal.
     """
     if isinstance(sent, dict):
         return isinstance(stored, dict) and all(k in stored and _matches(v, stored[k]) for k, v in sent.items())
@@ -334,6 +337,8 @@ def _matches(sent: Any, stored: Any) -> bool:
                 return False
             by_key = {x.get(key): x for x in stored if isinstance(x, dict)}
             return all(x[key] in by_key and _matches(x, by_key[x[key]]) for x in sent)
+    if isinstance(sent, list) and all(isinstance(x, str) for x in sent):
+        return isinstance(stored, list) and all(isinstance(x, str) for x in stored) and set(sent) == set(stored)
     return sent == stored
 
 
@@ -470,8 +475,8 @@ def reconcile_settings(gh: GitHub, m: Manifest, repo: RepoIdentity, paths: Paths
     """The two rulesets, merge settings and security features; each is read first and written only when different.
 
     The resolved rulesets are always written to `paths.ruleset_out` and `paths.release_ruleset_out`, so the owner
-    can import them. A refused
-    write adds a Refusal and the next step runs. With `dry_run`, only GET requests are made.
+    can import them. A refused write adds a Refusal and the next step runs. With `dry_run`, only GET requests are
+    made.
     """
     template = json.loads((paths.templates / "protect-main.json").read_text(encoding="utf-8"))
     desired = ruleset(m.project.required_approvals, template)

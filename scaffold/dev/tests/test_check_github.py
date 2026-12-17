@@ -92,7 +92,9 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
             "has a deletion rule": lambda r: r["rules"].append({"type": "deletion"}),
             "does not include refs/heads/release/*": lambda r: r["conditions"]["ref_name"].update(include=["~DEFAULT_BRANCH"]),
             "allows the merge methods": lambda r: r["rules"][1]["parameters"].update(allowed_merge_methods=["rebase"]),
+            "requires conversation resolution": lambda r: r["rules"][1]["parameters"].update(required_review_thread_resolution=True),
             "enforced when the branch is created": lambda r: r["rules"][2]["parameters"].update(do_not_enforce_on_create=False),
+            "excludes refs/heads/release/*": lambda r: r["conditions"]["ref_name"].update(exclude=["refs/heads/release/*"]),
         }
         for expected, edit in cases.items():
             with self.subTest(expected):
@@ -108,9 +110,27 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
         self.assertIn("allows the merge methods", self.res()["G-RULESET"].detail)
 
     def test_a_release_ruleset_not_available_does_not_fail(self):
-        del self.fake.rulesets[self.release()["id"]]
+        del self.fake.rulesets[self.release()["id"]]; del self.fake.rulesets[self.main_rs()["id"]]
         r = self.res(unavailable={"G-RULESET-RELEASE": "Upgrade to GitHub Pro"})["G-RULESET-RELEASE"]
         self.assertEqual((r.status, r.detail), (Status.NOT_AVAILABLE, "Upgrade to GitHub Pro"))
+
+    def test_one_ruleset_found_means_the_other_is_offered(self):
+        self.repo = RepoIdentity("octo", "demo", True, "main"); self.fake.private = True
+        declined = {i: "Upgrade to GitHub Pro or make this repository public to enable this feature."
+                    for i in ("G-RULESET", "G-RULESET-RELEASE")}
+        release = self.fake.rulesets.pop(self.release()["id"])
+        r = self.res(unavailable=declined)
+        self.assertEqual((r["G-RULESET"].status, r["G-RULESET-RELEASE"].status), (Status.PASS, Status.FAIL))
+        self.assertIn('no ruleset named "Protect release branches"', r["G-RULESET-RELEASE"].detail)
+        self.fake.rulesets[release["id"]] = release; self.fake.rulesets.pop(self.main_rs()["id"])
+        r = self.res(unavailable=declined)
+        self.assertEqual((r["G-RULESET"].status, r["G-RULESET-RELEASE"].status), (Status.FAIL, Status.PASS))
+        self.assertIn('no ruleset named "Protect main"', r["G-RULESET"].detail)
+
+    def test_an_assignee_differing_only_in_letter_case_passes(self):
+        for issue in self.fake.issues.values():
+            issue["assignees"] = [{"login": "Octo-Maintainer"}]
+        self.assertEqual(self.res()["G-SUB-ISSUES"].status, Status.PASS)
 
     def test_an_unassigned_issue_fails(self):
         self.fake.issues[3]["assignees"] = []
@@ -169,7 +189,7 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
     def test_a_ruleset_not_available_reads_so_only_while_absent_or_unreadable(self):
         self.repo = RepoIdentity("octo", "demo", True, "main"); self.fake.private = True
         declined = {"G-RULESET": "Upgrade to GitHub Pro or make this repository public to enable this feature."}
-        ruleset = self.fake.rulesets.pop(1)
+        ruleset = self.fake.rulesets.pop(1); self.fake.rulesets.pop(self.release()["id"])
         r = self.res(unavailable=declined)["G-RULESET"]
         self.assertEqual((r.status, r.detail), (Status.NOT_AVAILABLE, declined["G-RULESET"]))
         self.fake.refuse.add(("GET", "rulesets"))

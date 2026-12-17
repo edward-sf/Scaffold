@@ -69,7 +69,8 @@ def check_github(gh: GitHub | None, m: Manifest | None, repo: RepoIdentity, lock
     c = _Checker(gh, m, repo, lock, pr, adr_path, settings, offline)
     checks: dict[str, Callable[[_Findings], _Verdict | None]] = {
         "G-LABELS": c.labels, "G-MILESTONE": c.milestone, "G-EPICS": c.epics, "G-SUB-ISSUES": c.sub_issues,
-        "G-SCAFFOLD-ISSUE": c.scaffold_issue, "G-RULESET": c.ruleset, "G-RULESET-RELEASE": c.release_ruleset, "G-MERGE-SETTINGS": c.merge_settings,
+        "G-SCAFFOLD-ISSUE": c.scaffold_issue, "G-RULESET": c.ruleset, "G-RULESET-RELEASE": c.release_ruleset,
+        "G-MERGE-SETTINGS": c.merge_settings,
         "G-SECRET-SCANNING": lambda f: c.security(f, "G-SECRET-SCANNING"),
         "G-PUSH-PROTECTION": lambda f: c.security(f, "G-PUSH-PROTECTION"),
         "G-DEPENDABOT-ALERTS": c.dependabot_alerts,
@@ -297,7 +298,11 @@ class _Checker:
             return
         named = [r for r in listed.data if r.get("name") == name]
         if not named:
-            f.fail(f'no ruleset named "{name}"')
+            other = RELEASE_RULESET_NAME if name == RULESET_NAME else RULESET_NAME
+            if any(r.get("name") == other for r in listed.data):     # then GitHub does offer rulesets here
+                f.wrong(f'no ruleset named "{name}", though "{other}" exists')
+            else:
+                f.fail(f'no ruleset named "{name}"')
             return
         ruleset_id = min(named, key=lambda r: r["id"])["id"]
         stored = self.read(f, f"ruleset {ruleset_id}", f"rulesets/{ruleset_id}")
@@ -357,9 +362,12 @@ class _Checker:
         requirements = [
             (r.get("enforcement") == "active", f'not active (enforcement is "{r.get("enforcement")}")'),
             ("refs/heads/release/*" in (ref_name.get("include") or []), "does not include refs/heads/release/*"),
+            ("refs/heads/release/*" not in (ref_name.get("exclude") or []), "excludes refs/heads/release/*"),
             ("non_fast_forward" in rules, "no non_fast_forward rule"),
             ("deletion" not in rules, "has a deletion rule, so GitHub cannot delete a merged release branch"),
             ("pull_request" in rules, "no pull_request rule"),
+            (review.get("required_review_thread_resolution") is not True,
+             "the pull_request rule requires conversation resolution"),
             (count == 0, f"the pull_request rule's required approval count is {count}, not 0"),
             self._merge_methods_gap(review, {"squash", "merge"}, "squash and merge"),
             ("required_status_checks" in rules, "no required_status_checks rule"),
