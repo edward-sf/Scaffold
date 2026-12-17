@@ -10,17 +10,18 @@ from pathlib import Path
 from typing import Any
 
 from scaffoldcheck import record
-from scaffoldcheck.github import GitHub, read, retry
+from scaffoldcheck.github import GitHub, read, shaped
 from scaffoldcheck.report import Findings, Result
 
 _SYNC_BRANCH = "chore/sync-main-"      # a pull request that brings main into the release branch is not a task
 
 
 class _Unread(list):
-    """The unread things of one item. Each is said to end with what to do about it."""
+    """The unread things of one item. Each ends with what to do about it: a message from `read` already does; any
+    other is about an answer of the wrong shape."""
 
     def append(self, message: str) -> None:
-        super().append(retry(message))
+        super().append(shaped(message))
 
     def by_hand(self, message: str) -> None:
         """A thing that cannot be read here, whose message already says what to do."""
@@ -388,24 +389,17 @@ def _audit(leg: _Leg) -> Result:
 
 def _release_tier(leg: _Leg) -> Result:
     f = _Findings()
-    agents_path = leg.root / "AGENTS.md"
     names: list[str] = []
-    try:
-        names, problem = record.read_tier(agents_path.read_text(encoding="utf-8"), "release")
-        if problem:
-            f.problems.append(problem)
-    except FileNotFoundError:
+    agents, unreadable = record.read_agents(leg.root)
+    if unreadable:
+        f.unread.by_hand(f"the release tier is not known: {unreadable}")
+    elif agents is None:
         f.problems.append("no AGENTS.md at the root of the repository, so the release tier is not known; restore the "
                           "repository's AGENTS.md with its tier lines")
-    except UnicodeDecodeError:
-        f.problems.append("AGENTS.md is not UTF-8 text, so the release tier is not known; restore the repository's "
-                          "AGENTS.md as UTF-8 text")
-    except PermissionError:
-        f.problems.append("AGENTS.md cannot be read for lack of permission, so the release tier is not known; make "
-                          "it readable by the user running the check")
-    except OSError as e:
-        f.problems.append(f"AGENTS.md cannot be read ({e.strerror or e.__class__.__name__}), so the release tier is "
-                          "not known; fix that and run the check again")
+    else:
+        names, problem = record.read_tier(agents, "release")
+        if problem:
+            f.problems.append(problem)
     facts, absent, why = leg.release_facts()
     if _release_gap(f, absent, why) or not names:
         return f.result("L-RELEASE-TIER")

@@ -32,27 +32,28 @@ def _data(name: str) -> Any:
 
 def check(gh: GitHub, root: Path) -> list[Result]:
     """The six conventions items, in order, for the repository at `root` and on GitHub."""
-    agents_path = Path(root) / "AGENTS.md"
-    agents = agents_path.read_text(encoding="utf-8") if agents_path.is_file() else None
+    agents, unreadable = record.read_agents(root)
     tiers = {t: (record.read_tier(agents, t)[0] or []) if agents is not None else [] for t in ("task", "release")}
     repo, repo_why = read(gh, "", "the repository")
     listed, listed_why = read(gh, "rulesets", "the rulesets", every_page=True)
     private = repo.get("private") if isinstance(repo, dict) and isinstance(repo.get("private"), bool) else None
     return [
-        _version(agents),
-        _tiers(agents),
+        _version(agents, unreadable),
+        _tiers(agents, unreadable),
         _workflows(Path(root)),
         _ruleset("C-RULESET-MAIN", MAIN, "protect-main.json", tiers["release"], "required_linear_history",
                  'has a "required_linear_history" rule, which blocks the merge commit a release needs; remove it',
-                 gh, listed, listed_why, private, other=RELEASE),
+                 gh, listed, listed_why, private, other=RELEASE, unreadable=unreadable),
         _ruleset("C-RULESET-RELEASE", RELEASE, "protect-release.json", tiers["task"], "deletion",
                  'has a "deletion" rule, so GitHub cannot delete a merged release branch; remove it',
-                 gh, listed, listed_why, private, other=MAIN),
+                 gh, listed, listed_why, private, other=MAIN, unreadable=unreadable),
         _merge_settings(repo, repo_why),
     ]
 
 
-def _version(agents: str | None) -> Result:
+def _version(agents: str | None, unreadable: str | None) -> Result:
+    if unreadable:
+        return Result("C-VERSION", Status.UNVERIFIED, unreadable)
     if agents is None:
         return Result("C-VERSION", Status.FAIL, "no AGENTS.md at the root of the repository")
     found = record.version_lines(agents)
@@ -72,8 +73,11 @@ def _version(agents: str | None) -> Result:
     return Result("C-VERSION", Status.PASS, "")
 
 
-def _tiers(agents: str | None) -> Result:
+def _tiers(agents: str | None, unreadable: str | None) -> Result:
     f = Findings()
+    if unreadable:
+        f.unread.append(unreadable)
+        return f.result("C-TIERS")
     if agents is None:
         f.problems.append("no AGENTS.md at the root of the repository")
         return f.result("C-TIERS")
@@ -102,7 +106,16 @@ def _workflows(root: Path) -> Result:
 
 
 def _ruleset(id: str, name: str, data_file: str, tier: list[str], banned: str, banned_why: str, gh: GitHub,
-             listed: Any, listed_why: str | None, private: bool | None, *, other: str) -> Result:
+             listed: Any, listed_why: str | None, private: bool | None, *, other: str, unreadable: str | None) -> Result:
+    result = _ruleset_result(id, name, data_file, tier, banned, banned_why, gh, listed, listed_why, private, other)
+    if unreadable and result.status is not Status.FAIL:
+        why = f"the tier line is not known, so the required checks were not compared: {unreadable}"
+        return Result(id, Status.UNVERIFIED, "; ".join(filter(None, [result.detail, why])))
+    return result
+
+
+def _ruleset_result(id: str, name: str, data_file: str, tier: list[str], banned: str, banned_why: str, gh: GitHub,
+                    listed: Any, listed_why: str | None, private: bool | None, other: str) -> Result:
     f = Findings()
     if listed_why:
         f.unread.append(listed_why)

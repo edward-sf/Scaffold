@@ -177,14 +177,20 @@ class Leg(AppliedInstance, unittest.TestCase):
         self.assertIn("#12 has no milestone", r.detail)
         self.assertIn("#11", r.detail)
 
-    def test_a_missing_agents_file_fails_the_release_tier_by_name(self):
-        (self.p.root / "AGENTS.md").unlink()
+    def test_a_missing_agents_file_fails_and_one_that_cannot_be_read_is_unverified(self):
+        agents = self.p.root / "AGENTS.md"; agents.unlink()
         r = self.res()["L-RELEASE-TIER"]
         self.assertEqual(r.status, Status.FAIL)
-        self.assertIn("AGENTS.md", r.detail)
-        (self.p.root / "AGENTS.md").write_bytes(b"\xff\xfe\x00bad")
-        self.assertIn("AGENTS.md", self.res()["L-RELEASE-TIER"].detail)
-        self.assertEqual(self.res()["L-RELEASE-TIER"].status, Status.FAIL)
+        self.assertIn("no AGENTS.md", r.detail)
+        agents.write_bytes(b"\xff\xfe\x00bad")
+        r = self.res()["L-RELEASE-TIER"]
+        self.assertEqual(r.status, Status.UNVERIFIED)
+        self.assertIn("AGENTS.md is not UTF-8 text", r.detail)
+        agents.unlink(); agents.mkdir()
+        r = self.res()["L-RELEASE-TIER"]
+        self.assertEqual(r.status, Status.UNVERIFIED)
+        self.assertIn("AGENTS.md cannot be read", r.detail)
+        self.assertNotIn("UTF-8", r.detail)
 
     def test_a_malformed_tier_line_fails_the_release_tier(self):
         agents = self.p.root / "AGENTS.md"
@@ -290,14 +296,21 @@ class Leg(AppliedInstance, unittest.TestCase):
             self.assertIn("gh auth status", r.detail, r.id)
             self.assertIn("run the check again", r.detail, r.id)
 
-    def test_the_remedies_fit_the_file_problem(self):
-        agents = self.p.root / "AGENTS.md"; agents.unlink()
-        self.assertIn("restore the repository's AGENTS.md", self.res()["L-RELEASE-TIER"].detail)
-        agents.write_bytes(b"\xff\xfe\x00bad")
-        self.assertIn("not UTF-8 text", self.res()["L-RELEASE-TIER"].detail)
-        agents.unlink(); agents.mkdir()
-        self.assertIn("cannot be read", self.res()["L-RELEASE-TIER"].detail)
-        self.assertNotIn("UTF-8", self.res()["L-RELEASE-TIER"].detail)
+    def test_each_kind_of_unread_thing_gets_the_advice_that_fits(self):
+        def no_net(argv, stdin):
+            return 1, "", "no route"
+        down = self.res(no_net)["L-TASK-METADATA"].detail
+        self.assertIn("gh auth status", down)
+        self.assertNotIn("expected form", down)
+        self.fake.pulls[11]["assignees"] = ["octo-maintainer"]
+        shape = self.res()["L-TASK-METADATA"].detail
+        self.assertIn("not in the expected form", shape)
+        self.assertNotIn("gh auth status", shape)
+        self.fake.pulls[12]["body"] = "Closes other/repo#9"
+        by_hand = self.res()["L-ISSUES-CLOSED"].detail
+        self.assertIn("by hand", by_hand)
+        self.assertNotIn("gh auth status", by_hand)
+        self.assertNotIn("expected form", by_hand)
 
     def test_the_label_remedy_covers_a_pull_request_with_no_issue(self):
         self.fake.pulls[11]["labels"] = []

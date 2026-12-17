@@ -116,7 +116,7 @@ class Record(unittest.TestCase):
         self.assertIn("no blank line", str(cm.exception))
         with self.assertRaises(ValueError) as cm:
             record.audit_rounds(head + f"\n## Audit\n\n{HEADER}\n| :--- |\n{row2}\n")
-        self.assertIn("two audit sections", str(cm.exception))
+        self.assertIn("more than one audit section", str(cm.exception))
 
     def test_a_clean_round_with_must_fix_or_left_out_findings_is_an_error(self):
         for counts, cell in (("1 | 0 | 0 | 0", "Must fix"), ("0 | 0 | 0 | 1", "Left out")):

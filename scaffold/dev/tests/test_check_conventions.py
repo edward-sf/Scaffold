@@ -31,6 +31,18 @@ class Conventions(AppliedInstance, unittest.TestCase):
                                          "C-RULESET-RELEASE", "C-MERGE-SETTINGS"])
         self.assertEqual([r for r in results.values() if r.status is not Status.PASS], [])
 
+    def test_an_agents_file_that_is_absent_fails_and_one_that_cannot_be_read_is_unverified(self):
+        agents = self.p.root / "AGENTS.md"; agents.unlink()
+        results = self.res()
+        self.assertEqual((results["C-VERSION"].status, results["C-TIERS"].status), (Status.FAIL, Status.FAIL))
+        agents.write_bytes(b"\xff\xfe\x00bad")
+        results = self.res()
+        for id in ("C-VERSION", "C-TIERS", "C-RULESET-MAIN", "C-RULESET-RELEASE"):
+            self.assertEqual(results[id].status, Status.UNVERIFIED, id)
+        self.assertIn("AGENTS.md is not UTF-8 text", results["C-VERSION"].detail)
+        agents.unlink(); agents.mkdir()
+        self.assertEqual(self.res()["C-VERSION"].status, Status.UNVERIFIED)
+
     def test_each_difference_is_named(self):
         agents = self.p.root / "AGENTS.md"; text = agents.read_text()
         agents.write_text(text.replace("Scaffold 2", "Scaffold 1"))

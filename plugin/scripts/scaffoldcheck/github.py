@@ -90,6 +90,15 @@ def retry(message: str) -> str:
     return message if message.endswith(RETRY) or "gh is not installed" in message else f"{message}; {RETRY}"
 
 
+SHAPE = ("GitHub's answer was not in the expected form; run the check again, and if it happens again, look at that "
+         "item on GitHub by hand")
+
+
+def shaped(message: str) -> str:
+    """`message`, about an answer of the wrong shape, said once to end with what to do."""
+    return message if message.endswith((SHAPE, RETRY)) else f"{message}; {SHAPE}"
+
+
 def read(gh: GitHub, path: str, what: str, params: dict[str, str] | None = None, *, every_page: bool = False,
          key: str | None = None) -> tuple[Any, str | None]:
     """(the answer's data, None), or (None, why it could not be read). An empty body reads as `None` data."""

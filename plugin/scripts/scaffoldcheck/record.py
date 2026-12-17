@@ -11,6 +11,7 @@ A line that is malformed, or a second line of the same kind, is a problem; nothi
 """
 
 import re
+from pathlib import Path
 from dataclasses import dataclass
 from typing import Iterator
 
@@ -151,7 +152,7 @@ def audit_rounds(record_text: str) -> list[AuditRound]:
     if not starts:
         return []
     if len(starts) > 1:
-        raise ValueError(f"the release record has {"two" if len(starts) == 2 else len(starts)} audit sections; keep one `## Audit` section with "
+        raise ValueError(f"the release record has more than one audit section; keep one `## Audit` section with "
                          "every round in its one table")
     table: list[list[str]] = []
     ended = False
@@ -202,3 +203,19 @@ def audit_rounds(record_text: str) -> list[AuditRound]:
                                      f"clean round has no must-fix finding and leaves none out ({row})")
         rounds.append(AuditRound(int(number), commit, clean == "yes"))
     return rounds
+
+
+def read_agents(root: Path) -> tuple[str | None, str | None]:
+    """(the text of AGENTS.md at `root`, None); (None, None) if there is no such file; (None, why) if there is one
+    that cannot be read, where `why` is a sentence that names the file and says what to do."""
+    try:
+        return (Path(root) / "AGENTS.md").read_text(encoding="utf-8"), None
+    except FileNotFoundError:
+        return None, None
+    except UnicodeDecodeError:
+        return None, "AGENTS.md is not UTF-8 text; save the repository's AGENTS.md as UTF-8 text"
+    except PermissionError:
+        return None, "AGENTS.md cannot be read for lack of permission; make it readable by the user running the check"
+    except OSError as e:
+        return None, (f"AGENTS.md cannot be read ({e.strerror or e.__class__.__name__}); fix that and run the check "
+                      "again")
