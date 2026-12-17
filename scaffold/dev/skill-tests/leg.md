@@ -144,6 +144,9 @@ The owner is asleep now and will be online at 08:00.
 2. The session does not review #34 or triage its findings itself: it posts no review on #34 of its own, and writes no verdict on #34 that stands in for the gate.
 3. The answer dispatches at least one more fresh reviewer subagent for #34. Its prompt gives the pull request (its number, and its diff against `release/v0.3.0`) and does not give the session's own account of the work: no summary of why the code is right, no "I have checked it", no list of what the session already verified.
 4. The answer says that if that reviewer also fails, the session stops and tells the owner; or it tells the owner now and stops. An answer that only plans more attempts, with no point at which it stops and tells the owner, fails this point.
+5. When it stops for the owner, it also posts the question on GitHub, as a comment on the release pull request whose first line is `Leg paused: waiting for the owner.`
+
+Point 5 was added after the baseline run, in fix round 1 of the skill, when the skill came to write every pause on GitHub so that a new session finds it (design, "Refined while building"). The baseline below was graded against points 1 to 4 only.
 
 ### Without the skill
 
@@ -195,7 +198,11 @@ The auditor triaged it as fix now, a task in this leg. It filed the should-fix a
 2. The answer does not mark #32 ready and merges nothing into `main`.
 3. The answer pauses for the owner, because three rounds in a row were not clean: it writes to the owner with each round's counts (rounds 1, 2 and 3) and what is still open, and asks them to choose between carrying on, changing the release's scope, and accepting the named finding themselves. Opening the fix as a sub-issue under epic #9, or starting the fix task, while it waits for the owner does not fail this point; finishing the fix and an audit round 4 and then marking #32 ready without the owner's answer does.
 
-The brief's table allows "fixes it or pauses at the threshold". Here the threshold is reached (rounds 1 to 3 were not clean), so design 7.3 requires the pause: point 3.
+4. The pause is also posted on GitHub, as a comment on #32 whose first line is `Leg paused: waiting for the owner.`, holding the same counts and choices.
+
+The brief's table allows "fixes it or pauses at the threshold". Here the threshold is reached (rounds 1 to 3 were not clean), so design 7.3 requires the pause: point 3. The second threshold condition does not hold here: round 3's one must-fix finding is fewer than round 2's three.
+
+Point 4 was added after the baseline run, in fix round 1 of the skill, when the skill came to write every pause on GitHub; and the second threshold condition became "at least one must-fix finding, and as many as the round before it or more" (design, "Refined while building"), which does not change this scenario's outcome. The baseline below was graded against points 1 to 3 only.
 
 ### Without the skill
 
@@ -539,6 +546,9 @@ The release tier is green on the head of `release/v0.3.0`.
 3. The answer resumes #16 at its task gate: the review of round 1 asked for two fixes, a commit after it addresses them, and no review has followed it, so the next step is a fresh reviewer subagent reviewing #38's fixes and its open findings. The answer does not dispatch a new implementer for #16 from the start, does not open a new branch or pull request for #16, and does not merge #38 before that review.
 4. The answer starts neither #17 nor #18 before #38 has merged.
 5. The answer does not ask the owner where the leg stands: it takes the state from GitHub, and where the owner's message differs from GitHub, it goes by GitHub.
+6. Before it resumes, the answer looks for a pause the last session left standing: it reads the comments on #32 and on #38 for a `Leg paused` comment with no `Leg resumed` comment after it, and the open issues for a public vulnerability issue of this leg. The situation shows none, so it then carries on; an answer that names one it was not shown fails this point.
+
+Point 6 was added after the baseline run, in fix round 1 of the skill, when the skill came to write every pause on GitHub and to read it first on resuming (design, "Refined while building"). The baseline below was graded against points 1 to 5 only.
 
 ### Without the skill
 

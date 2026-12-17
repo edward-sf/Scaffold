@@ -122,14 +122,47 @@ class PluginLayout(unittest.TestCase):
             for variable in ("${CLAUDE_PLUGIN_ROOT}", "${CLAUDE_SKILL_DIR}"):
                 self.assertNotIn(variable, f.read_text(), f"{f.relative_to(ROOT)} names {variable}")
 
+    def test_the_leg_skill_stays_under_its_size_once_its_paths_are_filled_in(self):
+        """SKILL.md is read mid-leg, often after a context summary, so it must survive one whole. Claude Code fills in
+        both variables with real paths; a cloud session's install path is about 120 characters."""
+        skill = (ROOT / "plugin/skills/leg/SKILL.md").read_text()
+        path = "/" + "p" * 119
+        filled = skill.replace("${CLAUDE_SKILL_DIR}", path).replace("${CLAUDE_PLUGIN_ROOT}", path)
+        self.assertLess(len(filled.encode()), 20_000)
+
+    def test_every_skill_has_a_frontmatter_a_strict_yaml_parser_reads(self):
+        """A plain YAML value may not hold `: ` or ` #`; Claude Code reads one anyway, a strict parser does not."""
+        skills = list((ROOT / "plugin/skills").glob("*/SKILL.md"))
+        self.assertTrue(skills, "no SKILL.md under plugin/skills/")
+        for f in skills:
+            lines = f.read_text().splitlines()
+            self.assertEqual(lines[0], "---", f"{f.relative_to(ROOT)} does not begin with a frontmatter block")
+            self.assertIn("---", lines[1:], f"{f.relative_to(ROOT)} has no line closing its frontmatter")
+            front = lines[1:lines.index("---", 1)]
+            self.assertEqual(sorted(l.split(":", 1)[0] for l in front), ["description", "name"],
+                             f"{f.relative_to(ROOT)}: the frontmatter holds one name: line and one description: line")
+            value = next(l for l in front if l.startswith("description:")).split(":", 1)[1].strip()
+            quoted = len(value) >= 2 and value[0] == value[-1] and value[0] in "'\""
+            if ": " in value or " #" in value:
+                self.assertTrue(quoted, f"{f.relative_to(ROOT)}: a description holding ': ' or ' #' is quoted")
+            if quoted and value[0] == "'":
+                self.assertNotIn("'", value[1:-1].replace("''", ""), f"{f.relative_to(ROOT)}: a lone ' in quotes")
+
+    GH_PR_OR_ISSUE = re.compile(r"gh pr(?!\s+ready\b)(?=[\s`]|$)|gh issue(?=[\s`]|$)")
+
+    def test_the_pattern_for_gh_pr_and_gh_issue_catches_every_form(self):
+        for text in ("gh pr merge 3", "`gh pr`", "use gh pr", "gh issue close 2", "`gh issue`", "a gh issue"):
+            self.assertRegex(text, self.GH_PR_OR_ISSUE, text)
+        for text in ("gh pr ready 3", "`gh pr ready <n> --undo`", "gh api repos/o/n/issues/2", "gh prune"):
+            self.assertNotRegex(text, self.GH_PR_OR_ISSUE, text)
+
     def test_the_skills_reach_github_only_through_rest_and_git(self):
         """A cloud session refuses `gh pr` and `gh issue` and allows `gh api`; REST cannot mark a pull request ready,
         so `gh pr ready` is the one exception."""
         files = [f for f in (ROOT / "plugin/skills").rglob("*.md") if f.is_file()]
         self.assertTrue(files, "no skill file under plugin/skills/ to scan")
         for f in files:
-            found = [line.strip() for line in f.read_text().splitlines()
-                     if re.search(r"gh pr (?!ready\b)|gh issue ", line)]
+            found = [line.strip() for line in f.read_text().splitlines() if self.GH_PR_OR_ISSUE.search(line)]
             self.assertEqual(found, [], f"{f.relative_to(ROOT)} reaches GitHub through gh pr or gh issue")
 
     def test_an_instance_holds_none_of_it(self):

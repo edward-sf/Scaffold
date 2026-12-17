@@ -10,9 +10,11 @@ The prompt that pointed you here gives you:
 - the pull request's number;
 - the release branch it targets, `release/vX.Y.Z`;
 - the round: 1 for the first review of this pull request, 2 or more for a review after fixes;
-- the number of the current epic (this release's) and of the later epic (the next phase's), or "none" for the later epic where there is no later phase.
+- the number of the release pull request, or "none yet";
+- the number of the current epic (this release's) and of the later epic (the next phase's), or "none" for the later epic where there is no later phase;
+- only where it applies, the fact that this pull request corrects a security matter that is not public.
 
-If any of these is missing, stop and say which in your answer. Post nothing.
+If any of the first six is missing, stop and say which in your answer. Post nothing.
 
 ## 1. Load the review skill
 
@@ -24,7 +26,8 @@ Load `ponytail:ponytail-review` with your Skill tool. If your Skill tool does no
 - Read the pull request: `gh api repos/OWNER/NAME/pulls/<n>` gives its head branch (`head.ref`), head commit (`head.sha`), base branch (`base.ref`) and body.
 - Get the change with plain git, in the clone: `git fetch origin <head.ref> <base.ref>`, then `git diff origin/<base.ref>...<head.sha>`. Read the code around the change with `git show <head.sha>:<path>`; do not change the clone's checked-out branch.
 - Run `ponytail-review` on the pull request's diff against the release branch.
-- In round 2 or later, also read the earlier reviews on the pull request (`gh api repos/OWNER/NAME/pulls/<n>/reviews`). For each finding an earlier review marked fix now, check that it is fixed. Review every change made since the last review as closely as the first diff.
+- Read what the owner has accepted: the part "Accepted by the owner" of the release pull request's body (`gh api repos/OWNER/NAME/pulls/<release pull request>`), unless it is "none yet", and the comments on this pull request (`gh api "repos/OWNER/NAME/issues/<n>/comments?per_page=100&page=1"`, then `&page=2` and on while a page holds 100).
+- In round 2 or later, also read the earlier reviews on the pull request (`gh api "repos/OWNER/NAME/pulls/<n>/reviews?per_page=100&page=1"`, paged the same way). For each finding an earlier review marked fix now, check that it is fixed. Each one that is not fixed is a finding of this review again, with the outcome fix now, and counts in K. A finding an earlier review already sent to an issue is not opened again: add to that issue, or name it as already filed. Review every change made since the last review as closely as the first diff.
 
 ## 3. Give every finding one outcome
 
@@ -34,12 +37,17 @@ Load `ponytail:ponytail-review` with your Skill tool. If your Skill tool does no
 2. **Add to an existing issue:** comment on that issue with the finding and a link to this pull request.
 3. **Open a new issue:** under the current epic if it must be dealt with in this release, under the later epic otherwise.
 4. **Not a problem,** with the reason.
+5. **Accepted by the owner:** only for a finding the owner accepted by name, as recorded in the places you read in section 2, with a pointer to where. An acceptance covers the finding the owner named, not others like it. This outcome is not fix now and is not counted in K.
 
-What may not be deferred:
+A finding that is a vulnerability in a published version (section 4) has one outcome only: "withheld, handed to the orchestrator".
+
+What may not be deferred, unless the owner accepted the finding (outcome 5):
 
 - A must-fix finding in what this diff changes is always fix now.
 - A must-fix finding that was already there before this diff goes to a new or existing issue in the current epic, or, if it is a vulnerability in a published version, to the orchestrator (section 4).
 - Only should-fix and nice-to-have findings may go to the later epic.
+
+Before you open an issue, look for an open issue that already holds the finding (`gh api "repos/OWNER/NAME/issues?state=open&per_page=100&page=1"`, paged as above); if there is one, add to it instead (outcome 2).
 
 Where the later epic is "none", a finding that would go to it is opened as a new issue with its assignee and labels, and no parent epic and no milestone. Say in the review that it is not yet placed under an epic.
 
@@ -56,6 +64,8 @@ For every finding, answer: is it a vulnerability in a published version? It is w
 - **a vulnerability:** it lets someone break one of the security invariants in `SECURITY.md`, or it is a security hole of another kind; and
 - **in a published version:** a tagged release contains the flawed code (`git tag --contains <the commit that introduced it>`, or check the code at each release tag).
 
+If the clone is shallow (`git rev-parse --is-shallow-repository` prints `true`), first fetch what the test needs: `git fetch --unshallow --tags origin`.
+
 If you are unsure whether a finding is a vulnerability, treat it as one: a public issue cannot be taken back.
 
 Such a finding never appears with its details in the review, in an issue, or anywhere on GitHub. In the review, list it only as "Finding <k>: withheld, handed to the orchestrator", without its group, file or description. Open no issue for it. Give its full details in your answer (section 6), and only there.
@@ -64,10 +74,12 @@ A flaw in code no release contains, and a defect in published code that is not a
 
 ## 5. Post one review
 
-Post exactly one review on the pull request, with the event `COMMENT`. Never `APPROVE`, never `REQUEST_CHANGES`.
+The review, and any issue or comment you write, is public. Where the change tightens a security check, or a finding concerns security, describe the behaviour made right, never how it could be exploited. If you were told this pull request corrects a security matter that is not public, keep how it could be exploited out of everything you post.
+
+Post exactly one review on the pull request, on the head commit you reviewed, with the event `COMMENT`. Never `APPROVE`, never `REQUEST_CHANGES`.
 
 ```
-gh api --method POST repos/OWNER/NAME/pulls/<n>/reviews -f event=COMMENT -F body=@<review file>
+gh api --method POST repos/OWNER/NAME/pulls/<n>/reviews -f event=COMMENT -f commit_id=<head.sha> -F body=@<review file>
 ```
 
 Write the review file outside the clone. Its first line is exactly the review marker:
@@ -82,7 +94,7 @@ Then, in this order:
 
 1. `Review of #<n>, round <N>, at <head commit SHA>, with ponytail-review.`
 2. What the change does, in two or three sentences.
-3. Every finding, numbered: its group, a short title, the file and lines, the problem in a sentence or two, and its outcome: "fix now", "added to #<issue>", "opened #<issue> under #<epic>", or "not a problem: <reason>". Withheld findings appear only as in section 4.
+3. Every finding, numbered: its group, a short title, the file and lines, the problem in a sentence or two, and its outcome: "fix now", "added to #<issue>", "opened #<issue> under #<epic>", "not a problem: <reason>", or "accepted by the owner: <where it is recorded>". Withheld findings appear only as in section 4.
 4. `Not checked:` every line `ponytail-review` gave under that heading, or "nothing".
 
 If there are no findings, say so after point 2, and still begin with the marker, with K 0.
@@ -93,4 +105,4 @@ Answer the orchestrator with: the review's URL; the marker line you posted; each
 
 ## Never
 
-Do not approve, merge, push, change code or the pull request, or close anything. Do not post more than one review. Do not give a finding two outcomes, or none.
+Do not approve, merge, push, change code or the pull request, or close anything. Do not post more than one review. Do not give a finding two outcomes, or none: a withheld finding's one outcome is "withheld, handed to the orchestrator".

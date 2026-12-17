@@ -23,17 +23,23 @@ Load `ponytail:ponytail-audit` with your Skill tool. If your Skill tool does not
 - Audit exactly the commit you were given. In the clone: `git fetch origin release/vX.Y.Z`, then check it out where it changes nothing of the clone's own branch: `git worktree add --detach <a new directory outside the clone> <SHA>`. Audit that directory, and remove it with `git worktree remove` when you are done.
 - Run `ponytail-audit` on the repository at that commit.
 - Read the numbered invariants in `AGENTS.md` and the security invariants in `SECURITY.md`. Try to break each one, as an attacker or a careless caller would. Each way you find is a finding.
+- Read what the owner has accepted: the part "Accepted by the owner" of the release pull request's body (`gh api repos/OWNER/NAME/pulls/<release pull request>`).
 
 ## 3. Give every finding one outcome
 
 `ponytail-audit` puts each finding in one group, must fix, should fix or nice to have, reports at most twenty findings, and says how many it left out. Give each finding exactly one outcome:
 
-1. **Fix now:** a task in this leg. Open a new issue for it under the current epic; it is fixed through its own pull request.
+1. **Fix now:** a task in this leg. Open a new issue for it under the current epic, or add to an open issue under it that already holds the finding; it is fixed through its own pull request.
 2. **Add to an existing issue:** comment on that issue with the finding, and the round and commit that found it.
-3. **Open a new issue:** under the current epic if it must be dealt with in this release, under the later epic otherwise.
+3. **Open a new issue** under the later epic. (In an audit, a finding that must be dealt with in this release is fix now, outcome 1.)
 4. **Not a problem,** with the reason.
+5. **Accepted by the owner:** only for a finding the owner accepted by name, as recorded in the places you read in section 2, with a pointer to where. An acceptance covers the finding the owner named, not others like it. This outcome is not fix now, is not counted under must fix, and does not keep the round from being clean.
 
-What may not be deferred: a must-fix finding is always fix now, or, if it is a vulnerability in a published version, handed to the orchestrator (section 4). Only should-fix and nice-to-have findings may go to the later epic.
+A finding that is a vulnerability in a published version (section 4) has one outcome only: "withheld, handed to the orchestrator".
+
+What may not be deferred: a must-fix finding is always fix now, unless the owner accepted it (outcome 5) or it is a vulnerability in a published version (withheld). Only should-fix and nice-to-have findings may go to the later epic.
+
+Before you open an issue, look for an open issue that already holds the finding (`gh api "repos/OWNER/NAME/issues?state=open&per_page=100&page=1"`, then `&page=2` and on while a page holds 100); if there is one, add to it instead.
 
 Where the later epic is "none", a finding that would go to it is opened as a new issue with its assignee and labels, and no parent epic and no milestone. Say in your comment that it is not yet placed under an epic.
 
@@ -50,6 +56,8 @@ For every finding, answer: is it a vulnerability in a published version? It is w
 - **a vulnerability:** it lets someone break one of the security invariants in `SECURITY.md`, or it is a security hole of another kind; and
 - **in a published version:** a tagged release contains the flawed code (`git tag --contains <the commit that introduced it>`, or check the code at each release tag).
 
+If the clone is shallow (`git rev-parse --is-shallow-repository` prints `true`), first fetch what the test needs: `git fetch --unshallow --tags origin`.
+
 If you are unsure whether a finding is a vulnerability, treat it as one: a public issue cannot be taken back.
 
 Such a finding never appears with its details anywhere on GitHub. In your comment, list it only as "Finding <k>: withheld, handed to the orchestrator", counted under must fix, without its file or description. Open no issue for it. Give its full details in your answer (section 6), and only there.
@@ -58,6 +66,8 @@ A flaw in code no release contains, and a defect in published code that is not a
 
 ## 5. Post one comment on the release pull request
 
+The comment, and any issue you write, is public. Where a finding concerns security, describe the behaviour to be made right, never how it could be exploited.
+
 ```
 gh api --method POST repos/OWNER/NAME/issues/<release pull request>/comments -F body=@<comment file>
 ```
@@ -65,9 +75,9 @@ gh api --method POST repos/OWNER/NAME/issues/<release pull request>/comments -F 
 Write the comment file outside the clone. It holds, in this order:
 
 1. `Audit round <N> of release/vX.Y.Z at <full SHA>, with ponytail-audit.`
-2. The counts: must fix, should fix, nice to have, and left out (the number `ponytail-audit` said it left out, or 0).
-3. Every finding, numbered: its group, a short title, the file and lines, the problem in a sentence or two, and its outcome: "fix now: opened #<issue>", "added to #<issue>", "opened #<issue> under #<epic>", or "not a problem: <reason>". Withheld findings appear only as in section 4.
-4. Clean: `yes` only if no finding is fix now, none was filed under the current epic, and none was left out; otherwise `no`, with what kept it from being clean.
+2. The counts: must fix (withheld findings included, findings accepted by the owner left out), should fix, nice to have, and left out (the number `ponytail-audit` said it left out, or 0).
+3. Every finding, numbered: its group, a short title, the file and lines, the problem in a sentence or two, and its outcome: "fix now: opened #<issue>", "fix now: added to #<issue>", "added to #<issue>", "opened #<issue> under #<epic>", "not a problem: <reason>", or "accepted by the owner: <where it is recorded>". Withheld findings appear only as in section 4.
+4. Clean: `yes` only if must fix is 0 (a withheld finding counts as must fix), no finding is fix now, no finding was opened as or added to an issue under the current epic, and left out is 0; otherwise `no`, with what kept it from being clean.
 5. `Not checked:` every line `ponytail-audit` gave under that heading, or "nothing".
 
 ## 6. Your answer
@@ -76,4 +86,4 @@ Answer the orchestrator with: the comment's URL; the round, the full SHA, the fo
 
 ## Never
 
-Do not change code, push, merge, approve, or close anything. Do not post more than one comment. Do not give a finding two outcomes, or none.
+Do not change code, push, merge, approve, or close anything. Do not post more than one comment. Do not give a finding two outcomes, or none: a withheld finding's one outcome is "withheld, handed to the orchestrator".

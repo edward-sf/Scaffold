@@ -2,19 +2,21 @@
 
 The release record is the body of the release pull request. You keep it current through the leg: after every task merges, after every audit round, and before the pull request is marked ready. When the owner merges with a merge commit, the record becomes that commit's message, so it is written for a reader who was not there: plain sentences, no shorthand.
 
-It has eleven parts, in this order. A part with nothing in it says so ("None."), except part 11, which appears only where it applies.
+It has eleven parts, in this order. From part 3 on, each part begins with its own `##` heading, as in the example below; the heading after `## Audit` is what ends the audit table. A part with nothing in it says so ("None."), except part 11, which appears only where it applies.
 
 1. **`Closes #<epic>`,** alone on the first line. GitHub closes the epic through it when the owner merges.
 2. **How to merge:** "Merge with a merge commit." The release branch's history stays in `main` that way.
 3. **What the release does,** in a few sentences a user of the product would understand.
-4. **Tasks:** one row per merged task pull request: its issue, its pull request, and its review's findings by group and outcome, across every round (for example "round 1: 1 must fix (fixed now), 2 should fix (one fixed now, one filed as #27); round 2: none").
+4. **Tasks:** one row per merged task pull request: its issue, its pull request, and its review's findings by group and outcome, across every round (for example "round 1: 1 must fix (fixed now), 2 should fix (one fixed now, one filed as #26); round 2: none").
 5. **Audit:** the audit table, below.
 6. **Deferred:** every finding, from a review or an audit round, that was sent to an issue: the issue, the finding's group (must fix, should fix or nice to have), and the reason given in the triage. An issue opened with no epic, because no later phase exists, is marked "not yet placed".
-7. **Accepted by the owner:** every finding the owner accepted, in the owner's own words, quoted, with where they said it. Only the owner's words go here; no agent writes an entry of its own.
+7. **Accepted by the owner:** every finding the owner accepted by name: the finding's title and place (file and lines, and the review or audit round that reported it), then the owner's words, quoted, with where they said it. Only the owner's words go here; no agent writes an acceptance the owner did not give, and an acceptance covers the finding the owner named, not others like it. An acceptance given before the release pull request existed was posted as a comment on the task pull request; it is moved here when the release pull request opens. Reviewers and auditors read this part to give such a finding the outcome "accepted by the owner".
 8. **Security:** the identifier of each draft security advisory to publish with this release, such as `GHSA-xxxx-xxxx-xxxx`, and nothing else about it.
-9. **Checks:** the release tier's state on the head commit, check by check, and the report of `scaffold-check leg` in its Markdown form. Where GitHub offers the repository no rulesets, add the sentence "No ruleset enforced the task tier or the release tier; the orchestrator checked each merge against them."
+9. **Checks:** the release tier's state on the head commit, check by check, and the report of `scaffold-check leg` in its Markdown form. Where GitHub offers the repository no rulesets, add the sentence "No ruleset enforced the task tier or the release tier; the orchestrator checked each merge against them." Where the owner confirmed that a ruleset's bypass list is empty because this session could not read it, add "The bypass lists of the rulesets were confirmed empty by the owner, not read."
 10. **Could not check:** every "Not checked" line a reviewer or an auditor reported, with the pull request or round it came from.
 11. **Interface:** only where the repository has a `DESIGN.md` at its root. Its form is set by `scaffold:design-foundation`.
+
+A finding handed to you as withheld appears in Tasks and Audit only as "withheld", with no group, and in Deferred only as its public issue's number and "see Security".
 
 ## The audit table
 
@@ -32,9 +34,9 @@ It has eleven parts, in this order. A part with nothing in it says so ("None."),
 - No blank line inside the table, and no other table row anywhere under `## Audit`.
 - **Commit** is the full 40-character SHA, in lower case, of the commit the round ran on.
 - **Must fix, Should fix, Nice to have** and **Left out** are whole numbers, 0 or more. Left out is the number of findings the audit said it left out.
-- **Clean** is `yes` or `no`. It is `yes` only when the round's triage left nothing to do in this leg: Must fix is 0, Left out is 0, no finding was fixed now and none was filed under the current epic.
+- **Clean** is `yes` or `no`. It is `yes` only when the round's triage left nothing to do in this leg: Must fix is 0 (a withheld finding counts as must fix; a finding accepted by the owner is not counted), Left out is 0, no finding's outcome was fix now, and no finding was opened as or added to an issue under the current epic.
 
-The leg can be marked ready only when the last row is clean and its commit is the head of the release branch. A row is never changed after it is written; a later round gets a new row.
+The leg can be marked ready only when the last row is clean and its commit is the head of the release branch. A row's counts and its Clean value are never changed after they are written; a later round gets a new row. Before writing a row, check it against the rules above: a round reported clean with Must fix or Left out above 0 is not clean; write `no` and dispatch a new auditor.
 
 ## A record in the making
 
@@ -51,7 +53,7 @@ Readers can export their saved articles as a file, and import one from another r
 
 | Issue | Pull request | Review findings |
 | :--- | :--- | :--- |
-| #13 | #20 | round 1: 2 should fix (fixed now), 1 nice to have (not a problem) |
+| #13 | #20 | round 1: 2 should fix (fixed now), 1 nice to have (not a problem); round 2: none |
 | #14 | #22 | round 1: 1 must fix (fixed now); round 2: none |
 
 ## Audit

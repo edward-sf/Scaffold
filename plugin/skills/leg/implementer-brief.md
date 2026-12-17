@@ -10,9 +10,9 @@ The prompt that pointed you here gives you:
 - the issue number of the sub-issue;
 - the release branch, `release/vX.Y.Z`;
 - the maintainer's GitHub login;
-- in a fix round, the pull request's number and the review whose fix-now findings you fix.
+- in a fix round, the pull request's number and the URL of the review whose fix-now findings you fix.
 
-If any of these is missing, stop and say which in your answer.
+If any of the first four is missing, or, in a fix round, the pull request or the review, stop and say which in your answer.
 
 ## 1. Load the skills
 
@@ -25,13 +25,15 @@ Load `superpowers:test-driven-development` and `superpowers:verification-before-
 
 ## 3. Build
 
-- Fetch, and cut the task branch from the release branch: `git fetch origin && git switch -c <type>/<issue>-<short-kebab-summary> origin/release/vX.Y.Z`. The type is one of those in `CONTRIBUTING.md`, such as `feat` or `fix`.
+- Work in a worktree of your own, cut from the release branch, and do not switch the branch of the clone you were given: `git fetch origin`, then `git worktree add -b <type>/<issue>-<short-kebab-summary> <a new directory outside the clone> origin/release/vX.Y.Z`. The type is one of those in `CONTRIBUTING.md`, such as `feat` or `fix`. Run every command of this brief in that directory, and remove it with `git worktree remove` when your answer is ready.
 - Work test-first. Each acceptance criterion has a test that failed before your change and passes after it.
 - Keep every invariant in `AGENTS.md`.
 - Run the verification commands `AGENTS.md` names, and see them pass, before every push.
 - Push only your task branch: `git push -u origin <branch>`. Never push to `main` or to a release branch.
 
 ## 4. Open the pull request
+
+The task is this one pull request. If the issue's work is too large for one, stop and say so in your answer: it is to become two issues.
 
 Open it with its base named, because a new pull request targets `main` unless told otherwise:
 
@@ -53,7 +55,7 @@ Then check: `gh api repos/OWNER/NAME/pulls/<n> --jq .base.ref` reads `release/vX
 
 ## A fix round
 
-When you are given a pull request and a review, fix exactly the findings the review marks fix now, on the same branch, test-first, with the verification commands run before the push. Open no new pull request. Do not touch the other findings.
+When you are given a pull request and a review, find the review among the pull request's reviews (`gh api "repos/OWNER/NAME/pulls/<n>/reviews?per_page=100"`; it is the one whose `html_url` is the URL you were given) and fix exactly the findings it marks fix now. Work on the pull request's branch, `head.ref` of `gh api repos/OWNER/NAME/pulls/<n>`, in a worktree of your own: `git fetch origin`, then `git worktree add --detach <a new directory outside the clone> origin/<head.ref>`. Work test-first, run the verification commands, then push with `git push origin HEAD:<head.ref>`, and remove the worktree. Open no new pull request. Do not touch the other findings.
 
 ## A fix for a vulnerability
 
