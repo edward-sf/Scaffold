@@ -12,7 +12,7 @@ Open it in Stage 7, after `apply` and the second `render`, so that the issues ex
 
 ### The branch
 
-The head branch is exactly `docs/first-session`. It has no issue number, because the docs pull request addresses no sub-issue and closes no issue. Its base is `main`. Apart from release branches, `docs/first-session` is the only branch whose pull request may target `main`.
+The head branch is exactly `docs/first-session`. It has no issue number, because the docs pull request addresses no sub-issue and closes no issue. Its base is `main`. Release pull requests target `main`; apart from them, the docs pull request from `docs/first-session` is the only one that may, and dependency bots' branches are exempt from the base-branch rule.
 
 This follows the project's rule for branches and issues. Each sub-issue owns one branch named `<type>/<issue-number>-<short-kebab-summary>`, and no branch carries work for two issues. Each pull request addresses exactly one sub-issue: the pull request that completes it uses `Closes #<number>`, and when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`. A branch without an issue number is only for a small maintenance or documentation change that has no sub-issue, and its pull request closes no issue. The docs pull request is such a change.
 
@@ -117,7 +117,7 @@ gh api -X PATCH repos/<owner>/<repo>/pulls/<number> -F body=@<body file>
 
 ### Never approve or merge
 
-You never approve or merge the pull request, and you never close or delete an issue. The owner merges it, with a merge commit, the only merge method `Protect main` allows; the session's commits stay in the history of `main`. Their review and merge is the moment they accept the direction and the documents, and an approval from the agent that wrote them would be no review at all.
+You never approve or merge the pull request, and you never close or delete an issue. The owner merges it with a merge commit: the only merge method `Protect main` allows, and the convention where GitHub offers no rulesets. The session's commits stay in the history of `main`. Their review and merge is the moment they accept the direction and the documents, and an approval from the agent that wrote them would be no review at all.
 
 When the owner is satisfied with the pull request, Stage 8's `finish` removes Scaffold from the branch in two commits. Push them and update the body with the final report; then the pull request is ready for the owner to merge.
 

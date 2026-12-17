@@ -55,7 +55,7 @@ It holds only what later fixes do not change: the version, wherever the project 
 
 ### The design-foundation sub-issue
 
-When `[project]` `ui` is true, one sub-issue lays the design foundation, with the key `design-foundation` and the area of the first surface it serves. Place it at the head of the first phase that builds a surface a user sees: the first issue of that phase, or, when `v0.1.0` builds one, the second issue of `v0.1.0`, straight after `scaffold`. When `ui` is false, there is no such sub-issue.
+When `[project]` `ui` is true, one sub-issue lays the design foundation, with the key `design-foundation` and an area, normally that of the first surface it serves. Place it at the head of the first phase that builds a surface a user sees: the first issue of that phase, or, when `v0.1.0` builds one, the second issue of `v0.1.0`, straight after `scaffold`. When `ui` is false, there is no such sub-issue.
 
 Like the scaffold sub-issue, its acceptance criteria come from named fields in `[phases.issues.gates]`, five of them. Write each for this product:
 
@@ -200,7 +200,7 @@ name = "Lendwell"
 tagline = "Booking for community tool libraries."
 license = "MIT"
 required_approvals = 0
-maintainer = "octo-maintainer"
+maintainer = "octo"
 ui = true
 
 [milestone]
@@ -287,7 +287,7 @@ checklist = ["No open P0 bugs."]
 items = ["Multi-branch libraries."]
 ```
 
-On a repository with no issues or pull requests yet, `apply` creates the issues in roadmap order, each assigned to `octo-maintainer`: the `[v0.1.0] Foundation` epic is #1, the scaffold sub-issue #2, "Lay the design foundation" #3, "Reserve a tool" #4, "Prepare v0.1.0" #5, the `[v1.0.0] Release` epic #6 and "Prepare v1.0.0" #7. `v1.0.0` itself is released after the maintainer merges the release pull request for that phase.
+On a repository with no issues or pull requests yet, `apply` creates the issues in roadmap order, each assigned to `octo`: the `[v0.1.0] Foundation` epic is #1, the scaffold sub-issue #2, "Lay the design foundation" #3, "Reserve a tool" #4, "Prepare v0.1.0" #5, the `[v1.0.0] Release` epic #6 and "Prepare v1.0.0" #7. `v1.0.0` itself is released after the maintainer merges the release pull request for that phase.
 
 ## See also
 

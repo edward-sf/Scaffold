@@ -72,14 +72,14 @@ The owner's opening message:
 
 > We run a tool library in our neighbourhood, and I want to build Lendwell, booking software for it. Something simple, probably a web app on a small server.
 
-You ask, one at a time: who uses it day to day; what would have to be true for the owner to call it ready; whether "a small server" is a requirement or a guess; and how the project will be licensed and reviewed, and who merges into `main`. The owner answers that members borrow tools and volunteers run the counter; that it is ready when a library can run its catalogue, reservations and returns on it; that a volunteer must be able to host it on one small server; and that it is open source under the MIT license, with no other reviewers, and they merge as `octo-maintainer`. You do not ask whether Lendwell has a user interface: members browse and reserve tools themselves, so the brief already says it does.
+You ask, one at a time: who uses it day to day; what would have to be true for the owner to call it ready; whether "a small server" is a requirement or a guess; and how the project will be licensed and reviewed, and who merges into `main`. The owner answers that members borrow tools and volunteers run the counter; that it is ready when a library can run its catalogue, reservations and returns on it; that a volunteer must be able to host it on one small server; and that it is open source under the MIT license, with no other reviewers, and they merge as `octo`. You do not ask whether Lendwell has a user interface: members browse and reserve tools themselves, so the brief already says it does.
 
 The playback you present:
 
 > - **Product statement:** Lendwell is booking software for community tool libraries. Members see what is available and reserve it; volunteers handle pick-ups and returns from one list. It should exist because most tool libraries run on a spreadsheet and a shared inbox, which double-books popular tools. It is built for lending physical items whose condition changes, not for booking rooms or appointments. It has a user interface: members and volunteers work in its pages.
 > - **What `v1.0.0` means:** a library with one branch runs its catalogue, reservations and returns on Lendwell, installed by a volunteer from the published guide.
 > - **Constraints:** fixed: a volunteer can host it on one small server, as the owner requires. Open: "a web app" is a proposal, and the language, framework and database are open.
-> - **Distribution, license and maintainer:** open source under MIT. The owner, `octo-maintainer` on GitHub, is the maintainer and the only reviewer, so pull requests need no approvals.
+> - **Distribution, license and maintainer:** open source under MIT. The owner, `octo` on GitHub, is the maintainer and the only reviewer, so pull requests need no approvals.
 > - **Non-goals:** payments and deposits; libraries with more than one branch.
 
 The owner replies "Yes, that's it." You add the playback to `scaffold/session/brief.md`, and those words, verbatim, under `## Confirmation`, then commit and push.

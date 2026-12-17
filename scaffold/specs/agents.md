@@ -51,7 +51,7 @@ Below it you may add up to five notes that only Claude Code needs, such as which
 - Each invariant is concrete enough to check in review, and says what mistake it prevents.
 - Each guarantee in `docs/PRODUCT.md` has at least one invariant, and each dependency the ADR rules out appears as a boundary.
 - The workflow section agrees with `CONTRIBUTING.md`, with what the `PR Conventions` check enforces and with the two rulesets.
-- The two tier lines name the same checks as `CONTRIBUTING.md`, and the conventions line is exact.
+- The two tier lines agree with the tier descriptions in `CONTRIBUTING.md`, and the conventions line is exact.
 - `CLAUDE.md` and the Copilot quick reference add nothing that contradicts or replaces `AGENTS.md`.
 
 ## What the check looks for
@@ -118,7 +118,7 @@ The rules in full are in `CONTRIBUTING.md`.
 - `main` is always the latest release. Only the maintainer merges into it, with a merge commit.
 - Each release is built on its release branch, `release/vX.Y.Z`, cut from the head of `main`. Its release pull request targets `main`.
 - Each sub-issue owns one branch, named `<type>/<issue-number>-<short-kebab-summary>`, cut from the release branch. No branch carries work for two issues.
-- Each sub-issue gets one task pull request into the release branch. The pull request that completes it uses `Closes #<number>`; when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`.
+- Each sub-issue gets one or two task pull requests into the release branch. The pull request that completes it uses `Closes #<number>`; when there are two, the earlier one uses `Refs #<number>`.
 - A branch without an issue number is only for a small maintenance or documentation change with no sub-issue; its pull request closes no issue and targets the release branch like any other.
 - Never push to `main` or to a release branch; every change lands through a pull request. Pull request titles follow Conventional Commits, with the types listed in `CONTRIBUTING.md`.
 - Agents merge task pull requests only inside a leg run by the `scaffold` plugin. Agents never merge into `main` and never approve anything.

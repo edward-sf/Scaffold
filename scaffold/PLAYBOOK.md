@@ -128,7 +128,7 @@ Otherwise run `scaffold/first-session check`. The first stage with a failing ite
 - **Read:** `specs/pr.md`.
 - **Do:**
   1. Run `scaffold/first-session check`: no `F-` item fails.
-  2. The head branch must be exactly `docs/first-session`, from Stage 0. If your harness pinned you to another name, ask the owner's permission to push that branch, as `specs/pr.md` describes.
+  2. The head branch must be exactly `docs/first-session`, from Stage 0. If your harness pinned you to another name, ask the owner's permission to push the branch `docs/first-session`, as `specs/pr.md` describes.
   3. Open one pull request against `main` with a Conventional Commit `docs` title and with a draft body, through your harness's tool or `gh api`. Then record it with `scaffold/first-session record pr <number>`, and commit and push.
   4. Then write the body from the pull request template, and add the first-session report: the output of `scaffold/first-session check --format markdown`, unedited; every step still waiting on the owner; every decision waiting on the owner, such as a working title you assumed at Stage 1; both recorded approvals; anything not available. The body closes no issue. Set it with the `gh api` command in `specs/pr.md`.
 - **Output:** the open docs pull request, and its number in the session state.
@@ -142,7 +142,7 @@ Otherwise run `scaffold/first-session check`. The first stage with a failing ite
   1. Settle every step waiting on the owner: `scaffold/first-session check` reports nothing failing, and each setting it reports as unverified is confirmed by the owner.
   2. Commit and push everything, then run `scaffold/first-session finish`. It refuses, removing nothing, while an item fails or an unverified item is unconfirmed, and lists them. Otherwise it removes `scaffold/` and the first-session banner in one commit and `.github/workflows/first-session.yml` in a second, then prints the final report.
   3. Push both commits. If the push is refused because it changes a workflow file, see "When a step is refused". On a branch your harness assigned, give the owner one update command per commit, `HEAD~1` first, then `HEAD`.
-  4. Replace the report in the pull request body with the one `finish` printed, and tell the owner the pull request is ready for them to merge with a merge commit, the only method `Protect main` allows. Feature work starts after the merge: the owner turns on the `scaffold` plugin, and `scaffold:leg` starts the first leg, with the scaffold sub-issue.
+  4. Replace the report in the pull request body with the one `finish` printed, and tell the owner the pull request is ready for them to merge with a merge commit: the only method `Protect main` allows, and the convention where GitHub offers no rulesets. Feature work starts after the merge: the owner turns on the `scaffold` plugin, and `scaffold:leg` starts the first leg, with the scaffold sub-issue.
 - **Output:** two commits that remove Scaffold; the final report in the pull request body.
 - **Exit:** both commits are pushed, or the first is and the owner has deleted the workflow file, and the pull request body carries the final report.
 
