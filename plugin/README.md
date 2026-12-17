@@ -21,10 +21,10 @@ Both subcommands take `--repo OWNER/NAME` (default: the environment variable `GH
 ## Skills
 
 - `scaffold:leg`: start, resume or carry on one leg of a release, from cutting the release branch to a release pull request marked ready for the owner to merge.
+- `scaffold:release`: after the owner has merged a release pull request, tag the release, publish its security advisories and its GitHub Release, and bring `main` into another open release branch, each on the owner's approval; also a release candidate, when the owner asks for one.
 
 Still to come, in later releases of the plugin:
 
-- `scaffold:release`: the steps after the owner's merge.
 - `scaffold:design-foundation`: set the design foundation.
 
 ## Other plugins it needs

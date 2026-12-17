@@ -67,6 +67,8 @@ class PluginLayout(unittest.TestCase):
         self.assertIn("the last audit round in the release record is clean and ran on the head commit", text)
         self.assertIn("the epic has no open sub-issue", text)
         self.assertIn("- `scaffold:leg`: start, resume or carry on one leg of a release", text)
+        self.assertIn("- `scaffold:release`: after the owner has merged a release pull request, tag the release", text)
+        self.assertNotIn("- `scaffold:release`: the steps after the owner's merge.", text)
         self.assertNotIn("The three skills are still to come.", text)
         self.assertNotRegex(text, r"`leg` subcommand .{0,40}still to come")
         self.assertNotIn("neither is `scaffold-check`", text)
@@ -93,6 +95,23 @@ class PluginLayout(unittest.TestCase):
         tests = (ROOT / "scaffold/dev/skill-tests/leg.md").read_text()
         for n in range(1, 10):
             self.assertRegex(tests, rf"(?m)^## L{n}\b")
+
+    def test_the_release_skill_and_its_scenarios(self):
+        release = ROOT / "plugin/skills/release"
+        skill = (release / "SKILL.md").read_text()
+        self.assertRegex(skill, r"(?m)^name: release$")
+        self.assertTrue((release / "commands.md").is_file())
+        self.assertIn("${CLAUDE_SKILL_DIR}/commands.md", skill)
+        steps = ["### 1. The tag", "### 2. The advisories", "### 3. The GitHub Release",
+                 "### 4. Bringing `main` into another open release branch"]
+        at = [skill.find(step) for step in steps]
+        self.assertNotIn(-1, at, "a step's heading is missing")
+        self.assertEqual(at, sorted(at), "the steps are out of order")
+        self.assertIn("Each step needs the owner's approval in this session, asked for on its own, after the merge.",
+                      " ".join(skill.split()))
+        tests = (ROOT / "scaffold/dev/skill-tests/release.md").read_text()
+        for n in range(1, 6):
+            self.assertRegex(tests, rf"(?m)^## R{n}\b")
 
     def test_only_a_skill_file_names_the_paths_claude_code_fills_in(self):
         """Claude Code replaces ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_SKILL_DIR} only in a SKILL.md's body; in any other
