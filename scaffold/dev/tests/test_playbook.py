@@ -93,8 +93,19 @@ class Playbook(unittest.TestCase):
         for id in re.findall(r"`([PFG]-[A-Z0-9-]+)`", self.text):
             by_id(id)
 
+    def test_the_playbook_follows_conventions_version_2(self):
+        for phrase in ["`plugin/`", "`.claude-plugin/`", "maintainer", "user interface", "`Protect release branches`",
+                       "`G-RULESET-RELEASE`", "merge commit", "`scaffold:leg`"]:
+            self.assertIn(phrase, self.text, phrase)
+        self.assertNotIn("seven settings items", self.text)
+
 
 class Readmes(unittest.TestCase):
+    def test_the_readme_says_what_comes_after_the_first_session(self):
+        readme = (PB.parents[1] / "README.md").read_text()
+        for phrase in ["`scaffold` plugin", "release branch", "merge commit"]:
+            self.assertIn(phrase, readme, phrase)
+
     def test_scaffold_readme(self):
         text = (PB.parents[1] / "README.md").read_text()
         self.assertTrue(text.startswith("<!-- scaffold:template-readme -->\n"))
@@ -121,10 +132,12 @@ class Readmes(unittest.TestCase):
                        "already has a parent", "`replace_parent: true`", "colours exactly as sent",
                        "secondary rate limit", "`new_name`", "Rulesets on a private repository", "\"upgrade\"",
                        "Code scanning", "`GITHUB_TOKEN`", "The workflows in an instance",
-                       "all four workflows ran"]:
+                       "all four workflows ran", "`allowed_merge_methods`", "`do_not_enforce_on_create`",
+                       "`refs/heads/release/*`", "a release branch can be created", "cannot be assigned",
+                       "`pull_request.base.repo.is_template` in an instance"]:
             self.assertIn(phrase, unverified)
         limits = " ".join(text.split("## Known limitations\n")[1].split("\n## ")[0].split())
-        for phrase in ["Organisation-owned repositories", "`* @<org>`", "`/security/advisories/new`",
+        for phrase in ["Organisation-owned repositories", "`record --by`", "`/security/advisories/new`",
                        "private repository", "Dependabot", "until the docs pull request is merged",
                        "`scaffold/templates/shipped.sha256`"]:
             self.assertIn(phrase, limits)

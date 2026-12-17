@@ -11,6 +11,8 @@ class Paths:
         self.templates = self.scaffold / "templates"
         self.specs = self.scaffold / "specs"
         self.dev = self.scaffold / "dev"
+        self.plugin = self.root / "plugin"                  # the scaffold plugin, served from the template only
+        self.marketplace = self.root / ".claude-plugin"
         self.manifest = self.session / "manifest.toml"
         self.repo = self.session / "repo.json"
         self.lock = self.session / "lock.json"

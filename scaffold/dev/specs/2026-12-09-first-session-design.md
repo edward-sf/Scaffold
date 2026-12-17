@@ -2,6 +2,7 @@
 
 - **Date:** 2026-12-09
 - **Status:** Approved by the owner on 2026-12-09. Refined while planning and while building; see the notes at the end of section 12. It is the current reference for the template.
+- **Changed by:** `2026-12-17-release-workflow-design.md`, conventions version 2. Its section 12 lists what it changes in this design, and its section 9 the changes to the tool, the shipped files, the specs and the playbook.
 - **Reference project:** `edward-sf/baas.to` at `ac417d8` (docs PR #30 is `a86c41f`)
 
 ## 1. Intent

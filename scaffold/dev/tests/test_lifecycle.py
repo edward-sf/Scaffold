@@ -32,6 +32,8 @@ class Init(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(); root = Path(self.tmp.name) / "repo"; root.mkdir()
         self.p = make_instance(root); shutil.rmtree(self.p.session)
         self.p.dev.mkdir(); (self.p.dev / "README.md").write_text("dev")
+        for d in (self.p.plugin, self.p.marketplace):
+            d.mkdir(); (d / "x.json").write_text("{}")
         self.bare = Path(self.tmp.name) / "origin.git"; Git(Path(self.tmp.name)).run("init", "-q", "--bare", str(self.bare))
         for key, value in IDENTITY:
             Git(self.bare).run("config", key, value)
@@ -49,6 +51,16 @@ class Init(unittest.TestCase):
         self.assertEqual(Git(self.bare).run("for-each-ref").stdout, "")                      # the access check pushed nothing
         with captured():
             self.assertEqual(init(self.p, FakeGitHub().runner, {"GH_REPO": "octo/demo"}), 0)     # harmless twice
+
+    def test_init_removes_the_plugin_and_its_marketplace(self):
+        with captured():
+            self.assertEqual(init(self.p, FakeGitHub().runner, {"GH_REPO": "octo/demo"}), 0)
+        self.assertFalse(self.p.plugin.exists()); self.assertFalse(self.p.marketplace.exists())
+
+    def test_a_refused_init_keeps_them(self):
+        with captured():
+            self.assertEqual(init(self.p, FakeGitHub(has_issues=False).runner, {"GH_REPO": "octo/demo"}), 2)
+        self.assertTrue(self.p.plugin.exists()); self.assertTrue(self.p.marketplace.exists())
 
     def test_a_private_repository_hears_what_github_free_offers_only_to_public_ones(self):
         with captured() as (out, _):

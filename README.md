@@ -3,7 +3,7 @@
 
 Scaffold is a GitHub template repository for starting a software project from a clear, well-founded direction. In a repository made from it, an AI coding agent runs a first session that turns your brief idea into a researched stack decision, a roadmap to `v1.0.0` and the project's documents, carried by one docs pull request for you to review and merge, and that sets up the repository on GitHub before opening the pull request, with issues mirroring the roadmap, branch protection and security scanning.
 
-> **Status:** rehearsed against a fake GitHub, and not yet run against live GitHub.
+> **Status:** rehearsed against a fake GitHub, and not yet run against live GitHub. The `scaffold` plugin, which runs the work after the first session, is being built and is not available yet.
 
 ## Use it
 
@@ -19,10 +19,10 @@ The full list, with how each item is checked, is in [`scaffold/DELIVERABLES.md`]
 
 - a product specification, `docs/PRODUCT.md`;
 - a stack decision, `docs/adr/0001-<slug>.md`, made by comparing your idea with real projects in its domain;
-- a roadmap, `docs/ROADMAP.md`, with a `v1.0.0` milestone, one epic per phase and sub-issues on GitHub, starting with the code scaffold;
+- a roadmap, `docs/ROADMAP.md`, with a `v1.0.0` milestone, one epic per phase and sub-issues on GitHub, assigned to the maintainer, starting with the code scaffold and ending each phase with its release preparation;
 - a product README, `AGENTS.md` with its Claude Code and Copilot entry points, `CONTRIBUTING.md`, `SECURITY.md`, a license, and issue and pull request templates;
 - workflows that check pull request conventions, scan for secrets and run CodeQL, and Dependabot for GitHub Actions;
-- a `Protect main` ruleset; merge settings that squash with the pull request title, allow no merge commits and delete merged branches; and GitHub's security features, wherever GitHub offers them to the repository;
+- the `Protect main` and `Protect release branches` rulesets; merge settings that squash with the pull request title and commit messages, make merge commits with the pull request title and body, allow no rebase merging and delete merged branches; and GitHub's security features, wherever GitHub offers them to the repository;
 - one docs pull request carrying the files above, opened after the GitHub setup, with a readiness report that covers both.
 
 The session ends by removing Scaffold's own files, so none of them reach `main` when you merge.
@@ -37,8 +37,14 @@ The session ends by removing Scaffold's own files, so none of them reach `main` 
 ## What it will not do
 
 - Write product code, build files or language CI. They come with the first sub-issue of `v0.1.0`, once the stack is decided.
-- Merge or approve the pull request. You review it and merge it.
+- Merge or approve the pull request. You review it and merge it, with a merge commit.
+
+## After the first session
+
+Feature work follows the conventions the first session installed. Each phase of the roadmap is built on a release branch, `release/vX.Y.Z`, cut from `main`. Each sub-issue's task pull request targets that branch, and the phase reaches `main` in one release pull request, which you merge with a merge commit. Agents never merge into `main`.
+
+The loops that run this work, building a release, auditing it and finishing it after your merge, are the `scaffold` plugin's. This repository serves the plugin as a marketplace as well as being a template: you add it as a marketplace and turn the plugin on, and a release starts with `scaffold:leg`. Repositories made from the template do not carry the plugin; the first session removes its files.
 
 ## Working on Scaffold itself
 
-Read [`scaffold/dev/README.md`](scaffold/dev/README.md). The `scaffold/dev/` directory is removed at the start of every first session.
+Read [`scaffold/dev/README.md`](scaffold/dev/README.md). The `scaffold/dev/`, `plugin/` and `.claude-plugin/` directories are removed at the start of every first session.

@@ -22,7 +22,7 @@ from firstsession.state import IssueRef, Lock, RepoIdentity, load_lock, save_rep
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 TEMPLATE_ROOT = Path(__file__).resolve().parents[3]
-SKIPPED = ("scaffold/dev/", "scaffold/session/")
+SKIPPED = ("scaffold/dev/", "scaffold/session/", "plugin/", ".claude-plugin/")
 # The agent-guide fixtures have lowercase names so that no agent harness loads them as instructions.
 DOCS ={"README.md": "README.md", "LICENSE": "LICENSE", "PRODUCT.md": "docs/PRODUCT.md",   # fixture -> destination
         "adr.md": "docs/adr/0001-stack.md", "agents.md": "AGENTS.md", "claude.md": "CLAUDE.md",
@@ -40,7 +40,7 @@ def _git(cwd: Path, *args: str) -> str:
 
 
 def make_instance(tmp: Path) -> Paths:
-    """Copy the template's files, except scaffold/dev and scaffold/session, into tmp as a new repository."""
+    """Copy the template's files, except those SKIPPED, into tmp as a new repository: what init leaves behind."""
     tmp = Path(tmp)
     listed = _git(TEMPLATE_ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
     for name in sorted(set(filter(None, listed.split("\0")))):

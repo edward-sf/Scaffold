@@ -35,9 +35,9 @@ def _error(message: str) -> None:
 # -- init ----------------------------------------------------------------------
 
 def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
-    """Check the prerequisites, then remove scaffold/dev/ and record the repository's identity. Changes nothing
-    unless every prerequisite holds; running it again is harmless. GH_REPO, when set, must name the same repository
-    as a GitHub `origin`."""
+    """Check the prerequisites, then remove scaffold/dev/, plugin/ and .claude-plugin/ and record the repository's
+    identity. Changes nothing unless every prerequisite holds; running it again is harmless. GH_REPO, when set, must
+    name the same repository as a GitHub `origin`."""
     git = Git(paths.root)
     where = _repository(env, git)
     if where is None:
@@ -81,8 +81,9 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
             _error(problem)
         return 2
 
-    if paths.dev.exists():
-        shutil.rmtree(paths.dev)
+    for served_by_the_template in (paths.dev, paths.plugin, paths.marketplace):
+        if served_by_the_template.exists():
+            shutil.rmtree(served_by_the_template)
     paths.session.mkdir(parents=True, exist_ok=True)
     private = bool(data.get("private"))
     save_repo(paths, RepoIdentity(owner, name, private, data["default_branch"]))
