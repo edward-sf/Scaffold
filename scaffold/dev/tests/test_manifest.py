@@ -102,10 +102,6 @@ class ManifestTests(unittest.TestCase):
     def test_invalid_toml_is_one_problem(self):
         self.assertEqual(len(problems(lambda t: t + "\n[[")), 1)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_every_phase_ends_with_its_release_preparation(self):
         self.assertEqual([p.issues[-1].key for p in load(FIX).phases], ["prepare-v0-1-0", "prepare-v1-0-0"])
         found = problems(lambda t: t.replace('key = "prepare-v0-1-0"', 'key = "ship"'))
@@ -138,3 +134,7 @@ if __name__ == "__main__":
     def test_several_new_problems_are_reported_at_once(self):
         found = problems(lambda t: t.replace("ui = false", "ui = true").replace('key = "prepare-v0-1-0"', 'key = "ship"'))
         self.assertEqual(len([p for p in found if "design-foundation" in p or "last issue" in p]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
