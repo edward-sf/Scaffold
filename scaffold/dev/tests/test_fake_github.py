@@ -191,6 +191,35 @@ class Fake(unittest.TestCase):
             self.assertEqual((second.returncode, second.stdout), (1, ""))
             self.assertEqual(sorted(FakeGitHub.load(json.loads(state.read_text())).issues), [1, 2])
 
+    def test_a_pull_request_is_merged_through_the_api(self):
+        fake = FakeGitHub(); fake.add_pull(9, "feat: x", "feat/2-x", base_ref="release/v0.1.0")
+        self.assertEqual(fake.handle("PUT", "pulls/9/merge", {"merge_method": "squash"})[0], 200)
+        self.assertEqual((fake.pulls[9]["state"], bool(fake.pulls[9]["merged_at"])), ("closed", True))
+        self.assertEqual(fake.merges, [(9, "release/v0.1.0", "squash")])
+        self.assertEqual(fake.handle("PUT", "pulls/9/merge", {"merge_method": "squash"})[0], 405)
+
+    def test_pulls_are_listed_by_state_base_and_head(self):
+        fake = FakeGitHub()
+        fake.add_pull(9, "a", "feat/2-x", base_ref="release/v0.1.0", state="closed", merged=True)
+        fake.add_pull(10, "b", "release/v0.1.0", draft=True)
+        got = lambda q: [p["number"] for p in fake.handle("GET", "pulls?" + q, None)[1]]
+        self.assertEqual(got("state=closed&base=release/v0.1.0"), [9])
+        self.assertEqual(got("state=open&head=octo:release/v0.1.0&base=main"), [10])
+
+    def test_reviews_check_runs_and_pull_metadata(self):
+        fake = FakeGitHub(); fake.add_pull(9, "a", "feat/2-x"); fake.labels["area:x"] = {"name": "area:x"}
+        fake.handle("POST", "pulls/9/reviews", {"event": "COMMENT", "body": "<!-- scaffold:review round=1 fix-now=0 -->"})
+        self.assertEqual(len(fake.handle("GET", "pulls/9/reviews", None)[1]), 1)
+        fake.add_check_run("a" * 40, "Test")
+        self.assertEqual(fake.handle("GET", f"commits/{'a' * 40}/check-runs", None)[1]["check_runs"][0]["conclusion"], "success")
+        fake.handle("PATCH", "issues/9", {"assignees": ["octo-maintainer"], "labels": ["area:x"]})
+        self.assertEqual([a["login"] for a in fake.pulls[9]["assignees"]], ["octo-maintainer"])
+
+    def test_the_new_state_survives_dump_and_load(self):
+        fake = FakeGitHub(); fake.add_pull(9, "a", "feat/2-x", draft=True); fake.add_review(9, "r"); fake.add_check_run("b" * 40, "Test")
+        again = FakeGitHub.load(fake.dump())
+        self.assertEqual((again.pulls[9]["draft"], len(again.reviews[9]), len(again.check_runs["b" * 40])), (True, 1, 1))
+
 
 if __name__ == "__main__":
     unittest.main()

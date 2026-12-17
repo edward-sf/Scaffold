@@ -131,6 +131,24 @@ class Options(ShimCase):
                 self.assertIn("fake gh: cannot load", done.stderr)
 
 
+class PrReady(ShimCase):
+    def test_pr_ready_clears_the_draft_flag(self):
+        fake = self.fake(); fake.add_pull(9, "a", "feat/2-x", draft=True)
+        self.state.write_text(json.dumps(fake.dump()))
+        done = self.gh("pr", "ready", "9")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIs(self.fake().pulls[9]["draft"], False)
+
+    def test_pr_ready_needs_one_existing_pull_request_number_and_other_pr_commands_exit_2(self):
+        self.assertEqual(self.gh("pr", "ready", "9").returncode, 1)                  # no such pull request
+        for argv in (["pr", "ready"], ["pr", "ready", "x"], ["pr", "ready", "9", "--undo"], ["pr", "merge", "9"],
+                     ["pr", "view", "9"], ["pr", "list"]):
+            with self.subTest(argv=argv):
+                done = self.gh(*argv)
+                self.assertEqual((done.returncode, done.stdout), (2, ""))
+                self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
+
+
 class PrSpecCommands(ShimCase):
     """The `gh api` commands of specs/pr.md, as an agent or the owner would type them."""
 

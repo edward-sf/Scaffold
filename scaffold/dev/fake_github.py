@@ -24,7 +24,11 @@ MERGE_FIELDS = ("allow_squash_merge", "allow_merge_commit", "allow_rebase_merge"
                 "delete_branch_on_merge", "squash_merge_commit_title", "squash_merge_commit_message",
                 "merge_commit_title", "merge_commit_message")
 SECURITY_FIELDS = ("secret_scanning", "secret_scanning_push_protection", "dependabot_security_updates")
-INT_KEYED = ("issues", "milestones", "sub_issues", "rulesets", "pulls")
+INT_KEYED = ("issues", "milestones", "sub_issues", "rulesets", "pulls", "reviews")
+MERGE_METHODS = ("merge", "squash", "rebase")
+# Review events and the state GitHub gives each. No event leaves a review pending, which has not been submitted.
+REVIEW_STATES = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", "COMMENT": "COMMENTED"}
+MERGED_AT = "2026-01-01T00:00:00Z"      # every merge and every submitted review is stamped with this: the fake has no clock
 
 
 class FailAfter(dict):
@@ -88,6 +92,9 @@ class FakeGitHub:
         self.sub_issues: dict[int, list[int]] = {}
         self.rulesets: dict[int, dict] = {}
         self.pulls: dict[int, dict] = {}
+        self.merges: list[tuple[int, str, str]] = []        # (number, base_ref, merge_method), one per API merge
+        self.reviews: dict[int, list[dict]] = {}            # pull request number -> its reviews, oldest first
+        self.check_runs: dict[str, list[dict]] = {}         # commit sha -> its check runs, oldest first
         self.refs: dict[str, str] = {}            # "refs/heads/<branch>" -> sha, only those made through the API
         self.vulnerability_alerts = False
         self.private_vulnerability_reporting = False
@@ -117,16 +124,35 @@ class FakeGitHub:
     # -- state helpers -------------------------------------------------------
 
     def add_pull(self, number: int, title: str, head_ref: str, state: str = "open",
-                 milestone: int | None = None, *, base_ref: str = "main", body: str | None = None) -> None:
+                 milestone: int | None = None, *, base_ref: str = "main", body: str | None = None,
+                 draft: bool = False, merged: bool = False, assignees=(), labels=(),
+                 sha: str = PULL_HEAD_SHA) -> None:
+        """A merged pull request is closed, whatever `state` says."""
         self.pulls[number] = {
             "number": number,
             "title": title,
             "body": body,
-            "state": state,
-            "head": {"ref": head_ref, "sha": PULL_HEAD_SHA},
+            "state": "closed" if merged else state,
+            "draft": draft,
+            "merged_at": MERGED_AT if merged else None,
+            "head": {"ref": head_ref, "sha": sha},
             "base": {"ref": base_ref},
             "milestone": self._milestone_ref(milestone),
+            "assignees": [{"login": login} for login in assignees],
+            "labels": self._label_refs(list(labels)),
         }
+
+    def add_review(self, number: int, body: str, event: str = "COMMENT") -> None:
+        """A submitted review on a pull request, as the fake's one reviewer leaves it."""
+        status, data = self._post_review(str(number), {"body": body, "event": event})
+        assert status == 200, data
+
+    def add_check_run(self, sha: str, name: str, conclusion: str | None = "success", status: str = "completed") -> None:
+        """A check run on a commit. One that has not completed has no conclusion, whatever is passed."""
+        number = 1 + sum(len(runs) for runs in self.check_runs.values())
+        self.check_runs.setdefault(sha, []).append({
+            "id": number, "name": name, "head_sha": sha, "status": status,
+            "conclusion": conclusion if status == "completed" else None})
 
     def _milestone_ref(self, number: int | None) -> dict | None:
         if number is None:
@@ -139,7 +165,8 @@ class FakeGitHub:
     def _pull_as_issue(self, pull: dict) -> dict:
         n = pull["number"]
         return {"number": n, "id": 1000 + n, "title": pull["title"], "body": pull.get("body"),
-                "state": pull["state"], "labels": [], "milestone": pull["milestone"],
+                "state": pull["state"], "labels": pull["labels"], "milestone": pull["milestone"],
+                "assignees": pull["assignees"],
                 "pull_request": {"url": f"https://api.github.com/repos/{self.owner}/{self.repo}/pulls/{n}"}}
 
     def _issue_or_pull(self, n: int) -> dict | None:
@@ -218,6 +245,10 @@ class FakeGitHub:
             ("POST", 1, "pulls"): lambda: self._post_pull(body),
             ("GET", 2, "pulls"): lambda: self._get_pull(tail[0]),
             ("PATCH", 2, "pulls"): lambda: self._patch_pull(tail[0], body),
+            ("PUT", 3, "pulls"): lambda: self._put_pull(tail, body),
+            ("GET", 3, "pulls"): lambda: self._pull_reviews(tail, "GET", body, query),
+            ("POST", 3, "pulls"): lambda: self._pull_reviews(tail, "POST", body, query),
+            ("GET", 3, "commits"): lambda: self._get_check_runs(tail, query),
         }
         handler = handlers.get(route)
         return handler() if handler else NOT_FOUND
@@ -346,15 +377,17 @@ class FakeGitHub:
         return (200, issue) if issue else NOT_FOUND
 
     def _patch_issue(self, n: str, body: dict) -> tuple[int, Any]:
-        issue = self.issues.get(_int(n))
+        """An issue, or a pull request through its number: its title, body, state, labels, assignees and milestone."""
+        store = self.issues if _int(n) in self.issues else self.pulls
+        issue = store.get(_int(n))
         if issue is None:
             return NOT_FOUND
         updated = copy.deepcopy(issue)
         error = self._apply_issue_fields(updated, body)
         if error:
             return error
-        self.issues[issue["number"]] = updated
-        return 200, updated
+        store[issue["number"]] = updated
+        return 200, (updated if store is self.issues else self._pull_as_issue(updated))
 
     def _get_sub_issues(self, tail: list[str], query: dict) -> tuple[int, Any]:
         parent = _int(tail[0])
@@ -405,10 +438,11 @@ class FakeGitHub:
         return (200, pull) if pull else NOT_FOUND
 
     def _get_pulls(self, query: dict) -> tuple[int, Any]:
-        """Filtered by `state` (default open) and by `head`, as `owner:branch` or a bare branch."""
-        state = query.get("state", "open")
+        """Filtered by `state` (default open), by `base` and by `head`, as `owner:branch` or a bare branch."""
+        state, base = query.get("state", "open"), query.get("base")
         owner, _, ref = query.get("head", "").rpartition(":")
         found = [p for _, p in sorted(self.pulls.items()) if (state == "all" or p["state"] == state)
+                 and (base is None or p["base"]["ref"] == base)
                  and (not ref or (p["head"]["ref"] == ref and owner in ("", self.owner)))]
         return 200, _page(found, query)
 
@@ -432,6 +466,49 @@ class FakeGitHub:
             return INVALID
         pull.update({key: body[key] for key in ("title", "body", "state") if key in body})
         return 200, pull
+
+    def _put_pull(self, tail: list[str], body: dict) -> tuple[int, Any]:
+        """Merge a pull request. Only the fake's state changes: nothing in any repository does. One that is not open is
+        refused with 405, which is how GitHub refuses a merge it will not make."""
+        pull = self.pulls.get(_int(tail[0]))
+        if tail[1] != "merge" or pull is None:
+            return NOT_FOUND
+        method = body.get("merge_method", "merge")
+        if method not in MERGE_METHODS:
+            return INVALID
+        if pull["state"] != "open":
+            return 405, {"message": "Pull Request is not mergeable"}
+        pull["state"], pull["merged_at"] = "closed", MERGED_AT
+        self.merges.append((pull["number"], pull["base"]["ref"], method))
+        return 200, {"sha": pull["head"]["sha"], "merged": True, "message": "Pull Request successfully merged"}
+
+    def _pull_reviews(self, tail: list[str], method: str, body: dict, query: dict) -> tuple[int, Any]:
+        if tail[1] != "reviews" or _int(tail[0]) not in self.pulls:
+            return NOT_FOUND
+        if method == "GET":
+            return 200, _page(self.reviews.get(_int(tail[0]), []), query)
+        return self._post_review(tail[0], body)
+
+    def _post_review(self, n: str, body: dict) -> tuple[int, Any]:
+        """Submit a review: `event` is APPROVE, REQUEST_CHANGES or COMMENT; without one it stays PENDING. As on GitHub,
+        a comment or a request for changes needs a body."""
+        number, event = _int(n), body.get("event")
+        if event is not None and event not in REVIEW_STATES:
+            return INVALID
+        if event in ("COMMENT", "REQUEST_CHANGES") and not body.get("body"):
+            return INVALID
+        review = {"id": 1 + sum(len(r) for r in self.reviews.values()), "user": {"login": self.owner},
+                  "body": body.get("body", ""), "state": REVIEW_STATES.get(event, "PENDING"),
+                  "commit_id": self.pulls[number]["head"]["sha"],
+                  "submitted_at": MERGED_AT if event else None}
+        self.reviews.setdefault(number, []).append(review)
+        return 200, review
+
+    def _get_check_runs(self, tail: list[str], query: dict) -> tuple[int, Any]:
+        if tail[1] != "check-runs":
+            return NOT_FOUND
+        runs = self.check_runs.get(tail[0], [])
+        return 200, {"total_count": len(runs), "check_runs": _page(runs, query)}
 
     # -- branches ------------------------------------------------------------
 
@@ -492,7 +569,8 @@ class FakeGitHub:
             "refuse": sorted(list(r) for r in self.refuse),
             "fail_after": [[m, p, n, self.fail_after.succeeded[(m, p)]]
                            for (m, p), n in self.fail_after.items()],
-            "calls": [list(c) for c in self.calls],
+            "calls": [list(c) for c in self.calls], "merges": [list(m) for m in self.merges],
+            "check_runs": self.check_runs,
             "labels": self.labels, "refs": self.refs, "repo_settings": self.repo_settings,
             "vulnerability_alerts": self.vulnerability_alerts,
             "private_vulnerability_reporting": self.private_vulnerability_reporting,
@@ -511,6 +589,8 @@ class FakeGitHub:
             fake.fail_after[(m, p)] = limit
             fake.fail_after.succeeded[(m, p)] = succeeded
         fake.calls = [tuple(c) for c in data["calls"]]
+        fake.merges = [tuple(m) for m in data["merges"]]
+        fake.check_runs = data["check_runs"]
         fake.labels = data["labels"]
         fake.refs = data["refs"]
         fake.repo_settings = data["repo_settings"]
