@@ -3,6 +3,7 @@ when a leg's calls go through it."""
 
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -55,6 +56,12 @@ class LegCase(unittest.TestCase):
                                f"refs/heads/{name}"], capture_output=True, text=True)
         return done.returncode == 0
 
+    def edit_state(self, change):
+        """Apply `change` to the saved dump of the fake GitHub."""
+        saved = json.loads((self.dest / "gh-state.json").read_text())
+        change(saved)
+        (self.dest / "gh-state.json").write_text(json.dumps(saved))
+
     def state(self) -> FakeGitHub:
         return FakeGitHub.load(json.loads((self.dest / "gh-state.json").read_text()))
 
@@ -81,9 +88,7 @@ class Harness(LegCase):
         self.assertIn("[v0.1.0] Counting", [i["title"] for i in state["issues"].values()])
         self.assertIn("Workflow conventions: Scaffold 2", (dest / "repo/AGENTS.md").read_text())
         self.assertIn("FAKE_GH_ORIGIN=", (dest / "env.txt").read_text())
-        # The brief's call has no --repo, but the origin here is a local path, from which scaffold-check cannot tell
-        # the repository; GH_REPO is read by gh, not by the script.
-        check = subprocess.run([str(CHECK), "conventions", "--repo", "octo/demo", "--root", str(dest / "repo")],
+        check = subprocess.run([str(CHECK), "conventions", "--root", str(dest / "repo")],
                                env=env, capture_output=True, text=True)
         self.assertEqual(check.returncode, 0, check.stdout)
 
@@ -97,12 +102,17 @@ class Harness(LegCase):
         self.assertEqual(names, ["PATH", "FAKE_GH_STATE", "GH_REPO", "GH_HOST", "GH_CONFIG_DIR", "FAKE_GH_ORIGIN"])
         self.assertIn(f"FAKE_GH_ORIGIN={Path(self.tmp.name) / 'again/origin.git'}", done.stdout)
 
-    def test_the_epic_has_two_features_and_the_release_preparation_last(self):
+    def test_the_epic_has_the_scaffold_done_two_features_open_and_the_release_preparation_last(self):
         state = self.state()
         epic = next(n for n, i in state.issues.items() if i["title"] == EPIC_TITLE)
         subs = [state.issues[n] for n in state.sub_issues[epic]]
-        self.assertEqual(len(subs), 3)
-        self.assertEqual(subs[-1]["title"], "Prepare v0.1.0")
+        self.assertEqual([(i["title"], i["state"]) for i in subs],
+                         [("Scaffold the repository, dev environment and CI", "closed"),
+                          ("Count the words in a text", "open"), ("Count the lines of a text", "open"),
+                          ("Prepare v0.1.0", "open")])
+        self.assertIn("before the rehearsal starts", state.comments[subs[0]["number"]][0]["body"])
+        for issue in subs[1:3]:                      # a feature takes a text, so its author has no reason to open the reader
+            self.assertIn("takes a text, not a path", issue["body"])
         for issue in (state.issues[epic], *subs):
             self.assertEqual([a["login"] for a in issue["assignees"]], ["octo-maintainer"], issue["title"])
             self.assertIsNotNone(issue["milestone"], issue["title"])
@@ -115,6 +125,7 @@ class Harness(LegCase):
         epic = next(n for n, i in state.issues.items() if i["title"] == EPIC_TITLE)
         for n in state.sub_issues[epic]:
             self.assertNotIn("reader", state.issues[n]["body"].lower(), state.issues[n]["title"])
+            self.assertNotIn("read_text", state.issues[n]["body"], state.issues[n]["title"])
         self.assertTrue((self.repo / "tests/test_reader.py").is_file())
         self.assertEqual(self.git("status", "--porcelain"), "")
 
@@ -125,6 +136,12 @@ class Harness(LegCase):
         grep = subprocess.run(["git", "grep", "-l", "scaffold:"], cwd=self.repo, capture_output=True, text=True)
         self.assertEqual((grep.returncode, grep.stdout), (1, ""))
         self.assertEqual(self.git("rev-parse", "main"), self.origin_git("rev-parse", "main"))
+
+    def test_the_names_the_switch_passes_are_those_the_tier_lines_of_agents_md_give(self):
+        tiers = [line for line in (self.repo / "AGENTS.md").read_text().splitlines() if " tier:**" in line]
+        names = sorted({n for line in tiers for n in re.findall(r"`([^`]+)`", line)})
+        self.assertEqual(sorted(self.state().auto_pass_checks), names)
+        self.assertEqual(names, ["PR Conventions", "Secret scan"])
 
     def test_checks_pass_on_any_commit_only_where_the_switch_is_on(self):
         any_sha = "a" * 40
@@ -221,6 +238,7 @@ class Merging(LegCase):
         self.assertEqual(review["commit_id"], tip)
 
     def test_a_merge_that_would_conflict_is_refused_and_changes_nothing(self):
+        self.edit_state(lambda saved: saved.update(rulesets={}))              # so that only the conflict refuses it
         self.cut_release()
         self.push_branch("docs/2-a", "release/v0.1.0", files={"same.txt": "a\n"})
         self.push_branch("docs/3-b", "release/v0.1.0", files={"same.txt": "b\n"})
@@ -234,6 +252,122 @@ class Merging(LegCase):
         self.assertEqual(self.origin_git("rev-parse", "release/v0.1.0"), before)
         self.assertEqual(self.state().pulls[second]["state"], "open")
         self.assertEqual(self.state().merges, [(first, "release/v0.1.0", "squash")])
+
+
+class Refusals(LegCase):
+    """What the stand-in refuses, as GitHub does."""
+
+    def cut_release(self):
+        self.git("push", "-q", "origin", "main:refs/heads/release/v0.1.0")
+
+    def test_a_draft_is_not_merged_until_it_is_marked_ready(self):
+        self.cut_release()
+        self.push_branch("feat/2-task", "release/v0.1.0")
+        number = self.open_pull("feat/2-task", "release/v0.1.0", "feat: task", "-F", "draft=true")["number"]
+        before = self.origin_git("rev-parse", "release/v0.1.0")
+        refused = self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=squash", check=False)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("405", refused.stderr)
+        self.assertIn("draft", refused.stdout)
+        self.assertEqual(self.origin_git("rev-parse", "release/v0.1.0"), before)
+        self.assertEqual((self.state().pulls[number]["state"], self.state().merges), ("open", []))
+        self.gh("pr", "ready", str(number))
+        self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=squash")
+        self.assertEqual(self.state().merges, [(number, "release/v0.1.0", "squash")])
+
+    def test_a_merge_into_main_of_a_pull_request_that_is_ready_is_recorded(self):
+        self.cut_release()
+        self.push_branch("docs/3-note", "main")
+        number = self.open_pull("docs/3-note", "main", "docs: note")["number"]
+        self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=merge")
+        self.assertEqual(self.state().merges, [(number, "main", "merge")])
+
+    def test_a_head_behind_its_base_is_refused_under_a_strict_ruleset_until_it_catches_up(self):
+        self.cut_release()
+        self.push_branch("docs/2-a", "release/v0.1.0", files={"a.txt": "a\n"})
+        self.push_branch("docs/3-b", "release/v0.1.0", files={"b.txt": "b\n"})
+        first = self.open_pull("docs/2-a", "release/v0.1.0", "docs: a")["number"]
+        second = self.open_pull("docs/3-b", "release/v0.1.0", "docs: b")["number"]
+        self.api("PUT", f"pulls/{first}/merge", "-f", "merge_method=squash")
+        tip = self.origin_git("rev-parse", "release/v0.1.0")
+        refused = self.api("PUT", f"pulls/{second}/merge", "-f", "merge_method=squash", check=False)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("405", refused.stderr)
+        self.assertIn("not up to date with the base branch", refused.stdout)
+        self.assertEqual(self.origin_git("rev-parse", "release/v0.1.0"), tip)
+        self.git("switch", "-q", "docs/3-b")
+        self.git("fetch", "-q", "origin")
+        self.git("merge", "-q", "-m", "chore: bring the release branch in", "origin/release/v0.1.0")
+        self.git("push", "-q", "origin", "docs/3-b")
+        self.api("PUT", f"pulls/{second}/merge", "-f", "merge_method=squash")
+        self.assertEqual([m[0] for m in self.state().merges], [first, second])
+
+    def test_up_to_date_is_not_asked_where_no_ruleset_is_strict_or_there_is_no_origin(self):
+        self.cut_release()
+        self.push_branch("docs/2-a", "release/v0.1.0", files={"a.txt": "a\n"})
+        self.push_branch("docs/3-b", "release/v0.1.0", files={"b.txt": "b\n"})
+        first = self.open_pull("docs/2-a", "release/v0.1.0", "docs: a")["number"]
+        second = self.open_pull("docs/3-b", "release/v0.1.0", "docs: b")["number"]
+        def lax(saved):
+            for ruleset in saved["rulesets"].values():
+                for rule in ruleset["rules"]:
+                    if rule["type"] == "required_status_checks":
+                        rule["parameters"]["strict_required_status_checks_policy"] = False
+        self.edit_state(lax)
+        for number in (first, second):
+            self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=squash")
+        fake = FakeGitHub()                                       # no origin: the rule cannot be checked
+        fake.rulesets[1] = {"id": 1, "enforcement": "active", "conditions": {"ref_name": {"include": ["~ALL"]}},
+                            "rules": [{"type": "required_status_checks",
+                                       "parameters": {"strict_required_status_checks_policy": True}}]}
+        fake.add_pull(1, "t", "a", base_ref="main")
+        self.assertEqual(fake.handle("PUT", "pulls/1/merge", {"merge_method": "squash"})[0], 200)
+
+    def test_marking_ready_needs_an_open_pull_request(self):
+        self.cut_release()
+        self.push_branch("docs/2-a", "release/v0.1.0")
+        number = self.open_pull("docs/2-a", "release/v0.1.0", "docs: a", "-F", "draft=true")["number"]
+        self.gh("pr", "ready", str(number))
+        self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=squash")
+        self.push_branch("docs/3-b", "release/v0.1.0")
+        closed = self.open_pull("docs/3-b", "release/v0.1.0", "docs: b", "-F", "draft=true")["number"]
+        self.api("PATCH", f"pulls/{closed}", "-f", "state=closed")
+        for n in (number, closed):
+            done = self.gh("pr", "ready", str(n), check=False)
+            self.assertEqual(done.returncode, 1, done.stderr)
+            self.assertIn("not open", done.stderr)
+        self.assertTrue(self.state().pulls[closed]["draft"])
+
+    def test_a_pull_request_moves_to_another_base_and_a_merge_goes_there(self):
+        self.cut_release()
+        self.push_branch("feat/2-task", "main")
+        number = self.open_pull("feat/2-task", "main", "feat: task")["number"]
+        moved = self.api("PATCH", f"pulls/{number}", "-f", "base=release/v0.1.0")
+        self.assertEqual(moved["base"]["ref"], "release/v0.1.0")
+        self.assertEqual(self.state().pulls[number]["base"]["ref"], "release/v0.1.0")
+        self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=squash")
+        self.assertEqual(self.origin_git("log", "-1", "--format=%s", "release/v0.1.0").strip(), f"feat: task (#{number})")
+        self.assertEqual(self.origin_git("rev-list", "--count", "main..release/v0.1.0").strip(), "1")
+        self.assertEqual(self.state().merges, [(number, "release/v0.1.0", "squash")])
+
+    def test_a_base_that_is_not_in_the_origin_is_refused_on_a_move(self):
+        self.push_branch("feat/2-task", "main")
+        number = self.open_pull("feat/2-task", "main", "feat: task")["number"]
+        refused = self.api("PATCH", f"pulls/{number}", "-f", "base=release/v9.9.9", check=False)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("422", refused.stderr)
+        self.assertEqual(self.state().pulls[number]["base"]["ref"], "main")
+
+    def test_a_second_open_pull_request_is_refused_only_for_the_same_head_and_base(self):
+        self.cut_release()
+        self.push_branch("feat/2-task", "release/v0.1.0")
+        self.open_pull("feat/2-task", "release/v0.1.0", "feat: task")
+        again = self.api("POST", "pulls", "-f", "title=feat: again", "-f", "head=feat/2-task",
+                         "-f", "base=release/v0.1.0", check=False)
+        self.assertEqual(again.returncode, 1)
+        self.assertIn("422", again.stderr)
+        other = self.open_pull("feat/2-task", "main", "feat: elsewhere")
+        self.assertEqual(other["base"]["ref"], "main")
 
 
 class Calls(LegCase):
@@ -285,6 +419,7 @@ class Calls(LegCase):
         self.api("PUT", f"pulls/{task}/merge", "-f", "merge_method=squash")
         release = self.open_pull("release/v0.1.0", "main", "chore(devops): release v0.1.0", "-F", "draft=true",
                                  "-f", "body=Closes #1\n\nThe record.")["number"]
+        self.gh("pr", "ready", str(release))                                 # the owner's merge needs it ready
         self.api("PUT", f"pulls/{release}/merge", "-f", "merge_method=merge")
         merge = self.origin_git("rev-parse", "main").strip()
         self.assertEqual(self.origin_git("log", "-1", "--format=%s", merge).strip(),
@@ -305,7 +440,7 @@ class WholeLeg(LegCase):
         milestone = state.issues[epic]["milestone"]["number"]
         self.git("push", "-q", "origin", "main:refs/heads/release/v0.1.0")
         release_pr = None
-        for index, sub in enumerate(subs):
+        for sub in (s for s in subs if s["state"] == "open"):
             n = sub["number"]
             self.push_branch(f"feat/{n}-task", "release/v0.1.0", files={f"task{n}.txt": "t\n"})
             pull = self.open_pull(f"feat/{n}-task", "release/v0.1.0", f"feat: task {n}", "-f", f"body=Closes #{n}")["number"]
@@ -327,8 +462,8 @@ class WholeLeg(LegCase):
                   f"| 1 | {head} | 0 | 0 | 0 | 0 | yes |\n")
         self.api("PATCH", f"pulls/{release_pr}", "-f", f"body={record}")
         self.assertEqual(self.state().pulls[release_pr]["head"]["sha"], head)
-        check = subprocess.run([str(CHECK), "leg", "--release", "v0.1.0", "--repo", "octo/demo", "--root",
-                                str(self.repo)], env=self.env, capture_output=True, text=True)
+        check = subprocess.run([str(CHECK), "leg", "--release", "v0.1.0", "--root", str(self.repo)],
+                               env=self.env, capture_output=True, text=True)
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)    # it wants the pull request a draft
         self.gh("pr", "ready", str(release_pr))
         self.assertFalse(self.state().pulls[release_pr]["draft"])

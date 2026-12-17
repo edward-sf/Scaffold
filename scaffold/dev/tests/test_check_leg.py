@@ -329,7 +329,7 @@ class LegCommand(AppliedInstance, unittest.TestCase):
         import contextlib, io
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli.main(list(argv), self.fake.runner)
+            code = cli.main(list(argv), self.fake.runner, {})
         return code, out.getvalue(), err.getvalue()
 
     def test_the_command_reports_every_item_and_exits_1_when_one_fails(self):

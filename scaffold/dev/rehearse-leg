@@ -28,6 +28,7 @@ sys.path.insert(0, str(CHECKOUT / "scaffold"))
 from dev.fake_github import FakeGitHub  # noqa: E402
 from firstsession.apply import reconcile  # noqa: E402
 from firstsession.github import GitHub  # noqa: E402
+from firstsession.check_files import tier_names
 from firstsession.manifest import load  # noqa: E402
 from firstsession.paths import Paths  # noqa: E402
 from firstsession.render import INSTALL_ONCE, render_all  # noqa: E402
@@ -49,7 +50,6 @@ GitFailed = rehearse.GitFailed
 
 PRODUCT = CHECKOUT / "scaffold/dev/leg-product"
 IDENTITY_OF_REPO = RepoIdentity(*rehearse.GH_REPO.split("/"), False, "main")
-PASSING_CHECKS = ["PR Conventions", "Secret scan"]       # the names in the tier lines of the product's AGENTS.md
 # What the agent writes at each `scaffold:write` marker of a document the first session installs, by marker.
 WRITTEN = {
     "security-intro": "Wordcount counts the words in text it is given. It makes no network call and runs nothing "
@@ -88,6 +88,27 @@ def write_documents(paths: Paths) -> None:
         target.write_text(text, encoding="utf-8")
 
 
+def scaffold_done(fake: FakeGitHub, number: int) -> None:
+    """The scaffold sub-issue is done before the rehearsal starts: closed, with a comment that says so."""
+    for method, path, body in (("POST", f"issues/{number}/comments",
+                                {"body": "Completed before the rehearsal starts: the verification command is named in "
+                                         "AGENTS.md and no check is added."}),
+                               ("PATCH", f"issues/{number}", {"state": "closed"})):
+        status, data = fake.handle(method, path, body)
+        if status >= 300:
+            raise HarnessFailed(f"the fake GitHub answered {status} to {method} {path}: {data}")
+
+
+def tier_checks(repo: Path) -> list[str]:
+    """The checks the task and release tiers name in the repository's AGENTS.md, each once, in order."""
+    agents = (repo / "AGENTS.md").read_text(encoding="utf-8")
+    tiers = {tier: tier_names(agents, tier) for tier in ("task", "release")}
+    missing = [tier for tier, names in tiers.items() if not names]
+    if missing:
+        raise HarnessFailed(f"AGENTS.md has no well-formed {' or '.join(missing)} tier line that names a check")
+    return list(dict.fromkeys(name for names in tiers.values() for name in names))
+
+
 def first_session(repo: Path, fake: FakeGitHub) -> None:
     """What a first session leaves in the repository and on the fake GitHub, made by the tool's own code: the labels,
     milestone, issues, rulesets and merge settings, the roadmap and the installed documents. Then the first-session
@@ -100,7 +121,9 @@ def first_session(repo: Path, fake: FakeGitHub) -> None:
     outcome = reconcile(GitHub(fake.owner, fake.repo, fake.runner), manifest, IDENTITY_OF_REPO, paths, dry_run=False)
     if outcome.refusals or outcome.unavailable:
         raise HarnessFailed(f"the fake GitHub refused part of the first session: {outcome.refusals} {outcome.unavailable}")
-    render_all(manifest, IDENTITY_OF_REPO, load_lock(paths), paths)
+    lock = load_lock(paths)
+    scaffold_done(fake, lock.issues["scaffold"].number)
+    render_all(manifest, IDENTITY_OF_REPO, lock, paths)
     write_documents(paths)
     shutil.rmtree(paths.scaffold)
     paths.workflow.unlink()
@@ -112,8 +135,8 @@ def build(dest: Path) -> str:
     repo.mkdir(parents=True)
     export(repo)
     fake = FakeGitHub()
-    fake.auto_pass_checks = PASSING_CHECKS
     first_session(repo, fake)
+    fake.auto_pass_checks = tier_checks(repo)
     git(repo, "init", "-q", "-b", "main")
     for key, value in rehearse.IDENTITY:
         git(repo, "config", key, value)

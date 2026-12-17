@@ -16,7 +16,7 @@ It works with workflow conventions version 2: the repository's `AGENTS.md` holds
 - `L-AUDIT`: the last audit round in the release record is clean and ran on the head commit.
 - `L-RELEASE-TIER`: each check the release tier names has completed with `success` on the head commit.
 
-It takes the same options as `conventions` and exits the same way. Run it from the repository's root; if it says it cannot tell the repository, pass `--repo OWNER/NAME`.
+Both subcommands take `--repo OWNER/NAME` (default: the environment variable `GH_REPO`, as `OWNER/NAME` or `HOST/OWNER/NAME`, if it is set, otherwise the `origin` remote of `--root`), `--root PATH` and `--format text|markdown`; `leg` also takes `--release`. Both exit the same way. Run them from the repository's root; if one says it cannot tell the repository, pass `--repo OWNER/NAME`.
 
 ## Skills
 

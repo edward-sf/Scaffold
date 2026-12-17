@@ -23,7 +23,7 @@ Wordcount is one Python package, `wordcount`, in the standard library only.
 ## 3. Stack Discipline
 
 - Python 3.11 or later; the standard library only.
-- Verify with `python3 -m unittest discover -s tests` before every push. The scaffold sub-issue of `v0.1.0` runs it in CI.
+- Verify with `python3 -m unittest discover -s tests` before every push.
 
 ## 4. Git, Branch and Pull Request Workflow
 

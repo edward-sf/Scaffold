@@ -277,13 +277,15 @@ class Conventions(AppliedInstance, unittest.TestCase):
 
 
 class Cli(AppliedInstance, unittest.TestCase):
+    env: dict = {}                  # the environment the script reads: none, unless a test gives it
+
     def run_cli(self, *argv):
         import contextlib
         import io
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
-                code = cli.main(list(argv), self.fake.runner)
+                code = cli.main(list(argv), self.fake.runner, self.env)
             except SystemExit as e:
                 code = e.code
         return code, out.getvalue(), err.getvalue()
@@ -307,6 +309,44 @@ class Cli(AppliedInstance, unittest.TestCase):
         code, _, _ = self.run_cli("conventions", "--root", str(self.p.root))
         self.assertEqual(code, 0)
 
+    def add_origin(self, url):
+        subprocess.run(["git", "remote", "add", "origin", url], cwd=self.p.root, check=True)
+
+    def test_the_repository_comes_from_gh_repo_when_no_repo_is_given(self):
+        self.env = {"GH_REPO": "octo/demo"}
+        self.add_origin("/a/local/path.git")               # which names no repository
+        self.assertEqual(self.run_cli("conventions", "--root", str(self.p.root))[0], 0)
+        self.env = {"GH_REPO": "github.example.com/octo/demo"}      # HOST/OWNER/NAME: the last two parts
+        self.assertEqual(self.run_cli("conventions", "--root", str(self.p.root))[0], 0)
+
+    def test_the_repo_option_wins_over_gh_repo_and_gh_repo_over_the_origin(self):
+        self.add_origin("https://github.com/elsewhere/other.git")
+        asked = []
+        real = self.fake.runner
+        def runner(argv, stdin):
+            asked.append(argv[-1].split("/")[1:3])
+            return real(argv, stdin)
+        def run(*argv, env):
+            self.env, asked[:] = env, []
+            with __import__("contextlib").redirect_stdout(__import__("io").StringIO()):
+                cli.main(["conventions", "--root", str(self.p.root), *argv], runner, env)
+            return {tuple(a) for a in asked}
+        self.assertEqual(run("--repo", "octo/demo", env={"GH_REPO": "gh/repo"}), {("octo", "demo")})
+        self.assertEqual(run(env={"GH_REPO": "gh/repo"}), {("gh", "repo")})
+        self.assertEqual(run(env={}), {("elsewhere", "other")})
+        self.assertEqual(run(env={"GH_REPO": ""}), {("elsewhere", "other")})        # an empty variable is not set
+
+    def test_a_malformed_gh_repo_is_a_usage_error_that_names_the_variable(self):
+        for value in ("nonsense", "a/b/c/d", "octo/", "/demo", "octo/de mo"):
+            with self.subTest(value=value):
+                self.env = {"GH_REPO": value}
+                code, _, err = self.run_cli("conventions", "--root", str(self.p.root))
+                self.assertEqual(code, 2)
+                self.assertIn("GH_REPO", err)
+                self.assertIn(value, err)
+        self.env = {"GH_REPO": "nonsense"}
+        self.assertEqual(self.run_cli("conventions", "--repo", "octo/demo", "--root", str(self.p.root))[0], 0)
+
     def test_usage_errors_exit_2(self):
         self.assertEqual(self.run_cli()[0], 2)
         self.assertEqual(self.run_cli("conventions", "--repo", "nonsense", "--root", str(self.p.root))[0], 2)
@@ -314,6 +354,7 @@ class Cli(AppliedInstance, unittest.TestCase):
         code, _, err = self.run_cli("conventions", "--root", str(self.p.root))     # no origin remote
         self.assertEqual(code, 2)
         self.assertIn("--repo", err)
+        self.assertIn("GH_REPO", err)
 
     def test_the_script_runs_and_prints_its_help(self):
         script = ROOT / "plugin/scripts/scaffold-check"

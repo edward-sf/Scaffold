@@ -4,10 +4,11 @@
 It takes the tool's calls and the `gh api [options] <path>` an agent types by hand, with -X/--method,
 -f/--raw-field, -F/--field, --input, -i/--include and -H/--header (accepted and ignored). As in gh, the method is GET,
 or POST when a field or an input is given; fields make up a JSON body, except that they go to the query string of a
-GET or of a request whose body is an input. A field named key[subkey]... nests objects in the body, as in gh, and
-a field named key[], given more than once, makes the list key (only at the top level of the body). The path is under repos/, with or without a leading slash, and may name
-the repository as {owner}/{repo}. The one other command is `gh pr ready <number>`, which clears the draft flag of a
-pull request: REST has no endpoint for it. Anything else exits 2 with one line saying what is not supported.
+GET or of a request whose body is an input. A field named key[subkey]... nests objects in the body, as in gh.
+A field named key[], given more than once, makes the list key; that works only at the top level of the body.
+The path is under repos/, with or without a leading slash, and may name the repository as {owner}/{repo}. The one
+other command is `gh pr ready <number>`, which clears the draft flag of an open pull request: REST has no endpoint for
+it. Anything else exits 2 with one line saying what is not supported.
 
 If $FAKE_GH_ORIGIN names a bare git repository, it stands for GitHub's copy of the code: see FakeGitHub.origin.
 """
@@ -183,6 +184,9 @@ def pr_ready(args: list[str], state_file: str | None) -> int:
     pull = fake.pulls.get(int(number))
     if pull is None:
         print(f"fake gh: no pull request #{number} in {fake.owner}/{fake.repo}", file=sys.stderr)
+        return 1
+    if pull["state"] != "open":
+        print(f"fake gh: pull request #{number} is not open, so it cannot be marked ready", file=sys.stderr)
         return 1
     pull["draft"] = False
     Path(state_file).write_text(json.dumps(fake.dump()), encoding="utf-8")

@@ -1,6 +1,7 @@
 """An in-memory GitHub that answers the `gh api` calls the tool makes."""
 
 import copy
+import fnmatch
 import json
 import os
 import re
@@ -491,8 +492,9 @@ class FakeGitHub:
         if not (title and isinstance(head, str) and head and base and isinstance(draft, bool)):
             return INVALID
         ref = head.removeprefix(f"{self.owner}:")
-        if any(p["state"] == "open" and p["head"]["ref"] == ref for p in self.pulls.values()):
-            return INVALID
+        if any(p["state"] == "open" and p["head"]["ref"] == ref and p["base"]["ref"] == base
+               for p in self.pulls.values()):
+            return INVALID                  # GitHub refuses only the same head and base twice
         sha = PULL_HEAD_SHA
         if self.origin is not None:
             heads = self._origin_heads()
@@ -515,6 +517,14 @@ class FakeGitHub:
             return NOT_FOUND
         if body.get("state", "open") not in ("open", "closed"):
             return INVALID
+        if "base" in body:
+            base = body["base"]
+            if (not isinstance(base, str) or not base or pull["state"] != "open"
+                    or (self.origin is not None and base not in self._origin_heads())
+                    or any(p is not pull and p["state"] == "open" and p["head"]["ref"] == pull["head"]["ref"]
+                           and p["base"]["ref"] == base for p in self.pulls.values())):
+                return INVALID
+            pull["base"]["ref"] = base
         pull.update({key: body[key] for key in ("title", "body", "state") if key in body})
         return 200, pull
 
@@ -529,11 +539,13 @@ class FakeGitHub:
             return INVALID
         if pull["state"] != "open":
             return NOT_MERGEABLE
+        if pull["draft"]:
+            return 405, {"message": "Pull Request is still a draft"}
         sha = pull["head"]["sha"]
         if self.origin is not None:
-            sha = self._merge_in_origin(pull, method)
+            sha, refused = self._merge_in_origin(pull, method)
             if sha is None:
-                return NOT_MERGEABLE
+                return 405, {"message": refused}
             pull["merge_commit_sha"] = sha
         pull["state"], pull["merged_at"] = "closed", MERGED_AT
         self.merges.append((pull["number"], pull["base"]["ref"], method))
@@ -591,18 +603,34 @@ class FakeGitHub:
                 if pull["state"] == "open" and pull["head"]["ref"] in heads:
                     pull["head"]["sha"] = heads[pull["head"]["ref"]]
 
-    def _merge_in_origin(self, pull: dict, method: str) -> str | None:
+    def _strict(self, base: str) -> bool:
+        """Whether an active ruleset that applies to the branch `base` requires it to be up to date: its
+        `required_status_checks` rule has `strict_required_status_checks_policy` true."""
+        def applies(ruleset: dict) -> bool:
+            names = (ruleset.get("conditions") or {}).get("ref_name") or {}
+            def matches(patterns: list) -> bool:
+                return any(p == "~ALL" or (p == "~DEFAULT_BRANCH" and base == self.repo_settings["default_branch"])
+                           or fnmatch.fnmatchcase(f"refs/heads/{base}", p) for p in patterns)
+            return matches(names.get("include", [])) and not matches(names.get("exclude", []))
+        return any(ruleset.get("enforcement") == "active" and applies(ruleset) and rule["type"] == "required_status_checks"
+                   and (rule.get("parameters") or {}).get("strict_required_status_checks_policy") is True
+                   for ruleset in self.rulesets.values() for rule in ruleset.get("rules", []))
+
+    def _merge_in_origin(self, pull: dict, method: str) -> tuple[str | None, str]:
         """Merge the pull request's head into its base branch in the origin as GitHub does: a squash is one commit with
         one parent, a merge is a commit with two. The commit's message follows the repository's merge settings, as
-        modelled here from GitHub's documentation. The head branch goes if the settings say so. The new commit's sha,
-        or None, with the origin unchanged, if the merge cannot be made."""
+        modelled here from GitHub's documentation. The head branch goes if the settings say so. (The new commit's sha, ""),
+        or (None, why not) with the origin unchanged. Where a ruleset on the base branch has the strict policy, a head
+        that does not contain the base's tip is refused: this is checked only here, since only an origin has commits."""
         base, head = pull["base"]["ref"], pull["head"]["ref"]
         heads = self._origin_heads()
         if base not in heads or head not in heads or method == "rebase":
-            return None
+            return None, "Pull Request is not mergeable"
+        if self._strict(base) and self._origin("merge-base", "--is-ancestor", heads[base], heads[head]).returncode != 0:
+            return None, f"Head branch is not up to date with the base branch {base}"
         merged = self._origin("merge-tree", "--write-tree", heads[base], heads[head])
         if merged.returncode != 0:
-            return None
+            return None, "Pull Request is not mergeable"
         title, number, settings = pull["title"], pull["number"], self.repo_settings
         parents = ["-p", heads[base]]
         if method == "squash":
@@ -622,14 +650,14 @@ class FakeGitHub:
         message = subject + (f"\n\n{text}" if text else "") + "\n"
         made = self._origin("commit-tree", merged.stdout.splitlines()[0], *parents, "-F", "-", stdin=message)
         if made.returncode != 0:
-            return None
+            return None, "Pull Request is not mergeable"
         sha = made.stdout.strip()
         if self._origin("update-ref", f"refs/heads/{base}", sha, heads[base]).returncode != 0:
-            return None
+            return None, "Base branch was modified"
         pull["head"]["sha"] = heads[head]
         if settings["delete_branch_on_merge"] and head != settings["default_branch"]:
             self._origin("update-ref", "-d", f"refs/heads/{head}", heads[head])
-        return sha
+        return sha, ""
 
     # -- branches ------------------------------------------------------------
 

@@ -22,23 +22,23 @@ version = "v0.1.0"
 name = "Counting"
 goal = "A caller can count the words in a text."
 areas = ["devops", "counting"]
-exit_criteria = ["The words of a text are counted."]
+exit_criteria = ["The words and the lines of a text are counted."]
 
 [[phases.issues]]
 key = "scaffold"
 title = "Scaffold the repository, dev environment and CI"
 areas = ["devops"]
-scope = "Name the verification command and run it in CI."
+scope = "Name the verification command. This sub-issue is completed before the rehearsal starts."
 
 [phases.issues.gates]
 layout = "The package wordcount imports from the repository root."
 dev_environment = "One command, python3 -m unittest discover -s tests, runs the tests; there is no build."
-ci = "CI runs that command on every pull request into a release branch and into main."
+ci = "The two tier checks, PR Conventions and Secret scan, run on every pull request; no job is added."
 dependency_audit = "Not applicable: the package has no dependencies; Dependabot covers GitHub Actions."
 code_scanning = "CodeQL analyses Python."
 generated_code = "Not applicable: nothing is generated."
 workflow_hardening = "Workflows use least-privilege permissions and SHA-pinned actions."
-required_checks = "The new CI job is named in the tier lines of AGENTS.md and required by both rulesets."
+required_checks = "No check is added: the tier lines of AGENTS.md name PR Conventions and Secret scan, which both rulesets require."
 agent_docs = "AGENTS.md names the verification command."
 secrets = "Not applicable: the package uses no secrets."
 
@@ -46,8 +46,15 @@ secrets = "Not applicable: the package uses no secrets."
 key = "count-words"
 title = "Count the words in a text"
 areas = ["counting"]
-scope = "A function takes a text and returns how many words it holds."
+scope = "A function takes a text, not a path, and returns how many words it holds."
 acceptance = ["An empty text has no words.", "Words are separated by any run of whitespace."]
+
+[[phases.issues]]
+key = "count-lines"
+title = "Count the lines of a text"
+areas = ["counting"]
+scope = "A function takes a text, not a path, and returns how many lines it holds."
+acceptance = ["An empty text has no lines.", "A last line without a newline counts."]
 
 [[phases.issues]]
 key = "prepare-v0-1-0"
