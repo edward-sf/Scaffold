@@ -10,7 +10,7 @@ Where GitHub offers rulesets to this repository, the `main` branch is protected 
 
 - **Pull Requests required:** Direct pushes to `main` and to release branches are blocked; every change lands via a PR.
 - **Merge methods:** A task PR is squash-merged into its release branch, using the PR title as the commit subject. A release PR is merged into `main` with a merge commit, using the PR title and description; `main` allows no other method. A merge commit into a release branch is used only to bring `main` into it. Rebase merging is disabled.
-- **Who merges into `main`:** Only the maintainer.
+- **Who merges into `main`:** Only the maintainer. Everyone working in this repository follows this rule; GitHub does not enforce it.
 - **Force pushes & deletions blocked:** Neither `main` nor a release branch can be force-pushed. `main` cannot be deleted; a release branch is deleted when its release PR merges.
 - **Required status checks:** A PR must pass its tier's checks on an up-to-date branch. The scaffold sub-issue adds the project's checks to each tier, and `AGENTS.md` names them:
   - **Task tier**, required on PRs into a release branch: `PR Conventions` and `Secret scan`, then the project's fast checks.

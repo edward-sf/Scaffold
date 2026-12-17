@@ -66,13 +66,16 @@ class Templates(unittest.TestCase):
         rc = next(line for line in text.splitlines() if "**Release candidates:**" in line)
         for phrase in ["clean audit", "maintainer's approval"]:
             self.assertIn(phrase, rc, phrase)
+        merges = next(line for line in text.splitlines() if "**Who merges into `main`:**" in line)
+        self.assertIn("GitHub does not enforce it", merges)
         for gone in ["Linear history enforced", "Rebase & Merge", "| `release/` | Release preparation branches |"]:
             self.assertNotIn(gone, text, gone)
         self.assertEqual(text.count("<!-- scaffold:write documents.md#"), 4)
 
     def test_security_says_how_a_vulnerability_is_handled(self):
         text = (self.T / "SECURITY.md").read_text()
-        for phrase in ["security advisory", "patch release", "48 hours"]:
+        for phrase in ["security advisory", "patch release", "48 hours",
+                       "Where GitHub offers security advisories to this repository", "as on a private repository"]:
             self.assertIn(phrase, text, phrase)
         self.assertEqual(text.count("<!-- scaffold:write documents.md#"), 2)
 
