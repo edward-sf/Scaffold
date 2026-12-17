@@ -4,6 +4,7 @@
 - **Status:** Draft, waiting for the owner's approval.
 - **Builds on:** `2026-12-09-first-session-design.md`. Section 12 lists what this design changes in it.
 - **Evidence:** `groveworklabs/briarhedge` and `groveworklabs/latticevine`, two repositories made from the template, as they stood on 2026-12-17.
+- **Pilot:** `living-metal/bronze`, the reference project the template was modelled on, formerly `edward-sf/baas.to`.
 - **Deferred:** running a leg's tasks in parallel, in [issue 2](https://github.com/edward-sf/Scaffold/issues/2).
 
 ## 1. Intent
@@ -134,7 +135,7 @@ The release PR takes its labels and milestone from the epic.
 - **A sub-issue closes when its task PR merges into the release branch.** The orchestrator closes it, with a comment naming the pull request and the release branch.
 - **An epic closes when the owner merges the release PR,** through `Closes #<epic>`, which GitHub honours because that pull request targets `main`.
 - So a closed sub-issue means merged and reviewed, and a closed epic means released.
-- Every phase's last sub-issue prepares its release: the version, the README's status and whatever else the release needs. It lands before the audit, so the audit runs on the commit that ships.
+- Every phase's last sub-issue prepares its release. It holds only what later fixes do not change: the version and the README's status. It lands before the audit, so the audit runs on the commit that ships and no commit follows a clean audit. Whatever sums up the release's contents, such as the list of changes, lives in the release record, which is outside the tree. A fix that changes something the preparation wrote makes that edit itself.
 - A patch release has no phase. The orchestrator opens a patch epic, `[vX.Y.Z] <name>`, with the findings it fixes as sub-issues, so its release PR has an epic to close. `docs/ROADMAP.md` records the plan to `v1.0.0` and is not changed for a patch.
 - One `v1.0.0` milestone holds all the work, as today.
 - **A release candidate is a tag, not a leg.** `vX.Y.Z-rc.N` is an annotated tag on the head of the release branch, made after a clean audit round and with the owner's approval, and published as a pre-release. Fixes carry on in the same branch, and its one release PR merges as `vX.Y.Z`. The merge commit keeps the tagged commit in the history of `main`.
@@ -229,7 +230,7 @@ These live in the plugin. The orchestrator pauses for the owner only where this 
 - **Triage.** The reviewer, not the implementer, gives each finding exactly one outcome:
   1. **Fix now**, in this pull request.
   2. **Add to an existing issue**, with a comment on it.
-  3. **Open a new issue** under the right epic, with its metadata.
+  3. **Open a new issue**, with its metadata: under the current epic if it must be dealt with in this release, under a later one otherwise.
   4. **Not a problem**, with the reason.
 - **What may not be deferred.** A must-fix finding in what this diff changes is always fixed now. A must-fix that was already there goes to an issue in the current epic, or down the private path if it is a vulnerability in a published version (7.4). Only should-fix and nice-to-have findings may go to a later epic.
 - **The record.** The reviewer posts one review on the task PR, listing every finding with its group, its outcome and a link to any issue. Outcome 4 is recorded there with its reason.
@@ -242,17 +243,19 @@ These live in the plugin. The orchestrator pauses for the owner only where this 
 
 **A round.** A fresh auditor runs `ponytail-audit` on the head of the release branch. It also gets the numbered invariants from `AGENTS.md` and `SECURITY.md` as things to try to break. Where the interface loop is on (7.7), it runs Impeccable's `critique` and `audit` over every surface the release changed.
 
-**Triage.** The same four outcomes and the same bar as the task gate, in every round. A finding is treated the same whether round one or round six found it. The auditor also answers one more question for each finding: is it a vulnerability in a published version? If so, 7.4 applies.
+**Triage.** The same four outcomes and the same bar as the task gate, in every round. In an audit, to fix now means a task in this leg. A finding is treated the same whether round one or round six found it. The auditor also answers one more question for each finding: is it a vulnerability in a published version? If so, 7.4 applies.
 
 **Fixes.** Each is a task: an issue under the epic, a branch, a pull request and the task gate.
 
-**A clean round** reports no must-fix finding on the head commit of the release branch. `ponytail-audit` reports at most twenty findings and says how many it left out; a round that left any out is not clean. Any merge after a clean round voids it.
+**A clean round** is one whose triage leaves nothing to do in this leg, on the head commit of the release branch: no finding to fix now, and none filed under the current epic. A must-fix finding is always fixed now, so a clean round has none. `ponytail-audit` reports at most twenty findings and says how many it left out; a round that left any out is not clean.
 
-**The loop ends only on a clean round.** It never ends by count.
+**The loop ends only on a clean round.** It never ends by count. Nothing merges after a clean round: its lesser findings were filed or dismissed by the triage, and the release record lists them. Any later merge, such as a change the owner asks for, voids the round, and the audit runs again.
+
+**Every round that is not clean counts toward the threshold,** whatever kept it from being clean. So a loop of small fixes cannot run unseen: three such rounds in a row reach the owner.
 
 **The threshold flags the owner; it does not end the loop.** The orchestrator pauses and shows the owner each round's counts and what is open when:
 
-- three rounds have passed without a clean one, or
+- three rounds in a row were not clean, or
 - a round finds as many must-fix findings as the round before it, or more.
 
 The owner then chooses: carry on, change the release's scope, or accept a named finding. An accepted finding is recorded in the release record in the owner's words. No agent accepts or defers a must-fix finding.
@@ -393,13 +396,15 @@ The briefs for the implementer, the reviewer and the auditor, the advisory draft
 
 **Specs and the playbook**
 
-- `specs/agents.md`, `specs/documents.md`, `specs/roadmap.md` and `specs/pr.md` describe the conventions of section 6, with their examples.
+- `specs/agents.md`, `specs/documents.md`, `specs/roadmap.md` and `specs/pr.md` describe the conventions of section 6, with their examples. Their "See also" links follow the reference project to `living-metal/bronze`.
 - The playbook asks for the maintainer's login and whether the product has a user interface in Stage 1, and applies two rulesets in Stage 6. Its last stage tells the owner to turn the plugin on, and that feature work starts with `scaffold:leg`.
 - `DELIVERABLES.md`, the template's `README.md` and `scaffold/dev/README.md` follow.
 
 ## 10. Existing repositories
 
-`scaffold:adopt` brings a repository made from an earlier template to the current conventions. It runs between legs.
+`scaffold:adopt` brings an existing repository to the current conventions: one made from an earlier template, or one that follows the same conventions without it, as bronze does. It needs no task pull request to be open against `main`. It does not need a leg boundary: where a phase is partly done, the leg takes the epic's remaining sub-issues.
+
+It works from what the repository has. The tiers name the repository's own CI jobs. The shipped `PR Conventions` workflow replaces the repository's copy, and the shipped `Secret scan` workflow is added only where the repository has no secret scan of its own; bronze runs gitleaks as a job of its CI workflow, which then joins the task tier.
 
 1. **It reports the differences** with the mechanical check, and proposes which of the repository's CI jobs go in which tier, from the checks `Protect main` requires today.
 2. **The settings change with the owner's approval.** The skill shows the changed `Protect main`, the new `Protect release branches` with the task tier the owner agreed to, and the merge settings, and applies them once the owner approves. Where its credential is refused, as a cloud session's is, it prints one command for each for the owner to run. It then checks that it can read the result.
@@ -409,7 +414,7 @@ The briefs for the implementer, the reviewer and the auditor, the advisory draft
 
 The order matters. A pull request's workflows run from its own merged result, so the adoption task's pull request is checked by the new `PR Conventions` rule and the new CI triggers it carries. Under that rule it must target a release branch, which is why it is a task in a leg and not a pull request into `main`.
 
-**Rollout.** Briarhedge is between legs and is the pilot. The others follow at their next leg boundary, after the pilot's leg has been released. A repository that is in the middle of a leg, as latticevine is, finishes it the old way.
+**Rollout.** Bronze is the pilot. It has released `v0.2.0`, has one task of `v0.3.0` merged, and has three more phases before `v1.0.0`, among them an embedded web dashboard in `v0.5.0`, which is where the interface loop is first used. The Grovework repositories follow once bronze's first leg under these conventions has been released, each when no task pull request is open against its `main`. A repository with open task pull requests, as latticevine has, merges them the old way first.
 
 Run again later, `scaffold:adopt` reports drift from the current conventions and proposes the task that removes it. That is how conventions version 3 will reach these repositories.
 
@@ -419,7 +424,7 @@ Run again later, `scaffold:adopt` reports drift from the current conventions and
 2. **The mechanical check's tests** run against the fake GitHub, which learns what the check reads: pull requests and their merge state, reviews, check runs and issue state.
 3. **Skill tests,** as `superpowers:writing-skills` describes: each skill is tried on scenarios that tempt an agent to break it, such as merging into `main`, reviewing its own task, deferring a must-fix finding, or marking a release ready after a round that was not clean.
 4. **A rehearsal of a leg** in a scratch repository against the fake GitHub, like the first-session rehearsals: a toy product with two tasks and one planted flaw. It passes if the task PRs target the release branch, each was reviewed by a fresh subagent, each issue closed after its merge, an audit round found the flaw, its fix went through the gate, the record is complete, the release PR was marked ready, and nothing merged into `main`.
-5. **The pilot** on briarhedge's next leg, run from a local session on the owner's machine. What it shows is recorded in `scaffold/dev/README.md`, and it settles the items below.
+5. **The pilot** on bronze's `v0.3.0` leg, run from a local session on the owner's machine. What it shows is recorded in `scaffold/dev/README.md`, and it settles the items below.
 
 **Not verified against live GitHub, to settle in the pilot or by calling the API while building:**
 
@@ -451,6 +456,7 @@ Run again later, `scaffold:adopt` reports drift from the current conventions and
 - Parallel execution waits for issue 2.
 - The owner approves the visual direction once, up front.
 - Approach 1.
+- Bronze is the pilot.
 - Legs and the steps after a merge run from local sessions with the owner's `gh` login. A cloud session is the secondary case.
 
 **My calls, for the owner to correct**
@@ -458,9 +464,9 @@ Run again later, `scaffold:adopt` reports drift from the current conventions and
 1. Triage has a fourth outcome, "not a problem", recorded on the pull request with its reason.
 2. Task branches keep `feat/`, not `feature/`. `release/` names only release branches.
 3. `Protect main` allows only merge commits, so the first-session docs pull request also lands as one.
-4. The release preparation is the last planned task and lands before the audit, so the audit runs on the exact commit that ships.
+4. The release preparation is the last planned task and lands before the audit. It holds only the version and the status, so audit fixes need no second preparation.
 5. The audit also gets the numbered invariants as things to try to break.
-6. The audit threshold: three rounds without a clean one, or a round with as many must-fix findings as the one before.
+6. A round is clean when its triage leaves nothing to do in this leg, and nothing merges after it. The threshold: three rounds in a row that were not clean, or a round with as many must-fix findings as the one before.
 7. A task's fix loop pauses for the owner after five rounds.
 8. A must-fix finding is never deferred to a later epic by an agent.
 9. A must-fix in a published version is recommended as its own patch release. The owner decides each time.
@@ -472,7 +478,7 @@ Run again later, `scaffold:adopt` reports drift from the current conventions and
 15. Screenshots are a workflow artifact, never committed.
 16. Dependabot's changes enter a leg as tasks.
 17. The plugin is named `scaffold` and lives in `plugin/`, which `init` removes.
-18. Existing repositories adopt at a leg boundary, and briarhedge is the pilot.
+18. A repository adopts when no task pull request is open against its `main`. Adoption works from the repository's own CI jobs.
 19. The private path is for vulnerabilities in a published version only, and a reviewer that is unsure treats a finding as one.
 20. The interface loop is off until a design foundation has written `DESIGN.md`. Adoption does not start it, and an audit round covers the surfaces the release changed.
 21. `AGENTS.md` names the two tiers, and a leg runs by convention where GitHub offers no rulesets.
