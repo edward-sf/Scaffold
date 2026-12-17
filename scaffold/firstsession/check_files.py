@@ -68,11 +68,11 @@ _CONVENTIONS_LINE = "Workflow conventions: Scaffold 2"
 # The conventions line and the tier lines have one exact form, which the plugin's scaffold-check reads the same way
 # (dev/tests/test_conventions_agree.py holds both to it): a tier line is its label, a space, then backticked check
 # names separated by ", " with a final " and " allowed, and nothing else.
-_VERSION_LINE = re.compile(r"Workflow conventions: Scaffold (\d+)\s*")
+_VERSION_LINE = re.compile(r"Workflow conventions: Scaffold ([1-9][0-9]*)\s*")
 _TIER_LINE = re.compile(r"- \*\*(?:Task|Release) tier:\*\* (`[^`]+`(?:, `[^`]+`)*(?: and `[^`]+`)?)\s*")
 _TIER_FORM = ("write the tier's checks as one list of backticked names after the label, with nothing else on the "
-              "line: separate the names with \", \" (a last \" and \" is allowed) and put any explanation on the "
-              "next line")
+              "line: separate the names with \", \" (a last \" and \" is allowed) and put any explanation in a separate "
+              "paragraph below the two tier lines")
 _ADR_HEADER = ("Status", "Date", "Decision")
 _LINK = re.compile(r"https?://")
 _HEADING_LINE = re.compile(r" {0,3}#{1,6}(?:[ \t]|$)")

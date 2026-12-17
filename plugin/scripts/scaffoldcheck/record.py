@@ -14,7 +14,7 @@ import re
 from typing import Iterator
 
 _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
-_VERSION = re.compile(r"Workflow conventions: Scaffold (\d+)\s*")
+_VERSION = re.compile(r"Workflow conventions: Scaffold ([1-9][0-9]*)\s*")
 _TIER_LINE = re.compile(r"- \*\*(?:Task|Release) tier:\*\* (`[^`]+`(?:, `[^`]+`)*(?: and `[^`]+`)?)\s*")
 _NAME = re.compile(r"`([^`]+)`")
 
@@ -44,7 +44,7 @@ def conventions_version(agents: str) -> int | None:
 
 
 TIER_FORM = ("write the tier's checks as one list of backticked names after the label, with nothing else on the "
-             'line: separate the names with ", " (a last " and " is allowed) and put any explanation on the next line')
+             'line: separate the names with ", " (a last " and " is allowed) and put any explanation in a separate paragraph below the two tier lines')
 
 
 def read_tier(agents: str, tier: str) -> tuple[list[str] | None, str | None]:

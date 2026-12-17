@@ -1,6 +1,7 @@
 """The first-session check and the plugin read AGENTS.md's conventions lines separately, by design. This is the one
 place both are imported together: they must accept and reject the same lines and read the same names."""
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -39,6 +40,10 @@ ROWS = {
     "indented tier line": VERSION + "  " + TASK + RELEASE,
     "indented real plus one": VERSION + "  - **Task tier:** `A`; x\n" + TASK + RELEASE,
     "indented version line": " " + VERSION + TASK + RELEASE,
+    "leading zero": "Workflow conventions: Scaffold 02\n" + TASK + RELEASE,
+    "arabic-indic digit": "Workflow conventions: Scaffold \u0662\n" + TASK + RELEASE,
+    "version with trailing spaces": "Workflow conventions: Scaffold 2   \n" + TASK + RELEASE,
+    "version 12": "Workflow conventions: Scaffold 12\n" + TASK + RELEASE,
     "version with prose": "Workflow conventions: Scaffold 2 (see below)\n" + TASK + RELEASE,
 }
 
@@ -73,6 +78,16 @@ class Agree(unittest.TestCase):
                 tiers = record.parse_tiers(body)
                 for tier in ("task", "release"):
                     self.assertEqual(check_files.tier_names(body, tier), tiers[tier])
+
+    def test_the_specs_example_passes_both_readers(self):
+        spec = (ROOT / "scaffold/specs/agents.md").read_text()
+        example = re.search(r"(?s)Lendwell's `AGENTS.md`.*?```markdown\n(.*?)\n```\n", spec).group(1)
+        self.assertEqual(check_files._Checker.conventions(example), [])
+        self.assertEqual(record.conventions_version(example), 2)
+        tiers = record.parse_tiers(example)
+        self.assertIsNotNone(tiers)
+        for names in tiers.values():
+            self.assertTrue({"PR Conventions", "Secret scan"} <= set(names))
 
     def test_both_fence_readers_yield_the_same_lines(self):
         texts = ["a\n```\nb\n```\nc\n", "a\n```\n```not a close\nb\n```\nc\n", "a\n````\n```\nb\n````\nc\n",

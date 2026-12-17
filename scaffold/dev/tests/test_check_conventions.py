@@ -168,7 +168,7 @@ class Conventions(AppliedInstance, unittest.TestCase):
         self.assertEqual(r.status, Status.FAIL)
         self.assertIn("- **Release tier:** `PR Conventions`, `Secret scan`; `Test`", r.detail)
         self.assertIn("one list of backticked names after the label, with nothing else on the line", r.detail)
-        self.assertIn("explanation on the next line", r.detail)
+        self.assertIn("any explanation in a separate paragraph below the two tier lines", r.detail)
         self.assertNotIn("task tier", r.detail)
 
     def test_two_tier_lines_are_a_problem(self):
@@ -226,13 +226,33 @@ class Conventions(AppliedInstance, unittest.TestCase):
         self.ruleset("Protect main")["rules"].append({"type": "required_linear_history"})
         detail = self.res()["C-RULESET-MAIN"].detail
         self.assertIn("remove it", detail)
-        self.assertIn("change the ruleset in Settings, Rules, Rulesets to match the Scaffold template", detail)
+        self.assertIn("change the ruleset in Settings, Rules, Rulesets to match scaffold/templates/protect-main.json "
+                      "in the Scaffold template repository", detail)
         release = next(k for k, r in self.fake.rulesets.items() if r["name"] == "Protect release branches")
         del self.fake.rulesets[release]
         detail = self.res()["C-RULESET-RELEASE"].detail
-        self.assertIn("create it from the Scaffold template's protect-release.json", detail)
+        self.assertIn("create it from scaffold/templates/protect-release.json in the Scaffold template repository", detail)
         self.fake.rulesets.clear()
-        self.assertIn("create it from the Scaffold template's protect-main.json", self.res()["C-RULESET-MAIN"].detail)
+        self.assertIn("create it from scaffold/templates/protect-main.json in the Scaffold template repository",
+                      self.res()["C-RULESET-MAIN"].detail)
+
+    def test_a_missing_required_check_gets_its_own_remedy(self):
+        self.agents_edit("- **Release tier:** `PR Conventions`, `Secret scan`",
+                         "- **Release tier:** `PR Conventions`, `Secret scan`, `Test`")
+        detail = self.res()["C-RULESET-MAIN"].detail
+        self.assertIn('the required_status_checks rule does not require "Test"', detail)
+        self.assertIn('add "Test" to the required status checks of the ruleset "Protect main"', detail)
+        self.assertIn("every check the release tier line in AGENTS.md names", detail)
+        self.assertNotIn("to match", detail)
+
+    def test_a_check_gap_and_another_gap_get_both_remedies(self):
+        self.agents_edit("- **Task tier:** `PR Conventions`, `Secret scan`",
+                         "- **Task tier:** `PR Conventions`, `Secret scan`, `Test`")
+        self.ruleset("Protect release branches")["enforcement"] = "disabled"
+        detail = self.res()["C-RULESET-RELEASE"].detail
+        self.assertIn('add "Test" to the required status checks of the ruleset "Protect release branches"', detail)
+        self.assertIn("every check the task tier line in AGENTS.md names", detail)
+        self.assertIn("to match scaffold/templates/protect-release.json", detail)
 
 
 class Cli(AppliedInstance, unittest.TestCase):

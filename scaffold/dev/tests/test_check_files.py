@@ -177,6 +177,7 @@ class CheckFiles(unittest.TestCase):
         self.assertEqual(r.status, Status.FAIL)
         self.assertIn(f'the release tier line is malformed: "{line}; `Test`"', r.detail)
         self.assertIn("one list of backticked names after the label, with nothing else on the line", r.detail)
+        self.assertIn("any explanation in a separate paragraph below the two tier lines", r.detail)
         self.assertEqual(self.detail_after(line + "; `Test`", line + " and `Test`").status, Status.PASS)
 
     def test_there_is_exactly_one_of_each_conventions_line(self):

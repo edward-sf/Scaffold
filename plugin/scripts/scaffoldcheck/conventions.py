@@ -18,8 +18,10 @@ from scaffoldcheck.report import Result, Status
 DATA = Path(__file__).resolve().parent / "data"
 MAIN, RELEASE = "Protect main", "Protect release branches"
 _ABSENT = object()
-_CREATE = "create it from the Scaffold template's {file}"
-_FIX_RULESET = "change the ruleset in Settings, Rules, Rulesets to match the Scaffold template"
+_TEMPLATE_FILE = "scaffold/templates/{file} in the Scaffold template repository"
+_CREATE = "create it from " + _TEMPLATE_FILE
+_FIX_RULESET = "change the ruleset in Settings, Rules, Rulesets to match " + _TEMPLATE_FILE
+_NO_CHECK = "the required_status_checks rule does not require "
 _BYPASS_HIDDEN = ("GitHub shows a ruleset's bypass actors only to someone who can edit the ruleset; ask the owner to "
                   "confirm that the list is empty")
 
@@ -147,7 +149,14 @@ def _ruleset(id: str, name: str, data_file: str, tier: list[str], banned: str, b
         if "bypass_actors" not in stored:
             f.unread.append(_BYPASS_HIDDEN)
         gaps = _ruleset_gaps(_data(data_file), stored, tier, banned, banned_why)
-        f.problems += gaps + ([_FIX_RULESET] if gaps else [])
+        absent = [g[len(_NO_CHECK):] for g in gaps if g.startswith(_NO_CHECK)]
+        f.problems += gaps
+        if absent:
+            f.problems.append(f'add {", ".join(absent)} to the required status checks of the ruleset "{name}": it '
+                              f"must require every check the {'release' if name == MAIN else 'task'} tier line in "
+                              "AGENTS.md names")
+        if len(gaps) > len(absent):
+            f.problems.append(_FIX_RULESET.format(file=data_file))
     return f.result(id)
 
 
@@ -172,7 +181,7 @@ def _ruleset_gaps(wanted: dict, stored: dict, tier: list[str], banned: str, bann
         if kind == "required_status_checks":
             have = {c.get("context") for c in found.get("required_status_checks") or [] if isinstance(c, dict)}
             needed = [c["context"] for c in rule["parameters"]["required_status_checks"]]
-            gaps += [f'the required_status_checks rule does not require "{n}"'
+            gaps += [f'{_NO_CHECK}"{n}"'
                      for n in dict.fromkeys(needed + tier) if n not in have]
     if banned in stored_rules:
         gaps.append(banned_why)
