@@ -10,12 +10,18 @@ from dev.tests.helpers import FIXTURES, LOCK, REPO, fixture_manifest, make_insta
 from firstsession.cli import main
 from firstsession.manifest import Area
 from firstsession.render import DERIVED, INSTALL_ONCE, TemplateError, fill, render_all, roadmap
-from firstsession.state import Lock, save_lock
+from firstsession.state import Lock, RepoIdentity, save_lock
 
 
 class Render(unittest.TestCase):
     def test_roadmap_matches_the_golden_file(self):
         self.assertEqual(roadmap(fixture_manifest(), REPO, LOCK), (FIXTURES / "roadmap.golden.md").read_text())
+
+    def test_codeowners_names_the_maintainer_not_the_owner(self):
+        org = RepoIdentity("octo-org", "demo", False, "main")
+        text = fill((Path(__file__).resolve().parents[2] / "templates/CODEOWNERS").read_text(), fixture_manifest(), org)
+        self.assertIn("* @octo-maintainer", text)
+        self.assertNotIn("octo-org", text)
 
     def test_preview_has_no_issue_references(self):
         text = roadmap(fixture_manifest(), REPO, Lock())
@@ -54,7 +60,7 @@ class Render(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = make_instance(Path(d)); written = render_all(m, REPO, LOCK, p)
             self.assertEqual(sorted(written), sorted([*DERIVED, *INSTALL_ONCE]))
-            self.assertEqual((p.root / ".github/CODEOWNERS").read_text().splitlines()[-1], "* @octo")
+            self.assertEqual((p.root / ".github/CODEOWNERS").read_text().splitlines()[-1], "* @octo-maintainer")
             bug_report = (p.root / ".github/ISSUE_TEMPLATE/bug_report.yml").read_text(encoding="utf-8")
             self.assertIn('        - "booking: Catalogue, reservations and returns"', bug_report)
             self.assertIn('        - "cafe: Café ☕ and 🔧 repairs"', bug_report)

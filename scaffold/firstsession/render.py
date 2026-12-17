@@ -80,8 +80,9 @@ def roadmap(m: Manifest, repo: RepoIdentity, lock: Lock) -> str:
 
 
 def fill(template_text: str, m: Manifest, repo: RepoIdentity) -> str:
-    """Replace `{{owner}}`, `{{repo}}`, `{{name}}` and `{{areas}}`; raise TemplateError on any other token."""
+    """Replace `{{owner}}`, `{{repo}}`, `{{name}}`, `{{maintainer}}` and `{{areas}}`; raise TemplateError on any other token."""
     values = {"owner": repo.owner, "repo": repo.name, "name": m.project.name,
+              "maintainer": m.project.maintainer,
               "areas": "\n".join("        - " + json.dumps(f"{a.name}: {a.description}", ensure_ascii=False)
                                  for a in m.areas)}
 

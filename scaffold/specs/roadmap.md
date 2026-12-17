@@ -173,6 +173,8 @@ name = "Lendwell"
 tagline = "Booking for community tool libraries."
 license = "MIT"
 required_approvals = 0
+maintainer = "octo-maintainer"
+ui = false
 
 [milestone]
 description = "General availability of Lendwell."

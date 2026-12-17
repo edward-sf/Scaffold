@@ -33,6 +33,19 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(m.phases[0].issues[1].acceptance[1], "An overlapping reservation is rejected.")
         self.assertEqual((m.release_checklist, m.horizons), (("No open P0 bugs.",), ("Multi-branch libraries.",)))
 
+    def test_maintainer_and_ui(self):
+        m = load(FIX)
+        self.assertEqual((m.project.maintainer, m.project.ui), ("octo-maintainer", False))
+        cases = {
+            "project.maintainer: must be a non-empty string": lambda t: t.replace('maintainer = "octo-maintainer"\n', ""),
+            "project.maintainer: '-bad' must be a GitHub login": lambda t: t.replace('"octo-maintainer"', '"-bad"'),
+            "project.ui: must be true or false": lambda t: t.replace("ui = false\n", ""),
+        }
+        for expected, edit in cases.items():
+            with self.subTest(expected):
+                self.assertIn(expected, problems(edit))
+        self.assertIn("project.ui: must be true or false", problems(lambda t: t.replace("ui = false", 'ui = "yes"')))
+
     def test_reports_every_problem_at_once(self):
         found = problems(lambda t: t.replace('name = "Lendwell"', 'name = ""').replace('"v1.0.0"', '"v0.9.0"'))
         self.assertTrue(any(p.startswith("project.name") for p in found))

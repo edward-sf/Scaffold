@@ -14,6 +14,7 @@ SCAFFOLD_GATES = ("layout", "dev_environment", "ci", "dependency_audit", "code_s
                   "generated_code", "workflow_hardening", "required_checks", "agent_docs", "secrets")
 
 _NAME = re.compile(r"^[a-z][a-z0-9-]*$")
+_LOGIN = re.compile(r"^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$")
 _VERSION = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 _TITLE_MAX = 256
 
@@ -32,6 +33,8 @@ class Project:
     tagline: str
     license: str
     required_approvals: int
+    maintainer: str
+    ui: bool
 
 
 @dataclass(frozen=True)
@@ -152,13 +155,20 @@ class _Validator:
         return Manifest(project, description, areas, phases, checklist, items)
 
     def project(self, value: object) -> Project:
-        t = self.table(value, "project", ("name", "tagline", "license", "required_approvals"))
+        t = self.table(value, "project", ("name", "tagline", "license", "required_approvals", "maintainer", "ui"))
         approvals = t.get("required_approvals", 0)
         if isinstance(approvals, bool) or not isinstance(approvals, int) or not 0 <= approvals <= 10:
             self.problem("project.required_approvals", "must be an integer from 0 to 10")
             approvals = 0
+        maintainer = self.text(t, "maintainer", "project")
+        if maintainer and not _LOGIN.fullmatch(maintainer):
+            self.problem("project.maintainer", f"'{maintainer}' must be a GitHub login")
+        ui = t.get("ui")
+        if not isinstance(ui, bool):
+            self.problem("project.ui", "must be true or false")
+            ui = False
         return Project(self.text(t, "name", "project"), self.text(t, "tagline", "project"),
-                       self.text(t, "license", "project"), approvals)
+                       self.text(t, "license", "project"), approvals, maintainer, ui)
 
     def areas(self, value: object) -> tuple[Area, ...]:
         tables = self.tables(value, "areas")
