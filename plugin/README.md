@@ -10,7 +10,7 @@ It works with workflow conventions version 2: the repository's `AGENTS.md` holds
 
 - `L-RELEASE-PR`: the open pull request from `release/vX.Y.Z` is a draft, has an assignee, a label and a milestone, and its body begins with `Closes #<epic>`.
 - `L-TASK-METADATA`: each pull request merged into `release/vX.Y.Z` has an assignee, a label and a milestone, and at least one has merged.
-- `L-TASK-REVIEWS`: the last scaffold review on each of those pull requests leaves nothing to fix now. A pull request that only brings `main` in (head branch `chore/sync-main-...`) needs none.
+- `L-TASK-REVIEWS`: the last scaffold review on each of those pull requests leaves nothing to fix now, and was made on the pull request's head commit. A pull request that only brings `main` in (head branch `chore/sync-main-...`) needs none.
 - `L-ISSUES-CLOSED`: every issue those pull requests close is closed, and the epic has no open sub-issue.
 - `L-ISSUE-METADATA`: the epic and each of its sub-issues have an assignee, an `area:` label and a milestone.
 - `L-AUDIT`: the last audit round in the release record is clean and ran on the head commit.

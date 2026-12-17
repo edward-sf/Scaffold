@@ -248,11 +248,13 @@ def _task_reviews(leg: _Leg) -> Result:
     for pull in tasks or []:
         try:
             n = _number(pull, "a pull request")
-            ref = _field(_object(pull.get("head"), f"the head of #{n}"), "ref", str, f"the head of #{n}")
+            head = _object(pull.get("head"), f"the head of #{n}")
+            ref = _field(head, "ref", str, f"the head of #{n}")
+            if ref.startswith(_SYNC_BRANCH):
+                continue
+            sha = _field(head, "sha", str, f"the head of #{n}")
         except _Unreadable as e:
             f.unread.append(f"could not read a task pull request: {e}")
-            continue
-        if ref.startswith(_SYNC_BRANCH):
             continue
         reviews, why = read(leg.gh, f"pulls/{n}/reviews", f"the reviews of #{n}", every_page=True)
         if why is None and not isinstance(reviews, list):
@@ -269,18 +271,28 @@ def _task_reviews(leg: _Leg) -> Result:
                 body = review.get("body") if "body" in review else _field(review, "body", str, where)
                 if body is not None and not isinstance(body, str):
                     raise _Unreadable(f"{where} has no usable `body`")
-                if state not in ("PENDING", "DISMISSED"):
-                    standing.append((rid, record.review_marker(body or "")))
-            markers = [m for _, m in sorted(standing, key=lambda r: r[0]) if m is not None]
+                marker = record.review_marker(body or "")
+                if state not in ("PENDING", "DISMISSED") and marker is not None:
+                    standing.append((rid, marker, review))
+            latest = max(standing, key=lambda r: r[0]) if standing else None
+            commit = (_field(latest[2], "commit_id", str, f"the last scaffold review of #{n}")
+                      if latest else None)
         except _Unreadable as e:
             f.unread.append(f"could not read the reviews of #{n}: {e}")
             continue
-        if not markers:
+        if latest is None:
             f.problems.append(f"#{n} has no scaffold review; review the task and post the review with "
                               "`<!-- scaffold:review round=N fix-now=K -->` as its first line")
-        elif markers[-1][1]:
-            f.problems.append(f"#{n}'s last review leaves {_plural(markers[-1][1], 'finding')} to fix now; fix "
-                              f"{'it' if markers[-1][1] == 1 else 'them'} and post a new review")
+            continue
+        left = latest[1][1]
+        if left:
+            f.problems.append(f"#{n}'s last review leaves {_plural(left, 'finding')} to fix now; fix "
+                              f"{'it' if left == 1 else 'them'} and post a new review")
+        if commit != sha:
+            f.problems.append(f"#{n}'s last scaffold review was made on {commit[:8]}, not on its head commit "
+                              f"{sha[:8]}; a task merges only on a review round run on its head commit, and #{n} "
+                              "has merged, so that round can no longer be run: tell the owner, and record it in "
+                              "the release record under \"Could not check\"")
     return f.result("L-TASK-REVIEWS")
 
 

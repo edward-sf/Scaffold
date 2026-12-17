@@ -250,6 +250,47 @@ class Leg(AppliedInstance, unittest.TestCase):
         del self.fake.reviews[12][0]["state"]
         self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.UNVERIFIED)
 
+    def test_a_review_not_made_on_the_head_commit_fails_by_number_and_commits(self):
+        self.fake.reviews[12] = []
+        self.fake.add_review(12, REVIEWED, commit_id="a" * 40)
+        r = self.res()["L-TASK-REVIEWS"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("#12", r.detail)
+        self.assertIn("aaaaaaaa", r.detail)
+        self.assertIn("01234567", r.detail)                                   # the pull request's head commit
+        self.assertIn("tell the owner", r.detail)
+        self.assertIn("Could not check", r.detail)
+        self.fake.add_review(12, "<!-- scaffold:review round=2 fix-now=0 -->")   # a new round, on the head
+        self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.PASS)
+
+    def test_only_the_latest_marked_review_needs_the_head_commit(self):
+        self.fake.add_review(12, "A comment with no marker.", commit_id="b" * 40)
+        self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.PASS)
+        self.fake.reviews[12].insert(0, dict(self.fake.reviews[12][0], id=0, commit_id="a" * 40))
+        self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.PASS)
+
+    def test_a_review_whose_commit_cannot_be_read_is_unverified(self):
+        for value in (None, 7):
+            with self.subTest(commit_id=value):
+                self.fake.reviews[12][-1]["commit_id"] = value
+                r = self.res()["L-TASK-REVIEWS"]
+                self.assertEqual(r.status, Status.UNVERIFIED)
+                self.assertIn("#12", r.detail)
+        del self.fake.reviews[12][-1]["commit_id"]
+        self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.UNVERIFIED)
+
+    def test_a_task_whose_head_commit_cannot_be_read_is_unverified(self):
+        del self.fake.pulls[12]["head"]["sha"]
+        r = self.res()["L-TASK-REVIEWS"]
+        self.assertEqual(r.status, Status.UNVERIFIED)
+        self.assertIn("#12", r.detail)
+
+    def test_a_pull_request_that_brings_main_in_needs_no_review_on_any_commit(self):
+        self.fake.add_pull(14, "chore(devops): bring main into release/v0.1.0", "chore/sync-main-v0.1.0",
+                           base_ref="release/v0.1.0", state="closed", merged=True, **META)
+        self.fake.add_review(14, REVIEWED, commit_id="a" * 40)
+        self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.PASS)
+
     def test_closing_keywords_naming_other_forms_and_repositories(self):
         self.fake.pulls[12]["body"] = "Closes octo/demo#3 and fixes https://github.com/octo/demo/issues/2"
         self.fake.issues[2]["state"] = "open"

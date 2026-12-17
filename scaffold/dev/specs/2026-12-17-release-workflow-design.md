@@ -235,7 +235,7 @@ These live in the plugin. The orchestrator pauses for the owner only where this 
 - **What may not be deferred.** A must-fix finding in what this diff changes is always fixed now. A must-fix that was already there goes to an issue in the current epic, or down the private path if it is a vulnerability in a published version (7.4). Only should-fix and nice-to-have findings may go to a later epic.
 - **The record.** The reviewer posts one review on the task PR, listing every finding with its group, its outcome and a link to any issue. Outcome 4 is recorded there with its reason.
 - **The fix loop.** The implementer fixes what is marked fix now. A fresh reviewer then reviews the fixes and the findings still open. After five rounds with something still open, the orchestrator pauses and shows the owner what is left.
-- **A task PR merges when** its last review leaves nothing to fix now, the task tier is green, and the branch is up to date with the release branch.
+- **A task PR merges when** its last review leaves nothing to fix now and was made on its head commit, the task tier is green on that commit, and the branch is up to date with the release branch. Any commit after that review, one that brings the branch up to date included, needs a new review round first.
 
 ### 7.3 The audit loop
 
@@ -340,7 +340,7 @@ A script in the plugin, in the style of the first-session tool: Python 3.11 or l
 - the release PR is a draft, has its metadata and begins with `Closes #<epic>`;
 - the last audit round in the release record is clean and ran on the head commit;
 - the release tier is green on the head commit;
-- the last scaffold review on each merged task PR leaves nothing to fix now; a pull request that only brings `main` in needs no review.
+- the last scaffold review on each merged task PR leaves nothing to fix now and was made on its head commit; a pull request that only brings `main` in needs no review.
 
 Run against a repository outside a leg, it reports how the repository differs from the conventions: the rulesets, the merge settings, the shipped workflows and the version line.
 
@@ -517,3 +517,4 @@ Anything the pilot corrects in sections 6 to 8 is recorded in this document befo
 - The tier lines and the conventions line in `AGENTS.md` have one exact form: a tier line is its label and the tier's checks as backticked names after it, nothing else, and there is exactly one of each line. The first-session check and the plugin read them the same way. A looser form let a check named later on the line be dropped without a word, and a stale conventions line above the real one be read differently by the two tools.
 - The orchestrator also pauses when the leg cannot go on: a skill it needs is missing, the conventions check stops it at the start, or a reviewer or auditor has failed twice in a row on the same step. In a run without this rule, an agent dispatched a reviewer without checking that the review skill was there, and told the owner nothing.
 - After the owner's choice at the audit threshold, the count of rounds in a row that were not clean starts again from the next round, so that the owner is not asked again after every round. The comparison of must-fix findings with the round before applies to every round, so a loop that is not getting better reaches the owner at once.
+- A task PR merges only on a review made on its head commit. Any commit after the review, whoever made it and whatever it holds, needs a new review round first, including the merge commit that brings the branch up to date with the release branch: such a merge can carry a conflict resolution, and a rule without an exception can be checked mechanically. The reviewer posts its review on the head commit (`commit_id`), and the mechanical check fails a task PR whose last scaffold review names another commit.

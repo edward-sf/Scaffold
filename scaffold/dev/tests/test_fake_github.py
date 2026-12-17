@@ -215,6 +215,14 @@ class Fake(unittest.TestCase):
         fake.handle("PATCH", "issues/9", {"assignees": ["octo-maintainer"], "labels": ["area:x"]})
         self.assertEqual([a["login"] for a in fake.pulls[9]["assignees"]], ["octo-maintainer"])
 
+    def test_a_review_is_made_on_the_commit_given_or_else_on_the_head(self):
+        fake = FakeGitHub(); fake.add_pull(9, "a", "feat/2-x", sha="c" * 40)
+        body = {"event": "COMMENT", "body": "<!-- scaffold:review round=1 fix-now=0 -->"}
+        self.assertEqual(fake.handle("POST", "pulls/9/reviews", body)[1]["commit_id"], "c" * 40)
+        self.assertEqual(fake.handle("POST", "pulls/9/reviews", dict(body, commit_id="d" * 40))[1]["commit_id"], "d" * 40)
+        fake.add_review(9, "r", commit_id="e" * 40); fake.add_review(9, "r")
+        self.assertEqual([r["commit_id"] for r in fake.reviews[9]], ["c" * 40, "d" * 40, "e" * 40, "c" * 40])
+
     def test_the_new_state_survives_dump_and_load(self):
         fake = FakeGitHub(); fake.add_pull(9, "a", "feat/2-x", draft=True); fake.add_review(9, "r"); fake.add_check_run("b" * 40, "Test")
         again = FakeGitHub.load(fake.dump())

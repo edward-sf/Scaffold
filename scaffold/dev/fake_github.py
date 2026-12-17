@@ -158,9 +158,11 @@ class FakeGitHub:
             "labels": self._label_refs(list(labels)),
         }
 
-    def add_review(self, number: int, body: str, event: str = "COMMENT") -> None:
-        """A submitted review on a pull request, as the fake's one reviewer leaves it."""
-        status, data = self._post_review(str(number), {"body": body, "event": event})
+    def add_review(self, number: int, body: str, event: str = "COMMENT", *, commit_id: str | None = None) -> None:
+        """A submitted review on a pull request, as the fake's one reviewer leaves it: on `commit_id` if it is given,
+        otherwise on the pull request's head commit."""
+        given = {} if commit_id is None else {"commit_id": commit_id}
+        status, data = self._post_review(str(number), {"body": body, "event": event, **given})
         assert status == 200, data
 
     def add_check_run(self, sha: str, name: str, conclusion: str | None = "success", status: str = "completed") -> None:
@@ -591,7 +593,8 @@ class FakeGitHub:
 
     def _post_review(self, n: str, body: dict) -> tuple[int, Any]:
         """Submit a review: `event` is APPROVE, REQUEST_CHANGES or COMMENT; without one it stays PENDING. As on GitHub,
-        a comment or a request for changes needs a body."""
+        a comment or a request for changes needs a body, and the review is made on the `commit_id` given, or else on the
+        head commit."""
         number, event = _int(n), body.get("event")
         if event is not None and event not in REVIEW_STATES:
             return INVALID
@@ -599,7 +602,7 @@ class FakeGitHub:
             return INVALID
         review = {"id": 1 + sum(len(r) for r in self.reviews.values()), "user": {"login": self.owner},
                   "body": body.get("body", ""), "state": REVIEW_STATES.get(event, "PENDING"),
-                  "commit_id": self.pulls[number]["head"]["sha"],
+                  "commit_id": body.get("commit_id") or self.pulls[number]["head"]["sha"],
                   "submitted_at": MERGED_AT if event else None}
         self.reviews.setdefault(number, []).append(review)
         return 200, review
