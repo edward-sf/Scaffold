@@ -18,6 +18,10 @@ from scaffoldcheck.report import Result, Status
 DATA = Path(__file__).resolve().parent / "data"
 MAIN, RELEASE = "Protect main", "Protect release branches"
 _ABSENT = object()
+_CREATE = "create it from the Scaffold template's {file}"
+_FIX_RULESET = "change the ruleset in Settings, Rules, Rulesets to match the Scaffold template"
+_BYPASS_HIDDEN = ("GitHub shows a ruleset's bypass actors only to someone who can edit the ruleset; ask the owner to "
+                  "confirm that the list is empty")
 
 
 def _data(name: str) -> Any:
@@ -41,19 +45,19 @@ def check(gh: GitHub, root: Path) -> list[Result]:
     """The six conventions items, in order, for the repository at `root` and on GitHub."""
     agents_path = Path(root) / "AGENTS.md"
     agents = agents_path.read_text(encoding="utf-8") if agents_path.is_file() else None
-    tiers = record.parse_tiers(agents) if agents is not None else None
+    tiers = {t: (record.read_tier(agents, t)[0] or []) if agents is not None else [] for t in ("task", "release")}
     repo, repo_why = _read(gh, "", "the repository")
     listed, listed_why = _read(gh, "rulesets", "the rulesets", every_page=True)
     private = repo.get("private") if isinstance(repo, dict) and isinstance(repo.get("private"), bool) else None
     return [
         _version(agents),
-        _tiers(agents, tiers),
+        _tiers(agents),
         _workflows(Path(root)),
-        _ruleset("C-RULESET-MAIN", MAIN, "protect-main.json", (tiers or {}).get("release", []), "required_linear_history",
-                 'has a "required_linear_history" rule, which blocks the merge commit a release needs',
+        _ruleset("C-RULESET-MAIN", MAIN, "protect-main.json", tiers["release"], "required_linear_history",
+                 'has a "required_linear_history" rule, which blocks the merge commit a release needs; remove it',
                  gh, listed, listed_why, private, other=RELEASE),
-        _ruleset("C-RULESET-RELEASE", RELEASE, "protect-release.json", (tiers or {}).get("task", []), "deletion",
-                 'has a "deletion" rule, so GitHub cannot delete a merged release branch',
+        _ruleset("C-RULESET-RELEASE", RELEASE, "protect-release.json", tiers["task"], "deletion",
+                 'has a "deletion" rule, so GitHub cannot delete a merged release branch; remove it',
                  gh, listed, listed_why, private, other=MAIN),
         _merge_settings(repo, repo_why),
     ]
@@ -73,28 +77,35 @@ def _read(gh: GitHub, path: str, what: str, *, every_page: bool = False) -> tupl
 def _version(agents: str | None) -> Result:
     if agents is None:
         return Result("C-VERSION", Status.FAIL, "no AGENTS.md at the root of the repository")
-    found = record.conventions_version(agents)
-    if found is None:
+    found = record.version_lines(agents)
+    line = f"Workflow conventions: Scaffold {CONVENTIONS}"
+    if not found:
         return Result("C-VERSION", Status.FAIL,
-                      f'AGENTS.md has no line "Workflow conventions: Scaffold {CONVENTIONS}" outside code blocks')
-    if found != CONVENTIONS:
+                      f'AGENTS.md has no line "{line}" outside code blocks; add it on a line of its own, not indented')
+    if len(found) > 1:
+        listed = ", ".join(f"Scaffold {n}" for n in found)
         return Result("C-VERSION", Status.FAIL,
-                      f"AGENTS.md states version {found}, and this plugin works with {CONVENTIONS}")
+                      f'AGENTS.md has {len(found)} lines of the form "Workflow conventions: Scaffold <N>" ({listed}); '
+                      "keep exactly one")
+    if found[0] != CONVENTIONS:
+        return Result("C-VERSION", Status.FAIL,
+                      f"AGENTS.md states version {found[0]}, and this plugin works with {CONVENTIONS}; update the "
+                      f"repository to conventions {CONVENTIONS}, or use a plugin version that works with {found[0]}")
     return Result("C-VERSION", Status.PASS, "")
 
 
-def _tiers(agents: str | None, tiers: dict[str, list[str]] | None) -> Result:
+def _tiers(agents: str | None) -> Result:
     f = _Findings()
     if agents is None:
         f.problems.append("no AGENTS.md at the root of the repository")
         return f.result("C-TIERS")
     for tier in ("task", "release"):
-        names = (tiers or {}).get(tier)
-        if names is None:
-            f.problems.append(f'no {tier} tier line: add one starting "- **{tier.capitalize()} tier:**"')
-            continue
-        f.problems += [f'the {tier} tier does not name "{n}"' for n in ("PR Conventions", "Secret scan")
-                       if n not in names]
+        names, problem = record.read_tier(agents, tier)
+        if problem:
+            f.problems.append(problem)
+        else:
+            f.problems += [f'the {tier} tier does not name "{n}"' for n in ("PR Conventions", "Secret scan")
+                           if n not in names]
     return f.result("C-TIERS")
 
 
@@ -121,9 +132,9 @@ def _ruleset(id: str, name: str, data_file: str, tier: list[str], banned: str, b
     named = [r for r in listed if isinstance(r, dict) and r.get("name") == name]
     if not named:
         if any(isinstance(r, dict) and r.get("name") == other for r in listed):     # then GitHub offers rulesets here
-            f.problems.append(f'no ruleset "{name}", though "{other}" exists')
+            f.problems.append(f'no ruleset "{name}", though "{other}" exists; {_CREATE.format(file=data_file)}')
         elif private is False:
-            f.problems.append(f'no ruleset "{name}"; the first-session apply step creates it')
+            f.problems.append(f'no ruleset "{name}"; {_CREATE.format(file=data_file)}')
         else:      # a private repository may not be offered rulesets; or its privacy could not be read
             f.unread.append(f'no ruleset "{name}"; ask the owner whether GitHub offers rulesets to this private '
                             "repository")
@@ -133,14 +144,17 @@ def _ruleset(id: str, name: str, data_file: str, tier: list[str], banned: str, b
     if why:
         f.unread.append(why)
     else:
-        f.problems += _ruleset_gaps(_data(data_file), stored, tier, banned, banned_why)
+        if "bypass_actors" not in stored:
+            f.unread.append(_BYPASS_HIDDEN)
+        gaps = _ruleset_gaps(_data(data_file), stored, tier, banned, banned_why)
+        f.problems += gaps + ([_FIX_RULESET] if gaps else [])
     return f.result(id)
 
 
 def _ruleset_gaps(wanted: dict, stored: dict, tier: list[str], banned: str, banned_why: str) -> list[str]:
     """What `stored` lacks of `wanted`. The approval count may be any number, the required checks must include
     the tier's, and a rule `wanted` lacks is a difference only if it is `banned`."""
-    gaps = [g for key, value in wanted.items() if key != "rules"
+    gaps = [g for key, value in wanted.items() if key != "rules" and not (key == "bypass_actors" and key not in stored)
             for g in _differences(value, stored.get(key, _ABSENT), key)]
     stored_rules: dict[str, dict] = {}
     for rule in stored.get("rules") or []:

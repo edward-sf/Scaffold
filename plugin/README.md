@@ -1,12 +1,16 @@
 # scaffold plugin
 
-A Claude Code plugin for repositories made from the Scaffold template. It carries the skills that run a release and set the design foundation, and a script, `scaffold-check`, that checks a release against GitHub.
+A Claude Code plugin for repositories made from the Scaffold template. It carries the skills that run a release and set the design foundation, and a script, `scaffold-check`, that checks a repository and a release against GitHub.
 
 It works with workflow conventions version 2: the repository's `AGENTS.md` holds the line `Workflow conventions: Scaffold 2`.
 
+## The script
+
+`scaffold-check conventions` is available. It reads the repository and GitHub and reports each item as PASS, FAIL, UNVERIFIED or NOT AVAILABLE: the version line in `AGENTS.md`, the two tier lines, the shipped workflows, the two rulesets and the merge settings. An item it could not read is UNVERIFIED, never PASS, and the script exits 1 unless every item is PASS or NOT AVAILABLE. Its `leg` subcommand and the three skills are still to come.
+
 ## Skills
 
-None of these is available yet, and neither is `scaffold-check`. They arrive in later releases of the plugin.
+These skills are still to come. They arrive in later releases of the plugin.
 
 - `scaffold:leg`: run one leg of a release.
 - `scaffold:release`: the steps after the owner's merge.

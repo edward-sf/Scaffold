@@ -1,7 +1,9 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -32,7 +34,8 @@ class Conventions(AppliedInstance, unittest.TestCase):
     def test_each_difference_is_named(self):
         agents = self.p.root / "AGENTS.md"; text = agents.read_text()
         agents.write_text(text.replace("Scaffold 2", "Scaffold 1"))
-        self.assertIn("states version 1, and this plugin works with 2", self.res()["C-VERSION"].detail)
+        self.assertIn("states version 1, and this plugin works with 2; update the repository to conventions 2, "
+                      "or use a plugin version that works with 1", self.res()["C-VERSION"].detail)
         agents.write_text(text)
         wf = self.p.root / ".github/workflows/pr-conventions.yml"; wf.write_text(wf.read_text() + "\n# edited\n")
         self.assertEqual(self.res()["C-WORKFLOWS"].status, Status.FAIL)
@@ -152,6 +155,85 @@ class Conventions(AppliedInstance, unittest.TestCase):
         self.assertEqual(r.status, Status.FAIL)
         self.assertIn(".github/workflows/secret-scan.yml", r.detail)
 
+    def agents_edit(self, old, new):
+        agents = self.p.root / "AGENTS.md"
+        text = agents.read_text()
+        self.assertIn(old, text)
+        agents.write_text(text.replace(old, new))
+
+    def test_a_check_named_after_the_list_is_not_silently_dropped(self):
+        self.agents_edit("- **Release tier:** `PR Conventions`, `Secret scan`",
+                         "- **Release tier:** `PR Conventions`, `Secret scan`; `Test`")
+        r = self.res()["C-TIERS"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("- **Release tier:** `PR Conventions`, `Secret scan`; `Test`", r.detail)
+        self.assertIn("one list of backticked names after the label, with nothing else on the line", r.detail)
+        self.assertIn("explanation on the next line", r.detail)
+        self.assertNotIn("task tier", r.detail)
+
+    def test_two_tier_lines_are_a_problem(self):
+        self.agents_edit("- **Task tier:** `PR Conventions`, `Secret scan`\n",
+                         "- **Task tier:** `PR Conventions`, `Secret scan`\n- **Task tier:** `PR Conventions`\n")
+        r = self.res()["C-TIERS"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("2 task tier lines", r.detail)
+        self.assertIn("keep exactly one", r.detail)
+
+    def test_a_stale_conventions_line_above_the_real_one_is_a_problem(self):
+        self.agents_edit("Workflow conventions: Scaffold 2\n", "Workflow conventions: Scaffold 1\nWorkflow conventions: Scaffold 2\n")
+        r = self.res()["C-VERSION"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("2 lines", r.detail)
+        self.assertIn("keep exactly one", r.detail)
+
+    def test_a_missing_conventions_line_says_what_to_add(self):
+        self.agents_edit("Workflow conventions: Scaffold 2\n", "")
+        self.assertIn('add it on a line of its own', self.res()["C-VERSION"].detail)
+
+    def test_only_the_missing_tier_is_named(self):
+        self.agents_edit("- **Release tier:**", "- Release tier:")
+        detail = self.res()["C-TIERS"].detail
+        self.assertIn("no release tier line", detail)
+        self.assertNotIn("task tier", detail)
+
+    def test_a_malformed_tier_line_does_not_hide_the_other_tiers_names(self):
+        self.agents_edit("- **Release tier:** `PR Conventions`, `Secret scan`", "- **Release tier:** `PR Conventions` plus `Secret scan`")
+        self.agents_edit("- **Task tier:** `PR Conventions`, `Secret scan`", "- **Task tier:** `PR Conventions`, `Secret scan`, `Test`")
+        self.assertIn('does not require "Test"', self.res()["C-RULESET-RELEASE"].detail)
+
+    def test_a_ruleset_that_hides_its_bypass_actors_is_unverified(self):
+        del self.ruleset("Protect main")["bypass_actors"]
+        r = self.res()["C-RULESET-MAIN"]
+        self.assertEqual(r.status, Status.UNVERIFIED)
+        self.assertIn("only to someone who can edit the ruleset", r.detail)
+        self.assertIn("ask the owner to confirm", r.detail)
+
+    def test_bypass_actors_that_are_empty_pass_and_that_are_not_fail(self):
+        self.assertEqual(self.res()["C-RULESET-MAIN"].status, Status.PASS)
+        self.ruleset("Protect main")["bypass_actors"] = [{"actor_id": 5, "actor_type": "RepositoryRole",
+                                                           "bypass_mode": "always"}]
+        r = self.res()["C-RULESET-MAIN"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("bypass_actors", r.detail)
+
+    def test_a_failure_outranks_hidden_bypass_actors(self):
+        main = self.ruleset("Protect main")
+        del main["bypass_actors"]
+        main["rules"].append({"type": "required_linear_history"})
+        self.assertEqual(self.res()["C-RULESET-MAIN"].status, Status.FAIL)
+
+    def test_messages_say_what_to_do(self):
+        self.ruleset("Protect main")["rules"].append({"type": "required_linear_history"})
+        detail = self.res()["C-RULESET-MAIN"].detail
+        self.assertIn("remove it", detail)
+        self.assertIn("change the ruleset in Settings, Rules, Rulesets to match the Scaffold template", detail)
+        release = next(k for k, r in self.fake.rulesets.items() if r["name"] == "Protect release branches")
+        del self.fake.rulesets[release]
+        detail = self.res()["C-RULESET-RELEASE"].detail
+        self.assertIn("create it from the Scaffold template's protect-release.json", detail)
+        self.fake.rulesets.clear()
+        self.assertIn("create it from the Scaffold template's protect-main.json", self.res()["C-RULESET-MAIN"].detail)
+
 
 class Cli(AppliedInstance, unittest.TestCase):
     def run_cli(self, *argv):
@@ -196,9 +278,21 @@ class Cli(AppliedInstance, unittest.TestCase):
         script = ROOT / "plugin/scripts/scaffold-check"
         self.assertTrue(os.access(script, os.X_OK))
         done = subprocess.run([str(script), "--help"], capture_output=True, text=True,
-                              env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+                              env={k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"})
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("conventions", done.stdout)
+
+    def test_the_entry_point_writes_no_bytecode_beside_itself(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / "scripts"
+            shutil.copytree(ROOT / "plugin/scripts", copy, ignore=shutil.ignore_patterns("__pycache__"))
+            env = {k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
+            done = subprocess.run([str(copy / "scaffold-check"), "--help"], capture_output=True, text=True, env=env)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(list(copy.rglob("__pycache__")), [])
+
+    def test_bytecode_is_ignored_by_git(self):
+        self.assertIn("__pycache__/", (ROOT / "plugin/.gitignore").read_text().splitlines())
 
 
 class Report(unittest.TestCase):

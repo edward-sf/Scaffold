@@ -56,9 +56,11 @@ class PluginLayout(unittest.TestCase):
         for block in re.findall(r"```[^\n]*\n(.*?)```", text, re.S):
             self.assertNotIn("<", block)
 
-    def test_readme_says_the_script_is_not_yet_available(self):
-        text = (ROOT / "plugin/README.md").read_text()
-        self.assertRegex(text, r"(?s)available yet, and neither is `scaffold-check`")
+    def test_readme_says_what_the_script_offers_and_what_is_still_to_come(self):
+        text = " ".join((ROOT / "plugin/README.md").read_text().split())
+        self.assertIn("`scaffold-check conventions` is available", text)
+        self.assertRegex(text, r"`leg` subcommand and the three skills are still to come")
+        self.assertNotIn("neither is `scaffold-check`", text)
 
     def test_readme_names_the_marketplace_superpowers_comes_from(self):
         text = (ROOT / "plugin/README.md").read_text()
