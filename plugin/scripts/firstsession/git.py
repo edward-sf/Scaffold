@@ -28,6 +28,18 @@ class GitError(Exception):
     """git could not do what was asked, for a reason other than the answer being \"no\"."""
 
 
+class NoSharedHistory(GitError):
+    """`HEAD` and the default branch have no commit in common, so what the branch started from cannot be found."""
+
+
+def unreadable_reason(error: GitError, branch: str, then: str) -> str:
+    """What to tell the reader where `branch` could not be read: fetching helps where its ref is missing, and
+    does not where the checked-out branch shares no history with it. `then` is what they run again."""
+    if isinstance(error, NoSharedHistory):
+        return f"this branch shares no history with {branch}; cut the session's branch from {branch}"
+    return f"could not read {branch}; run git fetch origin and {then} again"
+
+
 class Git:
     def __init__(self, root: Path):
         self.root = Path(root)
@@ -100,12 +112,12 @@ class Git:
 
     def start_file(self, branch: str, rel: str) -> bytes | None:
         """The bytes of `rel` as the checked-out branch found it: at the merge base of `HEAD` and `<branch>` (read as
-        `branch_file` reads it); None if the file was not there. Raises GitError where `<branch>` cannot be read or
-        shares no history with `HEAD`."""
+        `branch_file` reads it); None if the file was not there. Raises GitError where `<branch>` cannot be read, and
+        NoSharedHistory where it shares no history with `HEAD`."""
         ref = self._default_ref(branch)
         base = self.run("merge-base", "HEAD", ref)
         if base.returncode != 0 or not base.stdout.strip():
-            raise GitError(f"HEAD and {branch} have no commit in common")
+            raise NoSharedHistory(f"HEAD and {branch} have no commit in common")
         return self._file_at(base.stdout.strip(), rel)
 
     def current_branch(self) -> str | None:

@@ -152,9 +152,12 @@ def cmd_render(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
         m = load(paths.manifest)
     except ManifestError as e:
         return usage_error("the manifest is invalid:\n" + "\n".join(f"  {p}" for p in e.problems))
-    written = render_all(m, repo, load_lock(paths), paths)
+    notes: list[str] = []
+    written = render_all(m, repo, load_lock(paths), paths, notes)
     for dest in written:
         print(dest)
+    for note in notes:
+        print(f"render: {note}", file=sys.stderr)
     for dest in [*INSTALL_ONCE, *BASELINE]:
         if dest not in written and (paths.root / dest).exists():
             print(f"kept  {dest}")

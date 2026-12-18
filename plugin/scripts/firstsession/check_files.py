@@ -13,7 +13,7 @@ from enum import Enum
 
 from firstsession.deliverables import DELIVERABLES
 from firstsession.desired import REQUIRED_CHECKS
-from firstsession.git import Git, GitError
+from firstsession.git import Git, GitError, unreadable_reason
 from firstsession.manifest import Manifest
 from firstsession.markers import find_markers, fixed_chunks, strip_banner
 from firstsession.paths import Paths
@@ -165,8 +165,8 @@ class _Checker:
             return [f"{rel} is missing"]
         return [] if text == expected else [f"{rel} is not what the tool renders; {_RENDER}"]
 
-    def unread_branch(self) -> str:
-        return f"could not read {self.branch}; run git fetch origin and check again"
+    def unread_branch(self, error: GitError) -> str:
+        return unreadable_reason(error, self.branch, "check")
 
     def plugin_copy(self, folder: str, rel: str) -> bytes:
         return (self.p.templates / folder / rel).read_bytes()
@@ -182,12 +182,13 @@ class _Checker:
 
     def differs_from_baseline(self, rel: str) -> list[str]:
         """A baseline file is the project's. Where the branch found it, the file must still be that one; otherwise it
-        must be the plugin's copy, which `render` installs. Raises GitError where the default branch cannot be read."""
+        must be the plugin's copy, which `render` installs. Raises GitError where the default branch cannot be read, and
+        NoSharedHistory where this branch shares no history with it."""
         path = self.p.root / rel
         held = self.git.start_file(self.branch, rel)
         if held is not None:
             if not path.is_file() or path.read_bytes() != held:
-                return [f"{rel} was changed on this branch; restore it from {self.branch}"]
+                return [f"{rel} was changed on this branch; remove it and run render again"]
             return []
         if not path.is_file():
             return [f"{rel} is missing; run render"]
@@ -199,8 +200,8 @@ class _Checker:
         """The verdict of a baseline file, with the problems `more` and the unread things `unread` already found."""
         try:
             return _verdict([*more, *self.differs_from_baseline(rel)], list(unread))
-        except GitError:
-            return _verdict(list(more), [self.unread_branch(), *unread])
+        except GitError as e:
+            return _verdict(list(more), [self.unread_branch(e), *unread])
 
     # -- the items -----------------------------------------------------------
 
@@ -347,8 +348,8 @@ class _Checker:
         for rel in rels:
             try:
                 base = self.git.start_file(self.branch, rel)
-            except GitError:
-                unread = [self.unread_branch()]
+            except GitError as e:
+                unread = [self.unread_branch(e)]
                 continue
             of = f"on {self.branch}"
             if base is None:

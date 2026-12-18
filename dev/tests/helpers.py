@@ -77,7 +77,11 @@ def commit_on_main(p: Paths, *rels: str, merge: bool = False) -> None:
     run("update-ref", "refs/heads/main", commit)
     index.unlink()
     if merge:
-        subprocess.run(["git", "checkout", "-q", "HEAD", "--", *rels], cwd=root, check=True, capture_output=True)
+        for rel in rels:      # the branch takes main's version of the file in: its own is put aside
+            if subprocess.run(["git", "cat-file", "-e", f"HEAD:{rel}"], cwd=root, capture_output=True).returncode == 0:
+                subprocess.run(["git", "checkout", "-q", "HEAD", "--", rel], cwd=root, check=True, capture_output=True)
+            else:
+                (root / rel).unlink()
         subprocess.run(["git", "merge", "-q", "--no-edit", "main"], cwd=root, check=True, capture_output=True)
 
 

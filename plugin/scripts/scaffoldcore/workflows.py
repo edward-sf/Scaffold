@@ -41,7 +41,7 @@ def _job_names(text: str) -> set[str]:
     count. A `jobs:` block that is not a plain mapping of jobs adds nothing."""
     lines = _lines(text)
     start = next((n for n, line in enumerate(lines) if re.match(r"^jobs:\s*(#.*)?$", line)), None)
-    if start is None:
+    if start is None or not _readable(lines):
         return set()
     block = []
     for line in lines[start + 1:]:
@@ -50,15 +50,22 @@ def _job_names(text: str) -> set[str]:
         block.append(line)
     if not block:
         return set()
-    level, names, n = _indent(block[0]), set(), 0
+    level, names, seen, n = _indent(block[0]), set(), set(), 0
     while n < len(block):
         key = _KEY.match(block[n]) if _indent(block[n]) == level else None
         end = next((m for m in range(n + 1, len(block)) if _indent(block[m]) <= level), len(block))
         body = block[n + 1:end]
+        if key is not None and _indent(block[n]) == level:
+            if _scalar(key.group(2)) in seen:
+                return set()                                         # a repeated job: GitHub refuses the file
+            seen.add(_scalar(key.group(2)))
         if key is not None and not _scalar(key.group(3)) and body:
             inner = _indent(body[0])
             own = [m.group(1) for line in body if _indent(line) == inner and (m := re.match(r"\s*name:\s*(.*?)\s*$", line))]
-            name = _scalar(own[0]) if own else _scalar(key.group(2))
+            if len(own) > 1 or (own and _scalar(own[0])[:1] in _INDICATORS and own[0][:1] not in "\"'"):
+                name = ""                                            # a name twice, or one that is not plainly a name
+            else:
+                name = _scalar(own[0]) if own else _scalar(key.group(2))
             if name:
                 names.add(name)
         n = end
@@ -104,6 +111,15 @@ def _lines(text: str) -> list[str]:
     return [line.rstrip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
 
+def _readable(lines: list[str]) -> bool:
+    """False for a file GitHub would refuse, which nothing here may then pass: a tab in a line's indentation, or the
+    same top-level key twice."""
+    if any("\t" in line[:_indent(line)] for line in lines):
+        return False
+    keys = [m.group(2) for line in lines if _indent(line) == 0 and (m := _KEY.match(line))]
+    return len(keys) == len(set(keys))
+
+
 def _indent(line: str) -> int:
     return len(line) - len(line.lstrip())
 
@@ -123,7 +139,7 @@ def _flow_list(value: str) -> list[str] | None:
 def _on_pull_request(text: str) -> bool | None:
     lines = _lines(text)
     start = next((n for n, line in enumerate(lines) if re.match(r"""^(on|"on"|'on'):(\s|$)""", line)), None)
-    if start is None:
+    if start is None or not _readable(lines):
         return None
     rest = lines[start].partition(":")[2]
     block = []

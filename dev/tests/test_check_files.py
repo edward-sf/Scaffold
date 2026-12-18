@@ -94,14 +94,14 @@ class CheckFiles(unittest.TestCase):
              lambda: append(".github/ISSUE_TEMPLATE/config.yml", "# edited\n"), "config.yml is not what the tool renders"),
             ("F-ISSUE-TEMPLATES", ".github/ISSUE_TEMPLATE/feature_request.yml",
              lambda: append(".github/ISSUE_TEMPLATE/feature_request.yml", "# edited\n"),
-             "feature_request.yml was changed on this branch; restore it from main"),
+             "feature_request.yml was changed on this branch; remove it and run render again"),
             ("F-PR-TEMPLATE", ".github/PULL_REQUEST_TEMPLATE.md", lambda: edit_fixed(".github/PULL_REQUEST_TEMPLATE.md"),
              "the template's fixed text was changed or moved"),
             ("F-SECRET-SCAN", ".github/workflows/secret-scan.yml",
              lambda: append(".github/workflows/secret-scan.yml", "# edit\n"),
-             "secret-scan.yml was changed on this branch; restore it from main"),
+             "secret-scan.yml was changed on this branch; remove it and run render again"),
             ("F-DEPENDABOT", ".github/dependabot.yml", lambda: append(".github/dependabot.yml", "# edit\n"),
-             "dependabot.yml was changed on this branch; restore it from main"),
+             "dependabot.yml was changed on this branch; remove it and run render again"),
             ("F-HYGIENE", ".gitattributes", lambda: remove(".gitattributes"), "missing: .gitattributes"),
         ]
         for id, rel, change, detail in cases:
@@ -254,12 +254,27 @@ class LifecycleAndBaselineFiles(unittest.TestCase):
         self.render(); self.switch("docs/first-session")
         scan = self.path(SCAN)
         scan.write_text(scan.read_text() + "\n# weakened\n")
-        self.assertIn("was changed on this branch; restore it from main", self.detail("F-SECRET-SCAN"))
+        self.assertIn("was changed on this branch; remove it and run render again", self.detail("F-SECRET-SCAN"))
+
+    def test_the_remedy_works_where_main_has_moved_since_the_branch_was_cut(self):
+        self.render(); scan = self.path(SCAN); before = scan.read_bytes()
+        scan.write_text(before.decode().replace("# v7.0.1", "# v8.0.0")); self.commit_on_main(SCAN)
+        scan.write_text(before.decode() + "\n# weakened\n")
+        self.assertIn("remove it and run render again", self.detail("F-SECRET-SCAN"))
+        scan.unlink(); render_all(self.m, REPO, LOCK, self.p)
+        self.assertEqual(scan.read_bytes(), before)
+        self.assertEqual(self.status("F-SECRET-SCAN"), Status.PASS)
+
+    def test_an_install_once_file_is_judged_against_where_the_branch_started(self):
+        template = ".github/PULL_REQUEST_TEMPLATE.md"
+        self.path(template).write_text("## What changed\n"); self.commit_on_main(template)    # main only, after the cut
+        render_all(self.m, REPO, LOCK, self.p)
+        self.assertEqual(self.path(template).read_text(), "## What changed\n")                 # not the branch's start: kept
 
     def test_a_baseline_file_deleted_on_the_session_s_branch_fails_and_render_restores_the_branch_s_bytes(self):
         self.render(); scan = self.path(SCAN); held = scan.read_bytes()
         scan.unlink()
-        self.assertIn("was changed on this branch; restore it from main", self.detail("F-SECRET-SCAN"))
+        self.assertIn("was changed on this branch; remove it and run render again", self.detail("F-SECRET-SCAN"))
         render_all(self.m, REPO, LOCK, self.p)
         self.assertEqual(scan.read_bytes(), held)
         self.assertEqual(self.status("F-SECRET-SCAN"), Status.PASS)
@@ -286,6 +301,10 @@ class LifecycleAndBaselineFiles(unittest.TestCase):
         git = Git(self.p.root)
         git.run("checkout", "-q", "--orphan", "other"); git.run("commit", "-q", "-m", "unrelated", "--allow-empty")
         self.assertEqual(self.status("F-SECRET-SCAN"), Status.UNVERIFIED)
+        self.assertIn("this branch shares no history with main; cut the session's branch from main",
+                      self.detail("F-SECRET-SCAN"))
+        self.assertNotIn("git fetch", self.detail("F-SECRET-SCAN"))
+        self.assertIn("this branch shares no history with main", self.detail("F-HYGIENE"))
 
     def test_a_missing_baseline_file_is_installed_from_the_plugin_s_copy(self):
         self.setUp(template=False)
@@ -331,7 +350,7 @@ class LifecycleAndBaselineFiles(unittest.TestCase):
 
     def test_render_replaces_a_pull_request_template_that_was_on_main_once(self):
         template = ".github/PULL_REQUEST_TEMPLATE.md"
-        self.path(template).write_text("## What changed\n"); self.commit_on_main(template)
+        self.path(template).write_text("## What changed\n"); self.commit_on_main(template, merge=True)
         self.render()
         self.assertNotEqual(self.path(template).read_text(), "## What changed\n")
         self.assertEqual(self.path(template).read_bytes().count(b"scaffold:write"), 0)   # write_valid_docs completed it

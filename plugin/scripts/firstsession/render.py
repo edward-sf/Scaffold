@@ -13,7 +13,7 @@ import json
 import re
 
 from firstsession.desired import MILESTONE_TITLE
-from firstsession.git import Git, GitError
+from firstsession.git import Git, GitError, unreadable_reason
 from firstsession.manifest import Manifest
 from firstsession.paths import Paths
 from firstsession.state import Lock, RepoIdentity, load_unavailable
@@ -104,9 +104,9 @@ def fill(template_text: str, m: Manifest, repo: RepoIdentity) -> str:
 
 
 def _equals_default_branch(paths: Paths, rel: str, default_branch: str) -> bool:
-    """True if the working tree's `rel` is byte for byte the file the default branch holds."""
+    """True if the working tree's `rel` is byte for byte the file the session's branch started from."""
     try:
-        held = Git(paths.root).branch_file(default_branch, rel)
+        held = Git(paths.root).start_file(default_branch, rel)
     except GitError:
         return False                         # where the branch cannot be read, the agent's file is kept
     return held is not None and (paths.root / rel).read_bytes() == held
@@ -114,18 +114,16 @@ def _equals_default_branch(paths: Paths, rel: str, default_branch: str) -> bool:
 
 def _baseline_bytes(paths: Paths, rel: str, default_branch: str) -> bytes:
     """A missing baseline file as the session's branch found it, where the default branch had it; otherwise the
-    plugin's copy."""
-    try:
-        found = Git(paths.root).start_file(default_branch, rel)
-    except GitError:
-        found = None
+    plugin's copy. Raises GitError where what the branch started from cannot be read."""
+    found = Git(paths.root).start_file(default_branch, rel)
     return found if found is not None else (paths.templates / "baseline" / rel).read_bytes()
 
 
-def render_all(m: Manifest, repo: RepoIdentity, lock: Lock, paths: Paths) -> list[str]:
+def render_all(m: Manifest, repo: RepoIdentity, lock: Lock, paths: Paths, notes: list[str] | None = None) -> list[str]:
     """Write every DERIVED and LIFECYCLE file, each BASELINE file the working tree lacks (not `codeql.yml` where
     code scanning is recorded as not available), and each INSTALL_ONCE file that is missing or still equals the
-    default branch's; return the destinations written, in that order."""
+    default branch's; return the destinations written, in that order. A baseline file is not written where what the
+    branch started from cannot be read: `notes` then gets the reason, once."""
     unavailable = load_unavailable(paths)
     pending: list[tuple[str, str | bytes]] = []
     for dest, template in [*DERIVED.items(), *((d, None) for d in LIFECYCLE), *INSTALL_ONCE.items()]:
@@ -142,7 +140,12 @@ def render_all(m: Manifest, repo: RepoIdentity, lock: Lock, paths: Paths) -> lis
     for dest in BASELINE:
         if (paths.root / dest).exists() or (dest.endswith("codeql.yml") and "F-CODEQL" in unavailable):
             continue
-        pending.append((dest, _baseline_bytes(paths, dest, repo.default_branch)))
+        try:
+            pending.append((dest, _baseline_bytes(paths, dest, repo.default_branch)))
+        except GitError as e:
+            reason = unreadable_reason(e, repo.default_branch, "render")
+            if notes is not None and reason not in notes:
+                notes.append(reason)
     for dest, text in pending:
         target = paths.root / dest
         target.parent.mkdir(parents=True, exist_ok=True)

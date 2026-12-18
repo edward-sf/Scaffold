@@ -104,6 +104,23 @@ class Workflows(unittest.TestCase):
             with self.subTest(body):
                 self.assertEqual(self.on(f"on:\n  pull_request:\n{body}")[0], None)
 
+    def test_a_file_github_would_refuse_is_not_understood(self):
+        jobs = "jobs:\n  scan:\n    name: Secret scan\n"
+        for text in ("on: pull_request\n" + jobs.replace("  scan", "\tscan"),
+                     "on: pull_request\non: push\n" + jobs,
+                     "on: pull_request\n" + jobs + jobs,
+                     "on: pull_request\njobs:\n  scan:\n    name: Other\n  scan:\n    name: Secret scan\n"):
+            with self.subTest(text):
+                self.write("a.yml", text)
+                self.assertEqual(job_names(self.root), set())
+                self.assertEqual(runs_on_release_pull_requests(self.root, "Secret scan"), (None, None))
+
+    def test_a_name_that_is_a_block_scalar_or_an_alias_is_not_read(self):
+        for value in (">", "|", "*alias", "&anchor x"):
+            with self.subTest(value):
+                self.write("a.yml", f"jobs:\n  scan:\n    name: {value}\n  other:\n    name: Fine\n")
+                self.assertEqual(job_names(self.root), {"Fine"})
+
     def test_a_repeated_pull_request_key_is_none(self):
         self.assertEqual(self.on("on:\n  pull_request:\n  pull_request:\n    branches: ['**']\n")[0], None)
 

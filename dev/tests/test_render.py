@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from firstsession.git import Git
 from dev.tests.helpers import FIXTURES, LOCK, REPO, fixture_manifest, make_instance
 from firstsession.cli import main
 from firstsession.manifest import Area
@@ -134,6 +135,22 @@ class RenderCommand(unittest.TestCase):
                                          *(f"kept  {dest}" for dest in BASELINE if dest != ".github/dependabot.yml")])
         self.assertEqual((self.p.root / ".github/dependabot.yml").read_bytes(),
                          (self.p.templates / "baseline/.github/dependabot.yml").read_bytes())
+
+    def test_a_missing_baseline_file_is_left_missing_where_the_branch_s_start_cannot_be_read(self):
+        shutil.copy(FIXTURES / "manifest.toml", self.p.manifest)
+        git = Git(self.p.root); dependabot = self.p.root / ".github/dependabot.yml"
+        dependabot.unlink(); (self.p.root / ".gitignore").unlink()
+        git.run("checkout", "-q", "--orphan", "other"); git.run("commit", "-q", "-m", "unrelated", "--allow-empty")
+        self.render()                                                                  # main and HEAD share no history
+        self.assertFalse(dependabot.exists()); self.assertFalse((self.p.root / ".gitignore").exists())
+        self.assertIn("this branch shares no history with main; cut the session's branch from main",
+                      self.err.getvalue())
+        self.assertEqual(self.err.getvalue().count("main;"), 1)                        # said once, not once per file
+        git.run("branch", "-q", "-D", "main")
+        self.err.seek(0); self.err.truncate()
+        written = self.render()
+        self.assertNotIn(".github/dependabot.yml", written); self.assertFalse(dependabot.exists())
+        self.assertIn("could not read main; run git fetch origin and render again", self.err.getvalue())
 
     def test_uses_the_current_lock(self):
         shutil.copy(FIXTURES / "manifest.toml", self.p.manifest); save_lock(self.p, LOCK)
