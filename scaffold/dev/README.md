@@ -96,7 +96,7 @@ plugin/
 └── skills/
     ├── leg/                      `scaffold:leg`: SKILL.md and the parts it reads
     ├── release/                  `scaffold:release`: SKILL.md and commands.md
-    └── design-foundation/        `scaffold:design-foundation`: SKILL.md and foundation-task.md
+    └── design-foundation/        `scaffold:design-foundation`: SKILL.md, foundation-task.md and rebuilds.md
 ```
 
 Nothing under `plugin/` imports from `scaffold/`: the plugin must work where `scaffold/` is absent, as in a repository made from the template, and `test_plugin_layout.py` fails on any such import. `scaffold-check` is Python 3.11 or later, standard library only. It reaches GitHub only through `gh api` on REST endpoints, makes only GET requests, and never counts an item it could not read as a pass.
