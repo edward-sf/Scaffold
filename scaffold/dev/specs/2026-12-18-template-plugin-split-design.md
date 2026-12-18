@@ -64,7 +64,7 @@ It contains only files that are the same in every project:
 - `.github/ISSUE_TEMPLATE/feature_request.yml`;
 - `.editorconfig`, `.gitattributes` and `.gitignore`;
 - `README.md`, which says what the repository gives a new project and how to replace this file, and names the `scaffold` plugin as one way to run the project from there, as a pointer and not a requirement;
-- `AGENTS.md` and `CLAUDE.md`, a few lines each, saying that the project has not been set up yet and that an agent should ask the owner how to proceed.
+- `AGENTS.md` and `CLAUDE.md`, a few lines each, saying that the project has not been set up yet and that an agent should ask the owner how to proceed. None of these three files carries a marker or a banner of the plugin's.
 
 It contains no script, no test, no session workflow, and no file that says `Workflow conventions`. Its own checks run on its own pull requests. It is useful to someone who never installs the plugin.
 
@@ -106,14 +106,18 @@ The rule that made the plugin carry its own copies of the first-session tool's c
 
 ### 5.3 What the plugin owns in a project, and what it only relies on
 
-Two kinds of file, with different rules. This replaces the list of "shipped" files and their digests.
+Three kinds of file, with different rules. This replaces the list of "shipped" files and their digests.
 
 **Lifecycle files: the plugin writes them and checks them against its own copy.** `pr-conventions.yml` in its full form, with the release-branch and base-branch rules; `CODEOWNERS`, `CONTRIBUTING.md`, `SECURITY.md`, the pull request template and the bug-report and config issue templates, as rendered for the project; the two rulesets and the merge settings. At the first session the plugin writes these, replacing a file of the same path if one is there. `scaffold-check conventions` compares `pr-conventions.yml` with the plugin's copy, byte for byte; that file uses no action, so Dependabot never changes it.
+
+**Project documents: the first session writes them, as today.** `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `README.md`, `LICENSE` and the documents under `docs/`. Where the repository already has one of these, from the template or from GitHub's form for a new repository, the first session replaces it: `init` installs the plugin's skeletons of `AGENTS.md`, `CLAUDE.md` and the Copilot instructions on the session's branch, with the markers the agent writes through, and the stage that writes the documents writes the README and the licence. `AGENTS.md` carries a banner for as long as the first session lasts (6.2).
 
 **Baseline files: the project's own, which the plugin installs only where missing.** `secret-scan.yml`, `codeql.yml`, `dependabot.yml`, the feature-request issue template, `.editorconfig`, `.gitattributes` and `.gitignore`. Where a file is there, from the template or from anywhere else, the plugin leaves it as it is. Where one is missing, the plugin installs its own copy. The plugin never compares these with a digest. It checks only what the lifecycle needs from them:
 
 - that a workflow in the repository defines a job named `Secret scan`, because both tiers and both rulesets require that check;
 - at the first session, that the session's branch has not changed a baseline file that was already on the default branch, apart from the additions to the three hygiene files that the stack calls for. This is what keeps an agent from weakening a check during the first session, and it needs no digest.
+
+One exception, as today: where GitHub answers that code scanning is not available to the repository, the session removes `codeql.yml` if it is there and does not install it if it is not, and records the gap in `SECURITY.md`. The check accepts exactly that.
 
 The plugin's copies of the baseline files start as the template's files at the time of the split. After that the two are maintained separately and may differ. That is accepted: the copies are a fallback for a repository that has none.
 
@@ -123,7 +127,7 @@ This also removes a fault found while answering the review: the digest of `secre
 
 ### 6.1 From the owner's seat
 
-1. Create a repository, from the template or empty, and put the brief in its README or in the first message.
+1. Create a repository, from the template or without it, and put the brief in its README or in the first message. The repository needs one commit on `main`: the template gives it one, and without the template GitHub's "Add a README" does. Agents never push to `main`, so a repository with no commit at all is refused, with that fix.
 2. Open it in Claude Code with the `scaffold` plugin installed (for a cloud session, turned on for the account).
 3. Ask for the first session, or run `scaffold:first-session`.
 4. From there it is today's first session: the brief confirmed, research, Gate 1 on the direction, the roadmap, Gate 2, the documents, the GitHub set-up, and one docs pull request to review and merge.
@@ -132,8 +136,10 @@ This also removes a fault found while answering the review: the digest of `secre
 
 - **The skill.** `scaffold:first-session` is the playbook, stage for stage. The playbook is 21.5 KB and a `SKILL.md` must stay under 20,000 bytes with its paths filled in, so the stages go into parts that the skill names, as the leg's do.
 - **The tool.** `scaffold-first-session` is today's `scaffold/first-session`, run from the plugin: `"${CLAUDE_PLUGIN_ROOT}/scripts/scaffold-first-session" <command>`. Its commands stay: `init`, `plan`, `render`, `apply`, `check`, `record`, `finish`. It reads its templates and specs from the plugin and works on the repository in the current directory.
-- **The session's state** stays in the project, on the session's branch, so that a new session can resume: `scaffold/session/`, as today, holding the brief, the research, the manifest, the approvals and the lock. `finish` removes that folder in one commit. It is the only thing `finish` removes.
-- **`init`** no longer deletes anything. It checks the prerequisites as today and records the repository. It refuses to run in the plugin's own repository. It also refuses, and says that this is a job for the stage that follows, where the repository is not a new project: where it already has product code, or its own `CONTRIBUTING.md`, `SECURITY.md` or roadmap. A repository made from the template, or an empty one, is a new project.
+- **The session's state** stays in the project, on the session's branch, so that a new session can resume: `scaffold/session/`, as today, holding the brief, the research, the manifest, the approvals and the lock. `finish` removes that folder and strips the banner from `AGENTS.md`, in one commit. It removes nothing else.
+- **`init`** no longer deletes anything. It checks the prerequisites as today, with one more: `main` has at least one commit. It records the repository and installs the three skeletons of 5.3 on the session's branch. It refuses to run in the plugin's own repository. It also refuses, and says that this is a job for the stage that follows, where the repository is not a new project: where it already has product code, or its own `CONTRIBUTING.md`, `SECURITY.md` or `docs/ROADMAP.md`. A README, a `LICENSE` or a `.gitignore`, such as GitHub's form for a new repository adds, does not make a repository an existing project. A `LICENSE` that is already there is taken as the owner's stated choice when the brief is confirmed; the licence the owner then confirms decides the file, as today.
+- **Resuming.** A new session learns that a first session is under way from the banner in `AGENTS.md` on the session's branch, which tells it to load `scaffold:first-session`, and the skill finds its place from `scaffold/session/` and `check`, as the playbook does today.
+- **The brief.** The template's README has no marker to tell it from a brief. The skill reads the README and the owner's first message and confirms the brief with the owner, as it always has; a README that only describes the template is not a brief.
 - **`render`** installs the lifecycle files and, where missing, the baseline files, as 5.3 says.
 - **The readiness check.** Today a workflow in the new repository runs `first-session check` in CI, from the tool inside the repository, and `finish` deletes that workflow in a commit of its own. With the tool in the plugin, the check runs in the session: the skill runs `scaffold-first-session check --pr <n>` before it asks the owner to review, and again in `finish`, and puts the report in the pull request's body, as `scaffold-check leg` does for a release. No session workflow is installed, so there is none to delete, and the awkward case where a push that removes a workflow file is refused goes away. What is lost is a result that GitHub shows on the pull request without relying on the session's report. Putting it back, as a check the plugin's repository publishes for a project's CI to run, is possible later and is not part of this stage.
 - **The items of `check`** that compared shipped files with digests (`F-CODEQL`, `F-PR-CONVENTIONS`, `F-SECRET-SCAN`, `F-DEPENDABOT` and the feature-request part of `F-ISSUE-TEMPLATES`) follow 5.3: the plugin's own copy for `pr-conventions.yml`, "unchanged from the default branch, or installed by this session from the plugin's copy" for the baseline files.
@@ -147,7 +153,8 @@ The plugin owns the conventions and states their version in the line it writes i
 ## 8. What happens to what exists
 
 - **Pull request 4** stays open as the draft that carries this work. The split is made on its branch, `feat/release-workflow-and-plugin`, in commits after the present ones. Its description is rewritten when the split is done.
-- **`main` of this repository** stays as it is, the old template, until pull request 4 is merged. From the day the new template exists, new projects are made from it, not from here. When pull request 4 is merged, the owner unticks "Template repository" in this repository's settings.
+- **`main` of this repository** stays as it is, the old template, until pull request 4 is merged, and keeps working as it does now for a project that wants today's first session. When pull request 4 is merged, the owner unticks "Template repository" in this repository's settings.
+- **Before the merge,** the plugin cannot be installed from the marketplace, because the marketplace serves this repository's `main`. Until then it is run from a clone of its branch (`claude --plugin-dir ./plugin`), which is how the owed runs, the rehearsals and a pilot project run it. The new template is useful on its own from the day it exists; its README says that the plugin's first session becomes installable when the plugin is released.
 - **The owed runs and the rehearsal** (the leg's and the design foundation's scenarios with the skills, in a session that offers `ponytail` and `impeccable`) come after the split, in this repository, followed by the plan's final review. The first session gains scenarios of its own, written and run as the other skills' were; they need none of the other plugins, so they can run in any session.
 - **Issue 2** and the hand-off notes stay here. The notes' paths change with the move of `scaffold/dev/` to `dev/`.
 - **Projects already made from the old template** are not touched. They keep the files and the conventions they were born with; bringing them forward is stage 2.
@@ -155,7 +162,7 @@ The plugin owns the conventions and states their version in the line it writes i
 
 ## 9. Order of work
 
-1. The owner creates the template repository. Its dozen files are added in one pull request there, and its checks are seen passing on that pull request.
+1. The owner creates the template repository, from the form the building session offers, and the session is given access to it. Its dozen files are written there directly, in one pull request, which is where the owner reads each of them; none is drafted in this repository. Its checks are seen passing on that pull request. If the building session cannot be given access, this step waits for a session that can, and steps 2 and 3 do not depend on it.
 2. In this repository, on the branch of pull request 4: move the files (section 5.2) with every test still passing; then remove the duplicated code and data; then change `init`, `render`, `check` and `finish` (sections 5.3 and 6.2), test-first; then write the skill `scaffold:first-session` from the playbook, with its scenarios; then this repository's own checks and its README, `AGENTS.md` and `CLAUDE.md`.
 3. A whole first session is rehearsed against the fake GitHub twice: from a copy of the template's files, and from an empty repository.
 4. The owed runs, the leg rehearsal and the final review.
@@ -165,7 +172,7 @@ The plugin owns the conventions and states their version in the line it writes i
 
 - The suite keeps running on Python 3.13 and 3.11, from `dev/`.
 - The first-session rehearsal (`dev/rehearse`) builds its project two ways: from an empty repository, and from a fixture that holds a copy of the template's files. The fixture is the tests' own. It is not required to equal the real template, and no test reads the template's repository.
-- New tests pin: nothing is deleted by `init`; a baseline file that is present is left alone and one that is missing is installed; a baseline file changed on the session's branch fails the check; `pr-conventions.yml` is replaced by the plugin's full form; `init` refuses a repository that is not a new project; `finish` removes only `scaffold/session/`.
+- New tests pin: nothing is deleted by `init`; a baseline file that is present is left alone and one that is missing is installed; a baseline file changed on the session's branch fails the check; `pr-conventions.yml` is replaced by the plugin's full form; `init` refuses a repository that is not a new project; `init` refuses a repository whose `main` has no commit; `finish` removes only `scaffold/session/` and the banner; `codeql.yml` is removed, or not installed, only where code scanning is not available.
 - This repository's checks run the suite on every pull request. Today the job that runs it is guarded to run only where the repository is a template, and that guard goes.
 - The template's repository is tested by its own checks running on it.
 
@@ -188,6 +195,9 @@ The plugin owns the conventions and states their version in the line it writes i
 2. Baseline files are installed only where missing and are never overwritten; only `pr-conventions.yml` is always the plugin's (5.3).
 3. The template's `pr-conventions.yml` is a general one, without the release-branch rules (5.1).
 4. In this stage the first session refuses a repository that is not a new project (6.2).
-5. The session's state stays at `scaffold/session/` in the project until `finish` (6.2).
+5. The session's state stays at `scaffold/session/` in the project until `finish`, with a banner in `AGENTS.md` that `finish` strips (6.2).
 6. Pull request 4 carries the split; `main` stays the old template until it is merged (8).
 7. The skill is named `scaffold:first-session`, and the template is called `scaffold-template` until the owner names it.
+8. A repository needs one commit on `main` before the first session; one with none is refused, because agents never push to `main` (6.1).
+9. Until pull request 4 is merged the plugin is run from a clone of its branch, and cannot be installed from the marketplace (8).
+10. The template's files are written in the template's own repository, once the owner has created it (9).
