@@ -1,6 +1,6 @@
 # Splitting Scaffold into a template and a plugin: design
 
-Status: draft for the owner's approval, written 2026-12-18. It follows the owner's review of pull request 4 and the conversation after it.
+Status: approved by the owner on 2026-12-18. It follows the owner's review of pull request 4 and the conversation after it.
 
 This is the first of two stages. Stage 1, this document, splits Scaffold into two repositories and moves the first session into the plugin. Stage 2, a later design, covers bringing an existing project to the plugin's conventions.
 
