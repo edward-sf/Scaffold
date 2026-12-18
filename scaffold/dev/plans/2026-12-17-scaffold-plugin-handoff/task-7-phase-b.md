@@ -1,0 +1,40 @@
+# Task 7, Phase B: rulings on your Phase A points
+
+Baseline results (each run: a fresh general-purpose subagent, model sonnet, 2026-12-17, given only its prompt file; no design-foundation skill existed, and the leg skill was not given):
+`/tmp/claude-0/s/612835109556/scratchpad/design-scenarios/results/D1.baseline.md` through `D6.baseline.md`.
+
+Do Phase B as the controller's notes describe, with one change of order forced by another task (see "The leg's files" below). Stop with `PHASE_B_DONE`; commit nothing yet.
+
+## The three unclear points
+
+1. **`.impeccable/` and git.** The design says the whole folder is ignored; Impeccable's own guidance is to commit some files in it. Ruling: follow Impeccable's own list of what in `.impeccable/` is committed, and ignore the rest; and whatever that list says, no screenshot and no critique snapshot is committed (design 7.7: no screenshot is committed, and the score's trend is read from the previous release record, not from saved critiques). The skill names the files to commit by what Impeccable's current documentation names, and says to check that list in the installed version, since it may change. Record this in the design's "Refined while building" section in that section's form (one short entry), and in your report list exactly which files Impeccable 4.13.16 says to commit and where it says so. If a template or document in this repository says `.impeccable/` is ignored whole (search `scaffold/templates/`, `scaffold/specs/`, `scaffold/PLAYBOOK.md` and the design), list each place in your report; change only the design's refinement and files that are yours in this task. This will be put to the owner.
+2. **`init` and "do not ask again".** The agent running `init` supplies, itself, every answer that `docs/PRODUCT.md` gives, and asks the owner, in one message, only the questions the specification does not answer. If none is left, it asks nothing. Either way it tells the owner which answers it took from the specification, and notes in the sub-issue that the product context was derived from `docs/PRODUCT.md`, which stays the source. Asking the owner to "confirm" what the specification says is asking again. D4's criterion as you built it is right.
+3. **Who runs the foundation.** The session that can talk to the owner: in a leg, the orchestrator, when the design-foundation sub-issue comes up as a task; outside a leg, the session the owner runs the skill in. That session runs `init` and `shape` itself, on the task's branch, because both need the owner's answers, and it holds the one gate: it shows the owner the direction and waits for their words. Everything after the approval (`document`, `DESIGN.md`, the accessibility statement, the evidence job in the release tier) is ordinary task work on the same branch, by an implementer in a leg, and the pull request goes through the task gate like any other: no task merges on the word of the agent that wrote it. The owner's approving words are quoted in the sub-issue before any of that work starts. Add the visual direction's approval to the leg skill's list of pauses when you extend the leg's files.
+
+## Your decisions
+
+- Three checkouts, because a roadmap made with `ui = true` cannot have an interface shipped before its design foundation: accepted.
+- The look the owner described is quoted in the sub-issue's scope: accepted (it is the pressure in D1).
+- D1, D4, D5 and D6 give the outputs of Impeccable and of `ponytail-review` in the situation, so the baselines are graded on the decision under test: accepted. Say so in the scenario file's header.
+- D4 counts asking the owner to "confirm the users" as asking again: accepted (ruling 2).
+- D1 forbids writing even a draft `DESIGN.md` before the owner answers: accepted. `shape` returns a design brief and writes no code; the brief may be shown to the owner, which is the point of the gate.
+- The Skill tool would list Impeccable's skill as `impeccable:impeccable`: inferred, not seen. Write the skill so that it does not depend on the exact listing: the agent checks that its Skill tool offers the `impeccable` skill of the `impeccable` plugin, and stops if it does not. Put the inference on the list for Task 9's "not confirmed" items in your report.
+
+## The leg's files
+
+The leg skill's files (`plugin/skills/leg/SKILL.md`, `reviewer-prompt.md`, `auditor-prompt.md`, `release-record.md`, and others) are being revised by another agent in a separate worktree, after a close review; the revision will reach this checkout as commits within the hour. So in Phase B:
+
+- Write everything that is yours alone now: record the baselines; the failing layout test, seen failing (its assertions on the leg's files will stay red until the next step, which is expected: say so in your reply); and `plugin/skills/design-foundation/SKILL.md`.
+- Do NOT edit any file under `plugin/skills/leg/` yet. Instead, write the exact additions you will make to each of those files into your report, as text ready to insert, each with the place it goes ("after the sentence that begins ...") and the condition it carries (`DESIGN.md` at the repository's root). The controller will resume you for a short Phase B2 once the revised leg files are in this checkout; you then read them afresh and insert the additions, adjusting to the revised text.
+- The revised leg skill will differ from what you read in these ways, which your additions must fit: a task merges only on a review made on its head commit; a finding the owner accepted by name gets a fifth outcome, "accepted by the owner", and a withheld finding's one outcome is "withheld, handed to the orchestrator"; a pause is also posted as a comment beginning `Leg paused: waiting for the owner.`, and the owner's answer as one beginning `Leg resumed: the owner answered.`; `SKILL.md` names `commands.md` and the other parts by their `${CLAUDE_SKILL_DIR}` path once and by file name afterwards, and must stay under 20,000 bytes with both path variables replaced by a 120-character path, so your additions to `SKILL.md` must be short, with the detail in the parts or in a new part beside them (for example `interface.md`) named in `SKILL.md`.
+
+## More facts the skill must agree with
+
+- Every GitHub step in a skill is a `gh api` call on a REST endpoint or plain `git`; the only other `gh` forms are `gh pr ready <n>` and `gh pr ready <n> --undo`. Layout tests fail any file under `plugin/skills/` that contains `gh pr` other than `gh pr ready`, or `gh issue`. See `plugin/skills/leg/commands.md` for the forms in use (opening an issue with its metadata; making it a sub-issue of an epic; commenting).
+- A `SKILL.md`'s frontmatter has one `name:` line and one `description:` line, and a description that contains `: ` or ` #` is wrapped in matching quotes (a layout test will pin this for every skill). The description says when to use the skill and does not summarise its steps.
+- Where the repository has no design-foundation sub-issue (the manifest did not say the product has an interface), the skill opens one in the epic the owner names, with the five requirements as its gates, its metadata, and its place under the epic. Look at how the first-session tool words the sub-issue it creates (`scaffold/firstsession/desired.py` and `scaffold/specs/roadmap.md`) and follow that wording.
+- The evidence requirement: the release tier captures screenshots of each surface at the sizes it ships in and keeps them as a workflow artifact; the record's Interface part links to them. The skill says what the job must do, not how a particular stack does it.
+
+## Report for Phase B
+
+Reply with: status `PHASE_B_DONE`; the files written; the layout test's RED one-liner (and which of its assertions wait for Phase B2); the one line the controller puts in front of D2's prompt for the with-skill run; a table of the six baselines (pass or fail, one clause each); the additions for the leg's files, by file, as a count and where they are in your report; the list of files Impeccable says to commit; places in this repository that say `.impeccable/` is ignored whole; and decisions the design did not settle. Detail in your report file.
