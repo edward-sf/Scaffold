@@ -44,6 +44,11 @@ class FirstSessionSkill(unittest.TestCase):
                        "Never drop, edit or leave out a workflow file", "git reset --hard HEAD~1"]:
             self.assertIn(phrase, refused)
         self.assertNotIn("The one such commit", refused)
+        refused_text = refused
+        self.assertIn("removes the changed workflow file, runs `scaffold-first-session render`", refused_text)
+        self.assertIn("make no commit and do not run `render` again", refused_text)
+        self.assertLess(refused_text.index("make no commit and do not run `render` again"),
+                        refused_text.index("run `git pull --ff-only origin <the branch they changed>`"))
         stage4 = " ".join(self.cards()["Stage 4: Roadmap"].split())
         self.assertIn("ci: install the pull request conventions workflow and the baseline checks", stage4)
 
