@@ -40,7 +40,7 @@ A finding that is a vulnerability in a published version (section 4) has one out
 
 What may not be deferred: a must-fix finding is always fix now, unless the owner accepted it (outcome 5) or it is a vulnerability in a published version (withheld). Only should-fix and nice-to-have findings may go to the later epic.
 
-Before you open an issue, look for an open issue that already holds the finding (`gh api "repos/OWNER/NAME/issues?state=open&per_page=100&page=1"`, then `&page=2` and on while a page holds 100); if there is one, add to it instead.
+Before you open an issue, look for an open issue that already holds the finding (`gh api "repos/OWNER/NAME/issues?state=open&per_page=100&page=1"`, then `&page=2` and on while a page holds 100; the list also holds pull requests, so skip every entry that has a `pull_request` key); if there is one, add to it instead.
 
 Where the later epic is "none", a finding that would go to it is opened as a new issue with its assignee and labels, and no parent epic and no milestone. Say in your comment that it is not yet placed under an epic.
 

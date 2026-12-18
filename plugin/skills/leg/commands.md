@@ -18,7 +18,7 @@ Every list comes in pages. Ask for 100 a page, and read the next page (`&page=2`
 - **The check runs on a commit:** `gh api "repos/OWNER/NAME/commits/<sha>/check-runs?per_page=100&page=1"`. The runs are under `check_runs`; count those, not the object.
 - **The pull requests into the release branch:** `gh api "repos/OWNER/NAME/pulls?base=release/vX.Y.Z&state=all&per_page=100&page=1"`.
 - **The comments on an issue or a pull request:** `gh api "repos/OWNER/NAME/issues/<n>/comments?per_page=100&page=1"`.
-- **The open issues labelled `bug`:** `gh api "repos/OWNER/NAME/issues?labels=bug&state=open&per_page=100&page=1"`.
+- **The open issues labelled `bug`:** `gh api "repos/OWNER/NAME/issues?labels=bug&state=open&per_page=100&page=1"`. This list also holds pull requests that carry the label: skip every entry that has a `pull_request` key.
 
 ## Check out for the check
 
@@ -26,9 +26,9 @@ Run `scaffold-check` with the release branch checked out at its fetched head: `g
 
 ## Pause and resume
 
-- **Pause:** post a comment on the release pull request; before it exists, on the task pull request; before that too, on the epic: `gh api --method POST repos/OWNER/NAME/issues/<n>/comments -F body=@<file>`. Its first line is exactly `Leg paused: waiting for the owner.`; then what happened, what is open and what the owner can choose. It never describes a withheld finding: for one, it says only that a security matter is with the owner, and names the public issue.
-- **Resume:** when the owner answers, post a comment the same way whose first line is exactly `Leg resumed: the owner answered.`, then their words, quoted.
-- **A standing pause:** read the comments on the release pull request, on each open task pull request into the release branch, and on the epic. A `Leg paused` comment with no `Leg resumed` comment after it stands. Also read the open issues labelled `bug` whose scope says the details are in a private security advisory: one that is not yet under an epic is a standing pause. A draft advisory that no such issue names is one too, where the advisories can be read: `gh api "repos/OWNER/NAME/security-advisories?state=draft&per_page=100"` (this list has no page numbers; a cloud session cannot read it).
+- **Pause:** post a comment on the release pull request; before it exists, on the task pull request; before that too, on the epic the leg takes (Start, step 2, which you work out first if you have not): `gh api --method POST repos/OWNER/NAME/issues/<n>/comments -F body=@<file>`. Its first line is exactly `Leg paused: waiting for the owner.`; then what happened, what is open and what the owner can choose. It never describes a withheld finding: for one, it says only that a security matter is with the owner, and names the public issue.
+- **Resume:** when the owner answers, post a comment the same way whose first line is exactly `Leg resumed: the owner answered.`, then their words, quoted. On a task pull request this comment is how an acceptance before the release pull request reaches the reviewer, and it counts only if its author's `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR` (`reviewer-prompt.md`, outcome 5). Where the account this session posts as is none of these, its comment does not count as an acceptance: ask the owner to write the acceptance on the pull request themselves, beginning with the same first line.
+- **A standing pause:** read the comments on the release pull request, on each open task pull request into the release branch, and on the epic. A `Leg paused` comment with no `Leg resumed` comment after it stands. Also read the open issues labelled `bug` (skipping entries with a `pull_request` key) whose scope says the details are in a private security advisory: one that is not yet under an epic is a standing pause. A draft advisory that no such issue names is one too, where the advisories can be read: `gh api "repos/OWNER/NAME/security-advisories?state=draft&per_page=100"` (this list has no page numbers; a cloud session cannot read it).
 
 ## Branches and pull requests
 
@@ -39,9 +39,13 @@ Run `scaffold-check` with the release branch checked out at its fetched head: `g
 - **Squash-merge a task pull request:** `gh api --method PUT repos/OWNER/NAME/pulls/<n>/merge -f merge_method=squash -f sha=<head commit>`, where the head commit is the one the latest review that carries the marker was made on. GitHub refuses it if the head has moved since.
 - **Run again a job that failed for want of a runner:** find its workflow run with `gh api "repos/OWNER/NAME/actions/runs?head_sha=<sha>&per_page=100&page=1"`, then `gh api --method POST repos/OWNER/NAME/actions/runs/<run id>/rerun-failed-jobs`.
 
+## Before the audit
+
+Before the first audit round, and on resuming, run `scaffold-check leg --release vX.Y.Z` (the full path is in `SKILL.md`). Its four task and issue items, `L-TASK-METADATA`, `L-TASK-REVIEWS`, `L-ISSUES-CLOSED` and `L-ISSUE-METADATA`, must each read PASS; the release pull request, audit and release-tier items are read at Ready. Put a FAIL right first: a task with no review on its head commit, or one whose review leaves findings to fix now, by the repair in `SKILL.md` (a fresh reviewer, told the pull request has merged); missing metadata by setting it; an open issue of a merged task by closing it with its comment. An UNVERIFIED is fixed at its cause as at Ready, and one that cannot be is a pause.
+
 ## Split an issue
 
-When an implementer answers that its issue is too large for one pull request: open the further issue under the same epic, with its metadata, and put it under the epic; say in a comment on the first issue what moved to the new one; note the split in the record's Tasks part. Then the task loop carries on in order, the new issue right after the first, and the release preparation still last. This is routine, not a pause.
+When an implementer answers that its issue is too large for one pull request: open the further issue under the same epic, with its metadata, and put it under the epic; rewrite the first issue's scope and acceptance criteria to what stays (`gh api --method PATCH repos/OWNER/NAME/issues/<n> -F body=@<file>`), and say in a comment on it what moved to the new one; note the split in the record's Tasks part. Then the task loop carries on in order, the new issue right after the first, and the release preparation still last. This is routine, not a pause.
 
 ## Bring `main` in
 

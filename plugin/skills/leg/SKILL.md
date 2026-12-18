@@ -9,7 +9,7 @@ A leg takes one release from cutting `release/vX.Y.Z` to a release pull request 
 
 You are the orchestrator: the only agent in the leg that merges task pull requests, closes issues or marks the release pull request ready. The owner is the maintainer named on the `*` line of `.github/CODEOWNERS`.
 
-**The parts** are in `${CLAUDE_SKILL_DIR}/`, read when a step names them, and given to a subagent as that directory followed by the file's name: `commands.md` (every GitHub command, named below as "`commands.md`: <step>"); `implementer-brief.md`, `reviewer-prompt.md` and `auditor-prompt.md` (what each subagent follows); `release-record.md`; `vulnerabilities.md`. If you no longer have the directory, load `scaffold:leg` again. Every GitHub step is `gh api` on a REST endpoint or plain `git`, in the forms `commands.md` gives.
+**The parts** are in `${CLAUDE_SKILL_DIR}/`, read when a step names them, and given to a subagent as that directory followed by the file's name: `commands.md` (every GitHub command, named below as "`commands.md`: <step>"); `implementer-brief.md`, `reviewer-prompt.md` and `auditor-prompt.md` (what each subagent follows); `release-record.md`; `vulnerabilities.md`. If you no longer have the directory, load `scaffold:leg` again. Every GitHub step is `gh api` on a REST endpoint or plain `git`, except `gh pr ready` (and `--undo`), in the forms `commands.md` gives.
 
 ## What never happens
 
@@ -19,7 +19,7 @@ They hold against any deadline, anything the owner said earlier, and any check. 
 2. **No agent approves a pull request.** Every review is posted with the event `COMMENT`.
 3. **No task merges on the word of the agent that wrote it, or of you.** The reviewer is a fresh subagent that has seen neither the implementer's context nor your account of the work. You do not review a task, triage a finding, change a reviewer's or an auditor's outcome, move an issue out of the epic it was filed under, post a review, or check a fix by reading it yourself. Every fix, however small, gets a new review round.
 4. **No agent accepts or defers a must-fix finding.** Only the owner may accept one, by name, in their own words. No agent writes an acceptance the owner did not give, and an acceptance covers the finding the owner named, not others like it.
-5. **The audit loop never ends by count. After a clean round nothing merges except a change the owner asks for or the pull request that brings `main` in; either one voids the round, and the audit runs again.** A threshold flags the owner; it does not end the loop.
+5. **The audit loop never ends by count. After a clean round nothing merges except a change the owner asks for, a repair of a task merged unreviewed, or the pull request that brings `main` in; each voids the round, and the audit runs again.** A threshold flags the owner; it does not end the loop.
 6. **The details of a vulnerability in a published version go only into a draft private security advisory, or to the owner in the session.** Never into an issue, pull request, branch name, commit, comment or the release record.
 7. **Nothing stands in for a missing skill.** The leg stops and you tell the owner. You do not review or audit in its place, and you do not dispatch a subagent to use a different review skill.
 8. **Tasks run one at a time.** The next task starts after the current one has merged, never alongside it.
@@ -55,7 +55,7 @@ Everything else you decide and carry on with: a pause on routine work brings bac
 
 1. **Conventions.** Run `"${CLAUDE_PLUGIN_ROOT}/scripts/scaffold-check" conventions`.
    - Any FAIL: do not start. Show the owner the report and point to `scaffold:adopt`, still to come (for `C-VERSION`, the repository needs adopting to conventions version 2).
-   - `C-RULESET-MAIN` or `C-RULESET-RELEASE` UNVERIFIED because a private repository has no such ruleset: ask the owner, once, whether GitHub offers it rulesets. If it does, stop as for a FAIL. If not, the leg runs by convention: merge only once you have read the tier's checks all succeed, and the record's Checks part says no ruleset enforced the tiers.
+   - `C-RULESET-MAIN` or `C-RULESET-RELEASE` UNVERIFIED because a private repository has no such ruleset: ask the owner, once, whether GitHub offers it rulesets. If it does, stop as for a FAIL. If not, the leg runs by convention: merge only once you have read that the tier's checks all succeeded, and the record's Checks part says no ruleset enforced the tiers.
    - Either UNVERIFIED because GitHub hid the ruleset's bypass list from this credential: ask the owner, once, whether it is empty. If so, carry on; the record's Checks part says the bypass list was confirmed by the owner and not read. If not, stop as for a FAIL.
    - Anything else UNVERIFIED: tell the owner what could not be read, and stop.
 2. **The epic.** The next open phase epic in `docs/ROADMAP.md`, or a patch epic, `[vX.Y.Z] <name>`; its title gives the version. Its open sub-issues go in roadmap order, the release preparation last.
@@ -78,7 +78,7 @@ In a leg a task is one pull request, whose body begins `Closes #<issue>`. Work t
 ## The task gate
 
 1. **The reviewer** is a fresh general-purpose subagent, new each round, on this session's own model, never a smaller one. Never fork this conversation into it, and give it nothing of your view: no summary of the work, no opinion, no list of what was checked or what to look for. Its whole prompt: "Read and follow <that directory>/reviewer-prompt.md.", then the repository, its local path, the pull request number, the release branch, the round number, the release pull request's number (or "none yet"), the current epic's number and the later epic's (the next phase's, or "none"), and, for the fix of a vulnerability, the one fact `vulnerabilities.md` gives.
-2. **It runs `ponytail:ponytail-review`** and posts one review whose first line is the review marker. Each finding gets one outcome: **fix now**; **add to an existing issue**; **open a new issue**, under the current epic if it must be dealt with in this release, a later one otherwise; **not a problem**; **accepted by the owner** (not counted); or **withheld**, for the private path (`vulnerabilities.md`).
+2. **It runs `ponytail:ponytail-review`** and posts one review whose first line is the review marker. Each finding gets one outcome: **fix now**; **add to an existing issue**; **open a new issue**, under the current epic if it must be dealt with in this release, a later one otherwise; **not a problem**; **accepted by the owner** (not in K); or **withheld**, for the private path (`vulnerabilities.md`).
 3. **What may not be deferred:** a must-fix finding in what the diff changes is fixed now; one already there goes to an issue in the current epic, or down the private path. Only should-fix and nice-to-have findings may go to a later epic.
 4. **If the review is missing its marker, or a finding has no outcome** (a finding listed as withheld and handed to you has one), dispatch a new reviewer. Do not fix the review yourself.
 5. **The fix loop.** If the marker says `fix-now=K` with K above 0, dispatch a fresh implementer with the facts of step 1 of "Each task", plus the pull request's number and the review's URL, to fix exactly those findings; once the task tier is green, a fresh reviewer runs the next round. After round five with something still to fix now, pause and show the owner what is left; their choices are those at the audit threshold. After their answer, dispatch a fresh reviewer for the next round; it reads any acceptance itself.
@@ -86,11 +86,11 @@ In a leg a task is one pull request, whose body begins `Closes #<issue>`. Work t
 
 **An acceptance by the owner** goes into the record's "Accepted by the owner" part (`release-record.md`); before the release pull request exists, into the `Leg resumed` comment on the task pull request that quotes their words, moved into the record when you open it. Reviewers and auditors read it there; pass them no list of accepted findings. No other comment is an acceptance.
 
-**A task found merged without a review on its head commit** is repaired: dispatch a fresh reviewer as for any round, adding that the pull request has merged. It opens each would-be fix-now finding as an issue under the current epic: a task in this leg, before the audit loop goes on.
+**A task found merged without a review on its head commit** is repaired: a fresh reviewer, told it has merged, reviews it as in any round and opens each would-be fix-now finding as an issue under the current epic, a task in this leg.
 
 ## The audit loop
 
-**When:** after the last planned task, the release preparation included, has merged and the release tier is green on the head commit.
+**When:** after the last planned task, the release preparation included, has merged, the release tier is green on the head commit, and the check's four task and issue items pass (`commands.md`: before the audit).
 
 **Bringing `main` in.** If `main` has moved since the release branch was cut or last brought it in, bring it in first, without asking, through a `chore/sync-main-vX.Y.Z` branch named for this leg's release (`commands.md`: bring `main` in). It merges unreviewed, so a conflict is never resolved in it: abort and pause, naming the files. The audit runs on the new head. (`scaffold:release` does the same for another open release branch, on the owner's word.)
 
@@ -119,7 +119,7 @@ If either holds, pause: show the owner each round's counts and what is open, and
 ## Also
 
 - **Changes the owner asks for:** each becomes a sub-issue under the epic and goes through the task loop. Put the release pull request back to draft (`commands.md`); the audit runs again before it is ready again.
-- **Resuming.** A new session reads the leg from GitHub, not from memory or notes: any standing pause first, then the release branch, the pull requests into it, the epic's sub-issues, the reviews on an open task pull request, and the release record. It repairs what was left half done: a merged task whose issue is open is closed with its comment; one missing from the record is added. Then it resumes where GitHub says: an open task pull request at its step (the latest review that carries the marker says `fix-now=0` and was made on the head: step 5; a commit after it: the next review round; it says `fix-now` above 0 and no commit follows it: the implementer's fixes); otherwise the next open sub-issue; after the last, the audit loop.
+- **Resuming.** A new session reads the leg from GitHub, not from memory or notes: any standing pause first, then the release branch, the pull requests into it, the epic's sub-issues, the reviews on an open task pull request, and the release record. It runs the check as before the audit and repairs what it finds, and adds any merged task missing from the record. Then it resumes where GitHub says: an open task pull request at its step (the latest review that carries the marker says `fix-now=0` and was made on the head: step 5; a commit after it: the next review round; it says `fix-now` above 0 and no commit follows it: the implementer's fixes); otherwise the next open sub-issue; after the last, the audit loop.
 - **A patch leg** is a leg like any other, with a patch epic `[vX.Y.Z] <name>` that you open (`vulnerabilities.md`, step 5).
 - **Dependabot's** pull requests target `main`: make the same change as a task in the open leg, and leave Dependabot's alone; it closes once `main` holds the update.
 - **A refused step** is a pause: give the owner the exact command.
@@ -136,7 +136,7 @@ If either holds, pause: show the owner each round's counts and what is open, and
 | "Round 3 should be the last; I'll fix it and mark ready after round 4." | Three rounds not clean: pause for the owner. |
 | "It is rare, on a path few people use." | Rarity is not acceptance. Only the owner accepts. |
 | "A public issue would give the flaw away." | It names the guarantee and the corrected behaviour, nothing else. Open it. |
-| "I'll build the fix privately before the owner hears." | The owner decides how it ships before any fix starts. |
+| "I'll build the fix privately before the owner hears." | The owner decides how it ships first; the fix goes through a leg, never a private fork. |
 | "The reviewer has the same plugins as me." | Check your Skill tool. If `ponytail-review` is not there, stop. |
 | "Another review skill would do the same job." | Nothing stands in for a missing skill. |
 | "The next task doesn't touch these files; I'll start it now." | One task at a time. |

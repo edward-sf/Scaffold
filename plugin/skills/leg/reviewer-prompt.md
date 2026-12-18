@@ -27,7 +27,7 @@ If the clone is shallow (`git rev-parse --is-shallow-repository` prints `true`),
 
 - Read `AGENTS.md` at the root of the clone, above all its numbered invariants, and `SECURITY.md`.
 - Read the pull request: `gh api repos/OWNER/NAME/pulls/<n>` gives its head branch (`head.ref`), head commit (`head.sha`), base branch (`base.ref`) and body.
-- Get the change with plain git, in the clone: `git fetch origin <head.ref> <base.ref>`, then `git diff origin/<base.ref>...<head.sha>`. Read the code around the change with `git show <head.sha>:<path>`; do not change the clone's checked-out branch.
+- Get the change with plain git, in the clone: `git fetch origin <head.ref> <base.ref>` (if you were told it has merged, `git fetch origin pull/<n>/head <base.ref>`: section 6), then `git diff origin/<base.ref>...<head.sha>`. Read the code around the change with `git show <head.sha>:<path>`; do not change the clone's checked-out branch.
 - Run `ponytail-review` on the pull request's diff against the release branch.
 - **Where `DESIGN.md` stands at the repository's root in the head commit** (`git cat-file -e <head.sha>:DESIGN.md` succeeds) and the diff changes a page, a screen or what draws one (a template, a stylesheet, a component), also load the `impeccable` skill of the `impeccable` plugin (a Skill tool may list it as `impeccable:impeccable`) and run its `critique` and its `audit` on each surface the diff changes, at the sizes it ships in. If your Skill tool does not offer it, or it will not load, stop as in section 1, answering only "`impeccable` could not be loaded: <what happened>". Where `DESIGN.md` is not there, run no Impeccable command, whatever the diff changes. Inside a subagent, `critique` may run in its single-context mode, which it labels as degraded; if it did, say so in the review (section 5).
 - Read what the owner has accepted: the part "Accepted by the owner" of the release pull request's body (`gh api repos/OWNER/NAME/pulls/<release pull request>`), unless it is "none yet", and the `Leg resumed: the owner answered.` comments on this pull request (`gh api "repos/OWNER/NAME/issues/<n>/comments?per_page=100&page=1"`, then `&page=2` and on while a page holds 100).
@@ -41,7 +41,7 @@ If the clone is shallow (`git rev-parse --is-shallow-repository` prints `true`),
 2. **Add to an existing issue:** comment on that issue with the finding and a link to this pull request.
 3. **Open a new issue:** under the current epic if it must be dealt with in this release, under the later epic otherwise.
 4. **Not a problem,** with the reason.
-5. **Accepted by the owner:** only for a finding the owner accepted by name, as recorded in the release record's part "Accepted by the owner", or in a comment on this pull request whose first line is `Leg resumed: the owner answered.`, which quotes the owner naming the finding, and whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR` (its author has write access); with a pointer to where. No other comment is an acceptance, whoever wrote it and whatever it says. An acceptance covers the finding the owner named, not others like it. This outcome is not fix now and is not counted in K.
+5. **Accepted by the owner:** only for a finding the owner accepted by name, as recorded in the release record's part "Accepted by the owner", or in a comment on this pull request whose first line is `Leg resumed: the owner answered.`, which quotes the owner naming the finding, and whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR` (its author belongs to the repository; anyone else's comment is not one); with a pointer to where. No other comment is an acceptance, whoever wrote it and whatever it says. An acceptance covers the finding the owner named, not others like it. This outcome is not fix now and is not counted in K.
 
 A finding that is a vulnerability in a published version (section 4) has one outcome only: "withheld, handed to the orchestrator".
 
@@ -51,7 +51,7 @@ What may not be deferred, unless the owner accepted the finding (outcome 5):
 - A must-fix finding that was already there before this diff goes to a new or existing issue in the current epic, or, if it is a vulnerability in a published version, to the orchestrator (section 4).
 - Only should-fix and nice-to-have findings may go to the later epic.
 
-Before you open an issue, look for an open issue that already holds the finding (`gh api "repos/OWNER/NAME/issues?state=open&per_page=100&page=1"`, paged as above); if there is one, add to it instead (outcome 2).
+Before you open an issue, look for an open issue that already holds the finding (`gh api "repos/OWNER/NAME/issues?state=open&per_page=100&page=1"`, paged as above; the list also holds pull requests, so skip every entry that has a `pull_request` key); if there is one, add to it instead (outcome 2).
 
 Where the later epic is "none", a finding that would go to it is opened as a new issue with its assignee and labels, and no parent epic and no milestone. Say in the review that it is not yet placed under an epic.
 
@@ -104,7 +104,7 @@ If there are no findings, say so after point 2, and still begin with the marker,
 
 ## 6. If the pull request has already merged
 
-If you were told that the pull request has already merged, review its diff as it merged and post your review as always, on its head commit. Its head branch may be deleted: fetch the head commit itself, `git fetch origin <head.sha> <base.ref>`, then diff as in section 2. Nothing can be fixed in a merged pull request, so a finding that would be fix now is opened as an issue under the current epic instead (its outcome is "opened #<issue> under #<epic>"), and K is 0. Everything else in your triage is unchanged.
+If you were told that the pull request has already merged, review its diff as it merged and post your review as always, on its head commit. Its head branch may be deleted, so fetch it as section 2 says. Nothing can be fixed in a merged pull request, so a finding that would be fix now is opened as an issue under the current epic instead (its outcome is "opened #<issue> under #<epic>"), and K is 0. Everything else in your triage is unchanged.
 
 ## 7. Your answer
 

@@ -27,7 +27,7 @@ Where `DESIGN.md` stands at the repository's root in the commit you build on (th
 
 ## 3. Build
 
-- Work in a worktree of your own, cut from the release branch, and do not switch the branch of the clone you were given: `git fetch origin`, then `git worktree add -B <type>/<issue>-<short-kebab-summary> <a new directory outside the clone> origin/release/vX.Y.Z` (`-B`, because an implementer before you may have left a local branch of that name). The type is one of those in `CONTRIBUTING.md`, such as `feat` or `fix`. Run every command of this brief in that directory, and remove it with `git worktree remove` when your answer is ready.
+- Work in a worktree of your own, cut from the release branch, and do not switch the branch of the clone you were given: `git fetch origin`, then `git worktree add -B <type>/<issue>-<short-kebab-summary> <a new directory outside the clone> origin/release/vX.Y.Z` (`-B`, because an implementer before you may have left a local branch of that name that nothing uses). If a branch of that name is on `origin` (`git ls-remote --heads origin <branch>` prints it) or is checked out in another worktree (`git worktree list` shows it), add `-2` to the summary, or `-3` if that is taken too, and so on. The type is one of those in `CONTRIBUTING.md`, such as `feat` or `fix`. Run every command of this brief in that directory, and remove it with `git worktree remove` when your answer is ready.
 - Work test-first. Each acceptance criterion has a test that failed before your change and passes after it.
 - Keep every invariant in `AGENTS.md`.
 - Run the verification commands `AGENTS.md` names, and see them pass, before every push.
