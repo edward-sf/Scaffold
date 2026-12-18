@@ -155,13 +155,22 @@ class PluginLayout(unittest.TestCase):
             if quoted and value[0] == "'":
                 self.assertNotIn("'", value[1:-1].replace("''", ""), f"{f.relative_to(ROOT)}: a lone ' in quotes")
 
-    GH_PR_OR_ISSUE = re.compile(r"gh pr(?!\s+ready\b)(?=[\s`]|$)|gh issue(?=[\s`]|$)")
+    GH_PR_OR_ISSUE = re.compile(r"gh pr(?![\w-])(?!\s+ready\b)|gh issue(?![\w-])")
 
     def test_the_pattern_for_gh_pr_and_gh_issue_catches_every_form(self):
-        for text in ("gh pr merge 3", "`gh pr`", "use gh pr", "gh issue close 2", "`gh issue`", "a gh issue"):
+        for text in ("gh pr merge 3", "`gh pr`", "use gh pr", "gh issue close 2", "`gh issue`", "a gh issue",
+                     "use gh issue.", "(gh pr)", "gh issue,", "gh pr:"):
             self.assertRegex(text, self.GH_PR_OR_ISSUE, text)
-        for text in ("gh pr ready 3", "`gh pr ready <n> --undo`", "gh api repos/o/n/issues/2", "gh prune"):
+        for text in ("gh pr ready 3", "`gh pr ready <n> --undo`", "gh api repos/o/n/issues/2", "gh prune",
+                     "gh issues", "gh pr-x"):
             self.assertNotRegex(text, self.GH_PR_OR_ISSUE, text)
+
+    def test_a_skill_with_parts_names_the_directory_they_are_in(self):
+        """A part is given to a subagent by its full path, which only `${CLAUDE_SKILL_DIR}` in SKILL.md can give."""
+        skills = [f for f in (ROOT / "plugin/skills").glob("*/SKILL.md") if len(list(f.parent.iterdir())) > 1]
+        self.assertTrue(skills, "no skill with parts under plugin/skills/")
+        for f in skills:
+            self.assertIn("${CLAUDE_SKILL_DIR}/", f.read_text(), f"{f.relative_to(ROOT)} does not name its directory")
 
     def test_the_skills_reach_github_only_through_rest_and_git(self):
         """A cloud session refuses `gh pr` and `gh issue` and allows `gh api`; REST cannot mark a pull request ready,

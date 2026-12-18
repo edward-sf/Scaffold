@@ -33,7 +33,7 @@ Load `ponytail:ponytail-audit` with your Skill tool. If your Skill tool does not
 2. **Add to an existing issue:** comment on that issue with the finding, and the round and commit that found it.
 3. **Open a new issue** under the later epic. (In an audit, a finding that must be dealt with in this release is fix now, outcome 1.)
 4. **Not a problem,** with the reason.
-5. **Accepted by the owner:** only for a finding the owner accepted by name, as recorded in the places you read in section 2, with a pointer to where. An acceptance covers the finding the owner named, not others like it. This outcome is not fix now, is not counted under must fix, and does not keep the round from being clean.
+5. **Accepted by the owner:** only for a finding the owner accepted by name, as recorded in the release record's part "Accepted by the owner", with a pointer to where. Nothing else is an acceptance. An acceptance covers the finding the owner named, not others like it. This outcome is not fix now, is not counted under must fix, and does not keep the round from being clean.
 
 A finding that is a vulnerability in a published version (section 4) has one outcome only: "withheld, handed to the orchestrator".
 

@@ -26,9 +26,9 @@ Run `scaffold-check` with the release branch checked out at its fetched head: `g
 
 ## Pause and resume
 
-- **Pause:** post a comment on the release pull request, or on the task pull request if there is none yet: `gh api --method POST repos/OWNER/NAME/issues/<n>/comments -F body=@<file>`. Its first line is exactly `Leg paused: waiting for the owner.`; then what happened, what is open and what the owner can choose. For a vulnerability it says only that a security matter is with the owner, and names the public issue.
+- **Pause:** post a comment on the release pull request; before it exists, on the task pull request; before that too, on the epic: `gh api --method POST repos/OWNER/NAME/issues/<n>/comments -F body=@<file>`. Its first line is exactly `Leg paused: waiting for the owner.`; then what happened, what is open and what the owner can choose. It never describes a withheld finding: for one, it says only that a security matter is with the owner, and names the public issue.
 - **Resume:** when the owner answers, post a comment the same way whose first line is exactly `Leg resumed: the owner answered.`, then their words, quoted.
-- **A standing pause:** read the comments on the release pull request and on each open task pull request into the release branch. A `Leg paused` comment with no `Leg resumed` comment after it stands. Also read the draft security advisories, `gh api "repos/OWNER/NAME/security-advisories?state=draft&per_page=100"` (this list has no page numbers), and the open issues labelled `bug` whose scope says the details are in a private security advisory. One of this leg with no `Leg resumed` comment that answers it is a standing pause. If the advisories cannot be read, as in a cloud session, go by the comments and the issues.
+- **A standing pause:** read the comments on the release pull request, on each open task pull request into the release branch, and on the epic. A `Leg paused` comment with no `Leg resumed` comment after it stands. Also read the open issues labelled `bug` whose scope says the details are in a private security advisory: one that is not yet under an epic is a standing pause. A draft advisory that no such issue names is one too, where the advisories can be read: `gh api "repos/OWNER/NAME/security-advisories?state=draft&per_page=100"` (this list has no page numbers; a cloud session cannot read it).
 
 ## Branches and pull requests
 
@@ -36,14 +36,20 @@ Run `scaffold-check` with the release branch checked out at its fetched head: `g
 - **Open a pull request:** `gh api --method POST repos/OWNER/NAME/pulls -f title="<title>" -f head=<branch> -f base=<base branch> -F body=@<file>`. Then set its metadata.
 - **Retarget a pull request** to the release branch: `gh api --method PATCH repos/OWNER/NAME/pulls/<n> -f base=release/vX.Y.Z`.
 - **Bring a branch up to date** with its base: `gh api --method PUT repos/OWNER/NAME/pulls/<n>/update-branch`. This makes a commit, so the task needs a new review round on it.
-- **Squash-merge a task pull request:** `gh api --method PUT repos/OWNER/NAME/pulls/<n>/merge -f merge_method=squash -f sha=<head commit>`, where the head commit is the one the latest review was made on. GitHub refuses it if the head has moved since.
+- **Squash-merge a task pull request:** `gh api --method PUT repos/OWNER/NAME/pulls/<n>/merge -f merge_method=squash -f sha=<head commit>`, where the head commit is the one the latest review that carries the marker was made on. GitHub refuses it if the head has moved since.
 - **Run again a job that failed for want of a runner:** find its workflow run with `gh api "repos/OWNER/NAME/actions/runs?head_sha=<sha>&per_page=100&page=1"`, then `gh api --method POST repos/OWNER/NAME/actions/runs/<run id>/rerun-failed-jobs`.
+
+## Split an issue
+
+When an implementer answers that its issue is too large for one pull request: open the further issue under the same epic, with its metadata, and put it under the epic; say in a comment on the first issue what moved to the new one; note the split in the record's Tasks part. Then the task loop carries on in order, the new issue right after the first, and the release preparation still last. This is routine, not a pause.
 
 ## Bring `main` in
 
+If the clone is shallow (`git rev-parse --is-shallow-repository` prints `true`), first run `git fetch --unshallow --tags origin`: the steps below need the history.
+
 When `main` has moved: `git fetch origin`, then `git merge-base --is-ancestor origin/main origin/release/vX.Y.Z` exits 1.
 
-1. Cut the branch from the head of the release branch, in a worktree outside the clone: `git worktree add -b chore/sync-main-vX.Y.Z <directory> origin/release/vX.Y.Z`.
+1. Cut the branch from the head of the release branch, in a worktree outside the clone: `git worktree add -B chore/sync-main-vX.Y.Z <directory> origin/release/vX.Y.Z` (`-B`, because an earlier sync leaves a local branch of that name).
 2. Merge `main` into it: `git -C <directory> merge --no-edit origin/main`. If it stops on a conflict, list the files with `git -C <directory> diff --name-only --diff-filter=U`, run `git -C <directory> merge --abort`, remove the worktree, and pause with that list. Do not resolve the conflict.
 3. Push it: `git -C <directory> push -u origin chore/sync-main-vX.Y.Z`, then `git worktree remove <directory>`.
 4. Open its pull request into `release/vX.Y.Z`, titled `chore(devops): bring main into release/vX.Y.Z`, with a body that says it brings `main` in and names no issue; set the maintainer as assignee, the `area:devops` label and the leg's milestone.

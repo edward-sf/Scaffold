@@ -25,7 +25,7 @@ Load `superpowers:test-driven-development` and `superpowers:verification-before-
 
 ## 3. Build
 
-- Work in a worktree of your own, cut from the release branch, and do not switch the branch of the clone you were given: `git fetch origin`, then `git worktree add -b <type>/<issue>-<short-kebab-summary> <a new directory outside the clone> origin/release/vX.Y.Z`. The type is one of those in `CONTRIBUTING.md`, such as `feat` or `fix`. Run every command of this brief in that directory, and remove it with `git worktree remove` when your answer is ready.
+- Work in a worktree of your own, cut from the release branch, and do not switch the branch of the clone you were given: `git fetch origin`, then `git worktree add -B <type>/<issue>-<short-kebab-summary> <a new directory outside the clone> origin/release/vX.Y.Z` (`-B`, because an implementer before you may have left a local branch of that name). The type is one of those in `CONTRIBUTING.md`, such as `feat` or `fix`. Run every command of this brief in that directory, and remove it with `git worktree remove` when your answer is ready.
 - Work test-first. Each acceptance criterion has a test that failed before your change and passes after it.
 - Keep every invariant in `AGENTS.md`.
 - Run the verification commands `AGENTS.md` names, and see them pass, before every push.
@@ -55,7 +55,7 @@ Then check: `gh api repos/OWNER/NAME/pulls/<n> --jq .base.ref` reads `release/vX
 
 ## A fix round
 
-When you are given a pull request and a review, find the review among the pull request's reviews (`gh api "repos/OWNER/NAME/pulls/<n>/reviews?per_page=100"`; it is the one whose `html_url` is the URL you were given) and fix exactly the findings it marks fix now. Work on the pull request's branch, `head.ref` of `gh api repos/OWNER/NAME/pulls/<n>`, in a worktree of your own: `git fetch origin`, then `git worktree add --detach <a new directory outside the clone> origin/<head.ref>`. Work test-first, run the verification commands, then push with `git push origin HEAD:<head.ref>`, and remove the worktree. Open no new pull request. Do not touch the other findings.
+When you are given a pull request and a review, find the review among the pull request's reviews (`gh api "repos/OWNER/NAME/pulls/<n>/reviews?per_page=100&page=1"`, then `&page=2` and on while a page holds 100; it is the one whose `html_url` is the URL you were given) and fix exactly the findings it marks fix now. Work on the pull request's branch, `head.ref` of `gh api repos/OWNER/NAME/pulls/<n>`, in a worktree of your own: `git fetch origin`, then `git worktree add --detach <a new directory outside the clone> origin/<head.ref>`. Work test-first, run the verification commands, then push with `git push origin HEAD:<head.ref>`, and remove the worktree. Open no new pull request. Do not touch the other findings.
 
 ## A fix for a vulnerability
 
