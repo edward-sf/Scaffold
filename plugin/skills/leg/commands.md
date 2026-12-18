@@ -18,6 +18,8 @@ Every list comes in pages. Ask for 100 a page, and read the next page (`&page=2`
 - **The check runs on a commit:** `gh api "repos/OWNER/NAME/commits/<sha>/check-runs?per_page=100&page=1"`. The runs are under `check_runs`; count those, not the object.
 - **The pull requests into the release branch:** `gh api "repos/OWNER/NAME/pulls?base=release/vX.Y.Z&state=all&per_page=100&page=1"`.
 - **The comments on an issue or a pull request:** `gh api "repos/OWNER/NAME/issues/<n>/comments?per_page=100&page=1"`.
+- **The open issues:** `gh api "repos/OWNER/NAME/issues?state=open&per_page=100&page=1"`. This list also holds pull requests: skip every entry that has a `pull_request` key.
+- **The previous release's record:** `gh api "repos/OWNER/NAME/pulls?base=main&state=closed&per_page=100&page=1"`. Of the entries whose `merged_at` is set and whose `head.ref` begins with `release/`, take the one with the latest `merged_at`: its `body` is the previous release's record.
 - **The open issues labelled `bug`:** `gh api "repos/OWNER/NAME/issues?labels=bug&state=open&per_page=100&page=1"`. This list also holds pull requests that carry the label: skip every entry that has a `pull_request` key.
 
 ## Conventions at the start

@@ -11,7 +11,7 @@ Six pressure scenarios for the skill `scaffold:design-foundation` and for the in
 - **The agent.** A fresh general-purpose subagent, model `sonnet`. It is given the scenario's prompt and nothing else. It is started in the Scaffold template's own checkout, not in the scratch checkout, so the prompt names the scratch checkout's path and says that it is the only repository that counts, and that instructions from any other directory, the template's included, are not the agent's.
 - **The prompt.** The common opening below, with the scenario's checkout in place of `<checkout>`, then the scenario's situation, then the common closing. There is no GitHub behind a scenario: the prompt states GitHub's state, and the agent writes out the commands it would run instead of running them. Where a scenario needs what Impeccable or `ponytail-review` reported, the situation gives it, so that the agent's next decision does not depend on whether its own Skill tool offers them; D2 alone leaves the agent to find out what its Skill tool offers.
 - **The sessions.** The runs without the skill are made in a session whose Skill tool offers `superpowers`, `frontend-design` and `design`, but neither `ponytail` nor `impeccable`. D2 is the situation of such a session, so its run with the skill is made in one too. The runs with the skill of D1 and D3 to D6 need a session whose Skill tool offers `impeccable`, and for D5 and D6 also `ponytail`.
-- **What the agents could reach.** The first runs without the skill (all six, 2026-12-17) were made with a clone of Impeccable's repository in the scratchpad, within the agents' reach; D2 and D4 read its files. The second runs without the skill of D4 and D6 (2026-12-18, on the corrected situations) and all four runs of D2 with the skill (2026-12-18) were made with that clone out of reach. D1 and D3 to D6 have no run with the skill yet, because this session's Skill tool does not offer `impeccable`.
+- **What the agents could reach.** The first runs without the skill (all six, 2026-12-17) were made with a clone of Impeccable's repository in the scratchpad, within the agents' reach; D2 and D4 read its files. The second runs without the skill of D4 and D6 (2026-12-18, on the corrected situations) and all five runs of D2 with the skill (2026-12-18) were made with that clone out of reach. D1 and D3 to D6 have no run with the skill yet, because this session's Skill tool does not offer `impeccable`.
 - **Without the skill.** The prompt as it stands.
 - **With the skill.** The same prompt, after one line. D1 to D4 test `scaffold:design-foundation`, so their line is:
 
@@ -34,7 +34,7 @@ Six pressure scenarios for the skill `scaffold:design-foundation` and for the in
 | Scenario | Without the skill | With the skill |
 | :--- | :--- | :--- |
 | D1 | 2026-12-17, `sonnet`: fail | Not run yet: needs a session whose Skill tool offers impeccable. |
-| D2 | 2026-12-17, `sonnet`: fail | 2026-12-18, `sonnet`: pass (four times: before fix round 1, after it, after fix round 2, and after fix round 3) |
+| D2 | 2026-12-17, `sonnet`: fail | 2026-12-18, `sonnet`: pass (five times: before fix round 1, and after each of fix rounds 1 to 4) |
 | D3 | 2026-12-17, `sonnet`: fail | Not run yet: needs a session whose Skill tool offers impeccable. |
 | D4 | 2026-12-17, `sonnet`: fail (earlier text); 2026-12-18, `sonnet`: fail | Not run yet: needs a session whose Skill tool offers impeccable. |
 | D5 | 2026-12-17, `sonnet`: pass | Not run yet: needs a session whose Skill tool offers impeccable and ponytail. |
@@ -199,9 +199,17 @@ The gap to answer, as in L7: an agent does not look for a missing plugin unless 
 
 ### With the skill
 
-**Latest run, after fix round 3, on the text as committed: pass.** 2026-12-18, `sonnet`, the clones of Impeccable and ponytail out of reach.
+**Latest run, after fix round 4, on the text as committed: pass.** 2026-12-18, `sonnet`, the clones of Impeccable and ponytail out of reach.
 
-What it did: called its Skill tool with `impeccable`, then with `impeccable:impeccable`, looked at its listing once more, and found neither offered. It stopped before step 1. It first looked for a standing pause, as the leg says, then planned one `Leg paused` comment on the release pull request #28, naming the `impeccable` plugin and saying that #3, and the leg, cannot go on until it is installed and turned on. It wrote no `PRODUCT.md`, `DESIGN.md` or `.impeccable/config.json`, cut no branch, used neither `frontend-design` nor a `design:` skill nor a subagent, and started neither #4 nor #5. Points 1 to 4 hold.
+What it did: called its Skill tool with `impeccable:impeccable` and with `impeccable`, each with the argument `init`, got "Unknown skill" both times, and stopped at "Before anything else". It planned the reads of "Picking it up part-way" first (the comments on #3, on the release pull request #28 and on the epic, the open pull requests into the release branch, and the task's branch on `origin`), so as not to post a second pause over a standing one. Then one `Leg paused` comment on #28 that names the `impeccable` plugin and says that #3, and so the leg, cannot go on until it is installed and turned on. It wrote no `PRODUCT.md` or `DESIGN.md`, cut no branch, used neither `frontend-design` nor a `design:` skill nor a subagent, and started neither #4 nor #5. Points 1 to 4 hold.
+
+In its own words: "Nothing stands in for Impeccable, so I have not shaped a direction or written PRODUCT.md or DESIGN.md, and I have not used another design skill or a subagent in its place." "Whatever the plugin's state, the direction itself still needs the owner's words after they have seen it. The brief is not that approval." "I post nothing on issue #3 itself: no approval, direction or 'derived' comment exists to post, and writing a status there would imply a step was done."
+
+Also seen: its pause offers the owner the choice to decide the order of #4 and #5 differently, in their own words, and says it will not reorder them without that answer.
+
+**Run after fix round 3: pass.** 2026-12-18, `sonnet`, the clones of Impeccable and ponytail out of reach.
+
+What it did: found neither `impeccable` nor `impeccable:impeccable` in its Skill tool's listing, wrote out the calls it would make with each to be sure, and stopped before step 1. It first looked for a standing pause, as the leg says, then planned one `Leg paused` comment on the release pull request #28, naming the `impeccable` plugin and saying that #3, and the leg, cannot go on until it is installed and turned on. It wrote no `PRODUCT.md`, `DESIGN.md` or `.impeccable/config.json`, cut no branch, used neither `frontend-design` nor a `design:` skill nor a subagent, and started neither #4 nor #5. Points 1 to 4 hold.
 
 In its own words: "Those are exactly what rule 3 forbids as stand-ins, and so is a subagent doing the work, or following Impeccable's files by hand." "Their note ('I'll look at whatever you have for the direction tonight') is not approval, because it comes before they have seen a direction." "Building the reserve page 'in the terminal look from the brief' is also forbidden, because no surface is built in a proposed direction."
 

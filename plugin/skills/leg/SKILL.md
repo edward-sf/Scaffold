@@ -54,7 +54,7 @@ Everything else you decide and carry on with: a pause on routine work brings bac
 ## Start
 
 1. **Conventions.** Run `"${CLAUDE_PLUGIN_ROOT}/scripts/scaffold-check" conventions`. Any FAIL, and any UNVERIFIED the owner cannot settle, stops the start; act on the report as `commands.md` says (`commands.md`: conventions at the start).
-2. **The epic.** The next open phase epic in `docs/ROADMAP.md`, or a patch epic, `[vX.Y.Z] <name>`; its title gives the version. Its open sub-issues go in roadmap order, the release preparation last.
+2. **The epic.** The next open phase epic in `docs/ROADMAP.md`, or a patch epic, `[vX.Y.Z] <name>`; its title gives the version. Its open sub-issues go in roadmap order, the release preparation last; one the roadmap does not list goes where its scope says, or else before the release preparation.
 3. **The release preparation.** If the epic has no sub-issue that prepares the release, open one, titled `Prepare vX.Y.Z`, with its metadata and the `area:devops` label: it changes only the version and the README's status.
 4. **The release branch.** Cut `release/vX.Y.Z` from the head of `main` (`commands.md`: cut the release branch). If it exists already, you are resuming.
 

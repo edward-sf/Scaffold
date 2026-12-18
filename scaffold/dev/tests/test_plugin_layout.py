@@ -147,17 +147,21 @@ class PluginLayout(unittest.TestCase):
                        "its scan mode", "**Picking it up part-way.**", "never cut it again from the release branch",
                        "do not run `document`", "that is a pause, posted as `scaffold:leg` posts one",
                        "dispatch no second implementer", "and do not post the gate's question a second time",
-                       "with the whole direction as you show it", "do not run `init` again"):
+                       "with the whole direction as you show it", "do not run `init` again",
+                       "has a `Leg resumed` comment after it and the sub-issue has no approval comment",
+                       "where the sub-issue already has step 5's comment on what the foundation set",
+                       "which reviews and audits will not ask to change before then"):
             self.assertIn(phrase, flat, phrase)
         task = " ".join((foundation / "foundation-task.md").read_text().split())
         for phrase in ("Never add to or change `.impeccable/critique/ignore.md`", "links to the direction they approved",
                        "into the root `PRODUCT.md`", "## The rebuild, only where the owner chose a new look over pages "
-                       "that already ship", "`DESIGN.md`'s `## Layout` section", "which this task does not touch",
+                       "that already ship", "`DESIGN.md`'s `## Layout` section", "keep that surface looking as it did",
                        "do not ask them to confirm it again"):
             self.assertIn(phrase, task, phrase)
         rebuilds = " ".join((foundation / "rebuilds.md").read_text().split()) if (foundation / "rebuilds.md").is_file() else ""
         for phrase in ("`Rebuild <surface> in the approved design`", "This rebuild is taken before any other task that "
-                       "changes <surface>.", "open only those that are missing"):
+                       "changes <surface>.", "open only those that are missing",
+                       "Opened on the owner's choice of a new look at the design foundation's gate"):
             self.assertIn(phrase, rebuilds, phrase)
         tests = (ROOT / "scaffold/dev/skill-tests/design-foundation.md").read_text()
         for n in range(1, 7):
@@ -176,6 +180,9 @@ class PluginLayout(unittest.TestCase):
         brief = (leg / "implementer-brief.md").read_text()
         commands = (leg / "commands.md").read_text()
         self.assertIn("## Conventions at the start", commands)
+        for phrase in ("**The previous release's record:**", "**The open issues:**"):
+            self.assertIn(phrase, commands, f"commands.md: {phrase}")
+        self.assertIn("one the roadmap does not list goes where its scope says", skill)
         for phrase in ("`DESIGN.md`", "`impeccable`", "`polish`", "`overdrive`", off, ignore,
                        "Do not change `DESIGN.md` unless your issue is about the design system",
                        "unless your issue quotes the owner's acceptance",
@@ -184,13 +191,15 @@ class PluginLayout(unittest.TestCase):
         for part in ("reviewer-prompt.md", "auditor-prompt.md"):
             text = " ".join((leg / part).read_text().split())
             for phrase in ("`DESIGN.md`", "`critique`", "`audit`", "P0", "P1", "single-context", off, ignore,
-                           "is itself a must-fix finding", "Save no report", "Impeccable's service"):
+                           "is itself a must-fix finding", "Save no report", "Impeccable's service",
+                           "One acceptance is read from GitHub", "It covers no other finding on the surface"):
                 self.assertIn(phrase, text, f"{part}: {phrase}")
         record = " ".join((leg / "release-record.md").read_text().split())
         for phrase in ("11. **Interface:** only where `DESIGN.md` stands at the root of the release branch's head "
                        "commit.", "workflow artifact", "heuristic score", "the previous release record", ignore,
                        "Impeccable's service", "not yet required", "before the audit's clean round",
-                       "a new look over pages that already ship", "names a rebuild issue that is still open"):
+                       "keeps its previous look until #<rebuild issue>, by the owner's choice",
+                       "nothing is copied from an earlier record", "(`commands.md`: the previous release's record)"):
             self.assertIn(phrase, record, phrase)
         review = " ".join((leg / "reviewer-prompt.md").read_text().split())
         self.assertIn("A change to `DESIGN.md` in a pull request whose issue is not about the design system is a "
@@ -205,13 +214,14 @@ class PluginLayout(unittest.TestCase):
             for variable in ("${CLAUDE_PLUGIN_ROOT}", "${CLAUDE_SKILL_DIR}"):
                 self.assertNotIn(variable, f.read_text(), f"{f.relative_to(ROOT)} names {variable}")
 
-    def test_the_leg_skill_stays_under_its_size_once_its_paths_are_filled_in(self):
-        """SKILL.md is read mid-leg, often after a context summary, so it must survive one whole. Claude Code fills in
-        both variables with real paths; a cloud session's install path is about 120 characters."""
-        skill = (ROOT / "plugin/skills/leg/SKILL.md").read_text()
+    def test_every_skill_stays_under_its_size_once_its_paths_are_filled_in(self):
+        """A SKILL.md is read mid-task, often after a context summary, so it must survive one whole. Claude Code fills
+        in both variables with real paths; a cloud session's install path is about 120 characters."""
         path = "/" + "p" * 119
-        filled = skill.replace("${CLAUDE_SKILL_DIR}", path).replace("${CLAUDE_PLUGIN_ROOT}", path)
-        self.assertLess(len(filled.encode()), 20_000)
+        for name in ("leg", "release", "design-foundation"):
+            skill = (ROOT / f"plugin/skills/{name}/SKILL.md").read_text()
+            filled = skill.replace("${CLAUDE_SKILL_DIR}", path).replace("${CLAUDE_PLUGIN_ROOT}", path)
+            self.assertLess(len(filled.encode()), 20_000, name)
 
     def test_every_skill_has_a_frontmatter_a_strict_yaml_parser_reads(self):
         """A plain YAML value may not hold `: ` or ` #`; Claude Code reads one anyway, a strict parser does not."""
