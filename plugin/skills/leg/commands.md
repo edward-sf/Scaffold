@@ -26,7 +26,7 @@ Every list comes in pages. Ask for 100 a page, and read the next page (`&page=2`
 
 When `scaffold-check conventions` runs at the start of a leg (its full path is in `SKILL.md`), act on its report:
 
-- Any FAIL: do not start. Show the owner the report and point to `scaffold:adopt`, still to come (for `C-VERSION`, the repository needs adopting to conventions version 2).
+- Any FAIL: do not start. Show the owner the report and say that bringing an existing repository to the conventions is a later stage of the plugin that is not built yet (for `C-VERSION`, the repository needs bringing to conventions version 2).
 - `C-RULESET-MAIN` or `C-RULESET-RELEASE` UNVERIFIED because a private repository has no such ruleset: ask the owner, once, whether GitHub offers it rulesets. If it does, stop as for a FAIL. If not, the leg runs by convention: merge only once you have read that the tier's checks all succeeded, and the record's Checks part says no ruleset enforced the tiers.
 - Either UNVERIFIED because GitHub hid the ruleset's bypass list from this credential: ask the owner, once, whether it is empty. If so, carry on; the record's Checks part says the bypass list was confirmed by the owner and not read. If not, stop as for a FAIL.
 - Anything else UNVERIFIED: tell the owner what could not be read, and stop.

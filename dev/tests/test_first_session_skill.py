@@ -193,7 +193,7 @@ class Readmes(unittest.TestCase):
         documents = [ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "dev/README.md", ROOT / "dev/skill-tests/tooling/README.md",
                      *(ROOT / "plugin/skills").rglob("*.md"), *(ROOT / "plugin/specs").glob("*.md")]
         for f in documents:
-            for gone in (*moved, "PLAYBOOK", "the playbook"):
+            for gone in (*moved, "PLAYBOOK", "the playbook", "test_playbook"):
                 self.assertNotIn(gone, f.read_text(), f"{f.relative_to(ROOT)}: {gone}")
         # The scenario files and the hand-off note keep the records of past runs, which say what was then true; only
         # the parts that say where things are must name the paths as they are now.
@@ -210,12 +210,18 @@ class Readmes(unittest.TestCase):
                        "extraKnownMarketplaces", "claude --plugin-dir ./plugin", "Python 3.11",
                        "written but not yet proven", "has not yet been installed from this repository",
                        "has not yet run a release from start to finish",
-                       "until the branch that adds it is merged",
+                       "Until the branch that adds it is merged",
                        "edward-sf/scaffold-template", "does not need the plugin, and the plugin does not need the template",
                        "[`dev/README.md`](dev/README.md)"]:
             self.assertIn(phrase, text, phrase)
         self.assertLess(text.index("`scaffold:first-session`"), text.index("`scaffold:leg`"))
         self.assertIn("`scaffold:adopt`", text)
+        for phrase in ["any step its credential is refused for", "a new repository that holds only a README",
+                       "/plugin marketplace add edward-sf/Scaffold` and `/plugin install scaffold@scaffold` commands work only once",
+                       "The first session's tool has been run end to end against a fake GitHub"]:
+            self.assertIn(phrase, text, phrase)
+        self.assertEqual(text.count("claude --plugin-dir ./plugin"), 1)
+        self.assertNotIn("has been rehearsed", text)
         self.assertNotIn("is still to come", text)
         self.assertNotIn("`scaffold:adopt`, which will", text)
         for checkpoint in ["confirm its playback of your brief", "approve the direction (Gate 1)",
@@ -268,7 +274,7 @@ class Readmes(unittest.TestCase):
     def test_the_dev_readme_lists_what_is_owed_before_the_branch_reaches_main(self):
         dev = (ROOT / "dev/README.md").read_text()
         owed = " ".join(dev.split("## Owed before this branch reaches `main`\n")[1].split("\n## ")[0].split())
-        for phrase in ["`plans/2026-12-17-scaffold-plugin-handoff/`", "L1", "L9", "D1", "D6", "`ponytail`",
+        for phrase in ["`dev/plans/2026-12-17-scaffold-plugin-handoff/`", "L1", "L9", "D1", "D6", "`ponytail`",
                        "`impeccable`", "rehearsal", "final review", "`scaffold:first-session`",
                        "The owner's word on the decisions made while building"]:
             self.assertIn(phrase, owed, phrase)

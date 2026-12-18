@@ -82,6 +82,21 @@ class PluginLayout(unittest.TestCase):
         self.assertIn("`claude-plugins-official`", line)
         self.assertNotIn("superpowers-marketplace", text)
 
+    def test_the_descriptions_a_user_sees_on_install_name_what_the_plugin_does_now(self):
+        market = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())
+        plugin = json.loads((ROOT / "plugin/.claude-plugin/plugin.json").read_text())
+        for description in (market["plugins"][0]["description"], plugin["description"]):
+            for phrase in ("first session", "release leg", "after the owner's merge", "design foundation"):
+                self.assertIn(phrase, description, description)
+            self.assertNotIn("made from the Scaffold template", description)
+
+    def test_no_skill_points_to_a_skill_that_is_not_planned(self):
+        commands = (ROOT / "plugin/skills/leg/commands.md").read_text()
+        self.assertIn("a later stage of the plugin that is not built yet", commands)
+        self.assertIn("bringing to conventions version 2", commands)
+        for f in (ROOT / "plugin/skills").rglob("*.md"):
+            self.assertNotIn("scaffold:adopt", f.read_text(), f.name)
+
     def test_the_leg_skill_and_its_parts(self):
         leg = ROOT / "plugin/skills/leg"
         skill = (leg / "SKILL.md").read_text()

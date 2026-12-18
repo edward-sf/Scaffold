@@ -2,7 +2,7 @@
 
 Scaffold is a Claude Code plugin, `scaffold`, for starting a software project from a clear, well-founded direction and then running its releases. Its first session turns your brief idea into a researched stack decision, a roadmap to `v1.0.0` and the project's documents, carried by one docs pull request for you to review and merge, and it sets up the repository on GitHub before opening that pull request, with issues mirroring the roadmap, branch protection and security scanning. Its other skills run each release after that, and lay the design foundation of a product with a user interface.
 
-> **Status:** the plugin is written but not yet proven. The first session has been rehearsed against a fake GitHub and not yet run against live GitHub. Most of the scenarios of the release-leg and design-foundation skills are still to be run with the plugins those skills depend on. The plugin has not yet been installed from this repository, and it has not yet run a release from start to finish. It is run from a clone with `claude --plugin-dir ./plugin` until the branch that adds it is merged, as "Install" below describes. [`dev/README.md`](dev/README.md) lists what is still owed.
+> **Status:** the plugin is written but not yet proven. The first session's tool has been run end to end against a fake GitHub, and the skill `scaffold:first-session` has been run on six separate scenarios; neither has been run against live GitHub. Most of the scenarios of the release-leg and design-foundation skills are still to be run with the plugins those skills depend on. The plugin has not yet been installed from this repository, and it has not yet run a release from start to finish. Until the branch that adds it is merged, it is run from a clone, as "Install" below describes. [`dev/README.md`](dev/README.md) lists what is still owed.
 
 ## What it offers
 
@@ -15,7 +15,7 @@ The plugin works in a repository whose `AGENTS.md` holds the line `Workflow conv
 
 `scaffold:adopt`, a skill to bring an existing project to these conventions, is no longer planned as a separate skill. That work is a later stage, built on the first session's machinery.
 
-You start the first session by asking an agent for it, for example "I want to make a habit tracking app" or "run the first session", in a new project's repository. The agent asks only what your brief leaves open, then waits for you at four points: to confirm its playback of your brief, to approve the direction (Gate 1), to approve the roadmap (Gate 2), and, at the end, until you say you are satisfied with the pull request, before it removes the first session's own state and hands the pull request to you to merge. Approving the roadmap (Gate 2) is what authorises the agent to create the issues and change the repository's settings, and issues cannot be deleted through the API, so any made from a roadmap you later change stay for you to close. The agent hands you any step its credential is refused, with the command to run or the settings page to visit.
+You start the first session by asking an agent for it, for example "I want to make a habit tracking app" or "run the first session", in a new project's repository. The agent asks only what your brief leaves open, then waits for you at four points: to confirm its playback of your brief, to approve the direction (Gate 1), to approve the roadmap (Gate 2), and, at the end, until you say you are satisfied with the pull request, before it removes the first session's own state and hands the pull request to you to merge. Approving the roadmap (Gate 2) is what authorises the agent to create the issues and change the repository's settings, and issues cannot be deleted through the API, so any made from a roadmap you later change stay for you to close. The agent hands you any step its credential is refused for, with the command to run or the settings page to visit.
 
 ## What the first session delivers
 
@@ -70,7 +70,7 @@ Claude Code installs them with this plugin. The `scaffold` marketplace lists tho
 
 ## Install
 
-**For local sessions,** in a Claude Code session:
+**For local sessions,** run these in a Claude Code session. The `/plugin marketplace add edward-sf/Scaffold` and `/plugin install scaffold@scaffold` commands work only once the branch that adds the plugin is merged to `main`; until then the clone route below is the one that works.
 
 ```
 /plugin marketplace add edward-sf/Scaffold
@@ -81,11 +81,11 @@ Then run `/reload-plugins`, or start a new session.
 
 **To try the plugin from a clone** of this repository without installing it, start Claude Code there with `claude --plugin-dir ./plugin`. Until the branch that adds the plugin is merged, this is how to run it. The plugin loads only if its three dependencies are installed and enabled, or are also passed with their own `--plugin-dir` flag.
 
-**For cloud sessions,** cloud sessions load the plugins turned on for your Claude account. Turn on `scaffold`, `superpowers`, `ponytail` and `impeccable` there, at claude.ai/customize/plugins; add the marketplace of any of them that is not listed there, `edward-sf/Scaffold` for `scaffold`. A dependency counts as met when it is also turned on for your account, or installed from its marketplace. Cloud sessions do not add the marketplaces a repository lists in `extraKnownMarketplaces`, so a repository setting does not install the plugin there.
+**For cloud sessions,** the plugins turned on for your Claude account are loaded, and the route works only once the branch that adds the plugin is merged to `main`; until then use the clone route above. Turn on `scaffold`, `superpowers`, `ponytail` and `impeccable` there, at claude.ai/customize/plugins; add the marketplace of any of them that is not listed there, `edward-sf/Scaffold` for `scaffold`. A dependency counts as met when it is also turned on for your account, or installed from its marketplace. Cloud sessions do not add the marketplaces a repository lists in `extraKnownMarketplaces`, so a repository setting does not install the plugin there.
 
 ## The template
 
-A separate repository, [`edward-sf/scaffold-template`](https://github.com/edward-sf/scaffold-template), holds the files every project keeps: the baseline checks and settings that are the same in every project. A project may be started from it or from an empty repository, and `scaffold:first-session` installs whatever is missing. The template does not need the plugin, and the plugin does not need the template.
+A separate repository, [`edward-sf/scaffold-template`](https://github.com/edward-sf/scaffold-template), holds the files every project keeps: the baseline checks and settings that are the same in every project. A project may be started from it or from a new repository that holds only a README, and `scaffold:first-session` installs whatever is missing. The template does not need the plugin, and the plugin does not need the template.
 
 ## Working on the plugin
 

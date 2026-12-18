@@ -98,6 +98,7 @@ class WorkflowFiles(unittest.TestCase):
         tests = (WF / "tests.yml").read_text()
         self.assertEqual(job_ifs(tests, "tool-tests"), [])           # no condition on the repository being a template
         self.assertEqual(block_keys(tests, "on"), ["pull_request"])
+        self.assertNotIn("branches", tests)                          # every pull request, whatever its base
         self.assertIn("    name: Tool tests", tests)
         self.assertIn("run: dev/run-tests", tests)
         self.assertEqual(sorted(f.name for f in WF.glob("*.yml")),
