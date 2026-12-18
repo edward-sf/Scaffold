@@ -1,4 +1,4 @@
-"""The deliverables of the first session, in report order. scaffold/DELIVERABLES.md lists the same IDs."""
+"""The deliverables of the first session, in report order. plugin/specs/DELIVERABLES.md lists the same IDs."""
 
 from dataclasses import dataclass
 

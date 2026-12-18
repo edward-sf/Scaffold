@@ -16,7 +16,7 @@ You write it in Stage 3, together with the ADR, from the confirmed playback in `
 6. **System architecture and data model, with a diagram where it helps.** Show the components, what each owns and how data moves between them, then the main entities, their relationships, and the constraints that enforce the guarantees. It must agree with the ADR's decision, so write the two documents side by side.
 7. **Explicit non-goals for `v1.0.0`.** Things a reader would otherwise assume are in scope, each stated plainly. Include the non-goals from the confirmed playback.
 
-Do not link to anything under `scaffold/`, because `finish` removes that directory before the pull request merges.
+Do not link to anything under `scaffold/session/`, because `finish` removes it before the pull request merges.
 
 ## The bar
 

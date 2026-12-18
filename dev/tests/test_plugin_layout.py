@@ -165,6 +165,24 @@ class PluginLayout(unittest.TestCase):
         for n in range(1, 7):
             self.assertRegex(tests, rf"(?m)^## D{n}\b")
 
+    def test_the_first_session_skill(self):
+        skill = ROOT / "plugin/skills/first-session"
+        text = " ".join((skill / "SKILL.md").read_text().split())
+        self.assertFalse((ROOT / "plugin/specs/PLAYBOOK.md").exists())
+        self.assertRegex((skill / "SKILL.md").read_text(), r"(?m)^name: first-session$")
+        for phrase in ('"${CLAUDE_PLUGIN_ROOT}/scripts/scaffold-first-session"', "${CLAUDE_SKILL_DIR}/",
+                       "scaffold/session/", "one commit on `main`", "--format markdown"):
+            self.assertIn(phrase, text, phrase)
+        whole = " ".join(f.read_text() for f in sorted(skill.glob("*.md")))
+        for stage in range(9):
+            self.assertIn(f"Stage {stage}", whole)
+        for gone in ("scaffold/PLAYBOOK.md", "scaffold/first-session ", "scaffold:template-readme", "first-session.yml",
+                     "removes `scaffold/dev/`"):
+            self.assertNotIn(gone, whole, gone)
+        tests = (ROOT / "dev/skill-tests/first-session.md").read_text()
+        for n in range(1, 7):
+            self.assertRegex(tests, rf"(?m)^## S{n}\b")
+
     def test_the_leg_runs_the_interface_loop_where_design_md_stands(self):
         leg = ROOT / "plugin/skills/leg"
         skill = " ".join((leg / "SKILL.md").read_text().split())
@@ -233,10 +251,11 @@ class PluginLayout(unittest.TestCase):
         """A SKILL.md is read mid-task, often after a context summary, so it must survive one whole. Claude Code fills
         in both variables with real paths; a cloud session's install path is about 120 characters."""
         path = "/" + "p" * 119
-        for name in ("leg", "release", "design-foundation"):
-            skill = (ROOT / f"plugin/skills/{name}/SKILL.md").read_text()
-            filled = skill.replace("${CLAUDE_SKILL_DIR}", path).replace("${CLAUDE_PLUGIN_ROOT}", path)
-            self.assertLess(len(filled.encode()), 20_000, name)
+        skills = sorted((ROOT / "plugin/skills").glob("*/SKILL.md"))
+        self.assertEqual([f.parent.name for f in skills], ["design-foundation", "first-session", "leg", "release"])
+        for f in skills:
+            filled = f.read_text().replace("${CLAUDE_SKILL_DIR}", path).replace("${CLAUDE_PLUGIN_ROOT}", path)
+            self.assertLess(len(filled.encode()), 20_000, f.parent.name)
 
     def test_every_skill_has_a_frontmatter_a_strict_yaml_parser_reads(self):
         """A plain YAML value may not hold `: ` or ` #`; Claude Code reads one anyway, a strict parser does not."""

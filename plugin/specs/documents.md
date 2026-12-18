@@ -22,7 +22,7 @@ Each place marked with a line such as `<!-- scaffold:write documents.md#security
 
 `CONTRIBUTING.md` already states, in its fixed text, the rules that `AGENTS.md` repeats: one milestone, one epic per phase, sub-issues under epics. Each release is built on its release branch, `release/vX.Y.Z`, cut from the head of `main`; its release pull request targets `main`. The one other pull request into `main` is the first session's own, from `docs/first-session`, and dependency bots' branches are exempt from the base-branch rule. Each sub-issue owns one task branch, named `<type>/<issue-number>-<short-kebab-summary>`, cut from the release branch and targeting it, and no branch carries work for two issues. Preparing a release is an ordinary sub-issue on a `chore/` branch. Each task pull request addresses exactly one sub-issue: the pull request that completes it uses `Closes #<number>`, and when a sub-issue needs a second pull request, the earlier one uses `Refs #<number>`. A branch without an issue number is only for a small maintenance or documentation change that has no sub-issue; its pull request closes no issue and targets the release branch like any other. Everything you write here follows these rules, examples included.
 
-Do not link to anything under `scaffold/` from any of these files, because `finish` removes that directory.
+Do not link to anything under `scaffold/session/` from any of these files, because `finish` removes it.
 
 ## The bar
 
@@ -40,7 +40,7 @@ Do not link to anything under `scaffold/` from any of these files, because `fini
 
 ## README
 
-**Where it goes.** `README.md` at the root, replacing what is there. If the file begins with `<!-- scaffold:template-readme -->`, it is Scaffold's own README: none of it stays, and that first line is itself a marker. If it was the owner's seed README, its words are already kept in `scaffold/session/brief.md`, so replace it too.
+**Where it goes.** `README.md` at the root, replacing what is there. Whether it was the template's README or the owner's seed README, replace it: the owner's words are already kept in `scaffold/session/brief.md`.
 
 **Required content.**
 
@@ -258,7 +258,7 @@ A change that breaks any of these waits for the next major version and is marked
 
 **Required content.** One or two sentences saying what the product holds or does that makes security matter, drawn from `docs/PRODUCT.md`, so a reporter knows what is at stake.
 
-After `apply`, run `scaffold/first-session check`. If it reports a feature as not available on this repository, add a sentence that names the feature and says what covers the gap. On a private repository on the GitHub Free plan, that can be the `Protect main` ruleset and the `Protect release branches` ruleset, secret scanning with push protection, and code scanning; `CONTRIBUTING.md` points here for any protection GitHub does not offer. Private vulnerability reporting is not available on any private repository; then the fixed text's other route, contacting the maintainer directly, is the only one, so say how to reach the maintainer privately. Ask the owner which contact to give; never invent one.
+After `apply`, run `scaffold-first-session check`. If it reports a feature as not available on this repository, add a sentence that names the feature and says what covers the gap. On a private repository on the GitHub Free plan, that can be the `Protect main` ruleset and the `Protect release branches` ruleset, secret scanning with push protection, and code scanning; `CONTRIBUTING.md` points here for any protection GitHub does not offer. Private vulnerability reporting is not available on any private repository; then the fixed text's other route, contacting the maintainer directly, is the only one, so say how to reach the maintainer privately. Ask the owner which contact to give; never invent one.
 
 **The bar.** The intro is specific to this product and states every gap the check reported.
 

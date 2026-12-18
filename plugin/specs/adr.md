@@ -81,7 +81,7 @@ When `docs/PRODUCT.md` and the ADR are written, challenged, committed and pushed
 Then stop. Nothing later is written until the owner approves, because the roadmap, the agent guide and the GitHub issues all assume this direction. If the owner asks for changes, make them and present the changed parts again. When the owner approves, record their words exactly as they gave them:
 
 ```
-scaffold/first-session record gate 1 --text "<the owner's words>"
+scaffold-first-session record gate 1 --text "<the owner's words>"
 ```
 
 Set the ADR's status to `Accepted`, then commit and push it with the session state. Record only an approval the owner actually gave, in their words: the record is your statement of what they said, and the check counts it as the approval.

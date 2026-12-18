@@ -153,8 +153,8 @@ A file that is not valid TOML is reported as a single problem, because nothing a
 
 ### Preview, then Gate 2
 
-1. Run `scaffold/first-session render`. It validates the manifest and writes `docs/ROADMAP.md` from it. Before `apply` there are no issue numbers, so the preview has no issue links; it gets them when you run `render` again after `apply`. `render` also writes `.github/CODEOWNERS` and the rendered issue templates, and installs `CONTRIBUTING.md`, `SECURITY.md` and `.github/PULL_REQUEST_TEMPLATE.md` where they do not exist yet; you write their marked places in Stage 5.
-2. Run `scaffold/first-session plan`. It prints one line for each thing `apply` would create or change on GitHub: the labels, the milestone, each epic and sub-issue, the sub-issue links, the `Protect main` and `Protect release branches` rulesets, and the merge and security settings. It changes nothing on GitHub.
+1. Run `scaffold-first-session render`. It validates the manifest and writes `docs/ROADMAP.md` from it. Before `apply` there are no issue numbers, so the preview has no issue links; it gets them when you run `render` again after `apply`. `render` also writes `.github/CODEOWNERS` and the rendered issue templates, and installs `CONTRIBUTING.md`, `SECURITY.md` and `.github/PULL_REQUEST_TEMPLATE.md` where they do not exist yet; you write their marked places in Stage 5.
+2. Run `scaffold-first-session plan`. It prints one line for each thing `apply` would create or change on GitHub: the labels, the milestone, each epic and sub-issue, the sub-issue links, the `Protect main` and `Protect release branches` rulesets, and the merge and security settings. It changes nothing on GitHub.
 3. Commit and push the manifest and the preview, then present Gate 2 to the owner:
    - the phases, each with its goal, sub-issues and exit criteria, or a pointer to the pushed `docs/ROADMAP.md`;
    - what `apply` will do, counted from the output of `plan`: how many issues (epics and sub-issues), how many labels, the milestone, the two rulesets, and which repository settings change;
@@ -162,7 +162,7 @@ A file that is not valid TOML is reported as a single problem, because nothing a
 4. Then stop until the owner approves. If they ask for changes, edit the manifest, run `render` and `plan` again, and present what changed. When the owner approves, record their words exactly as they gave them, then commit and push:
 
 ```
-scaffold/first-session record gate 2 --text "<the owner's words>"
+scaffold-first-session record gate 2 --text "<the owner's words>"
 ```
 
 `apply` refuses to run without this record. The record is your statement of what the owner said, so record only an approval they actually gave, in their words.
@@ -179,7 +179,7 @@ Never edit `docs/ROADMAP.md` by hand: change the manifest and run `render`. If t
 - Every sub-issue meets the sub-issue rules, and none needs more than two focused pull requests.
 - The final phase carries a release checklist that could be ticked on release day.
 - The horizons hold what the product model defers.
-- `scaffold/first-session plan` exits 0.
+- `scaffold-first-session plan` exits 0.
 
 ## What the check looks for
 

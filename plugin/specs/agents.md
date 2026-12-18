@@ -10,11 +10,11 @@ You write all three in Stage 5, from `docs/PRODUCT.md`, the ADR, the roadmap and
 
 ### AGENTS.md
 
-Keep the banner. `AGENTS.md` starts with a block between `<!-- scaffold:banner -->` and `<!-- scaffold:banner-end -->` saying that the first session is pending. Leave that block exactly as it is, at the top of the file, and write the guide below it. Until the first session ends, any agent that opens the repository has to learn from the banner that the playbook comes first. `finish` removes the banner in the same commit that removes Scaffold, and the check reads the file without it.
+Keep the banner. `AGENTS.md` starts with a block between `<!-- scaffold:banner -->` and `<!-- scaffold:banner-end -->` saying that the first session is pending. Leave that block exactly as it is, at the top of the file, and write the guide below it. Until the first session ends, any agent that opens the repository has to learn from the banner that a first session is under way and that the `scaffold:first-session` skill comes first. `finish` removes the banner in the same commit that removes `scaffold/session/`, and the check reads the file without it.
 
 Below the banner, write:
 
-1. **A statement that this file is canonical for every agent,** followed by pointers to the other documents: `docs/PRODUCT.md`, `docs/ROADMAP.md`, the ADR under `docs/adr/`, `CONTRIBUTING.md` and `SECURITY.md`. Agents start here, so this is where they learn where everything else is. Do not point to anything under `scaffold/`, because `finish` removes it.
+1. **A statement that this file is canonical for every agent,** followed by pointers to the other documents: `docs/PRODUCT.md`, `docs/ROADMAP.md`, the ADR under `docs/adr/`, `CONTRIBUTING.md` and `SECURITY.md`. Agents start here, so this is where they learn where everything else is. Do not point to anything under `scaffold/session/`, because `finish` removes it.
 2. **An architecture summary and hard boundaries.** Summarise the components from the ADR and what each owns, then state the boundaries an agent must not cross: which component may read or write which data, and the dependencies the ADR rules out, such as a second runtime or a kind of library it rejected. A boundary is a rule ("only the web service touches the database"), not a description.
 3. **Numbered non-negotiable invariants derived from the product guarantees.** Each guarantee in `docs/PRODUCT.md` becomes one or more invariants: the engineering rule that keeps it true. Number them, because `CONTRIBUTING.md`, `SECURITY.md` and the pull request template refer to them. Each invariant says what to do, concretely enough to check in review, and what mistake it prevents.
 4. **Stack discipline,** covering:

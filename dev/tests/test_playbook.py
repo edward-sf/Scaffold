@@ -5,41 +5,52 @@ from pathlib import Path
 from firstsession.deliverables import by_id
 
 ROOT = Path(__file__).resolve().parents[2]
-PB = ROOT / "plugin/specs/PLAYBOOK.md"
+SKILL = ROOT / "plugin/skills/first-session"
+SPECS = ROOT / "plugin/specs"
 
 
-class Playbook(unittest.TestCase):
-    def setUp(self): self.text = PB.read_text()
+class FirstSessionSkill(unittest.TestCase):
+    """The skill `scaffold:first-session`: SKILL.md holds the rules and "Where am I?", and its parts the stages."""
+
+    def setUp(self):
+        self.skill = (SKILL / "SKILL.md").read_text()
+        self.text = "\n".join(f.read_text() for f in sorted(SKILL.glob("*.md")))
 
     def cards(self):
         parts = re.split(r"(?m)^## (Stage \d: .+)$", self.text)[1:]
         return {parts[i]: parts[i + 1].split("\n## ")[0] for i in range(0, len(parts), 2)}
 
-    def test_is_short(self): self.assertLessEqual(len(self.text.splitlines()), 220)
+    def section(self, heading):
+        return self.text.split(f"## {heading}\n")[1].split("\n## ")[0]
 
     def test_nine_stage_cards_with_the_five_labels(self):
         cards = self.cards()
-        self.assertEqual([c.split(":")[0] for c in cards], [f"Stage {n}" for n in range(9)])
+        self.assertEqual(sorted(c.split(":")[0] for c in cards), [f"Stage {n}" for n in range(9)])
         for name, body in cards.items():
             for label in ["**Inputs:**", "**Read:**", "**Do:**", "**Output:**", "**Exit:**"]:
                 self.assertIn(label, body, name)
 
-    def test_each_stage_reads_an_existing_spec(self):
-        for ref in re.findall(r"`(specs/[a-z]+\.md)`", self.text):
-            self.assertTrue((PB.parents[1] / ref).exists(), ref)
-        self.assertEqual(len(set(re.findall(r"`specs/([a-z]+)\.md`", self.text))), 8)
+    def test_skill_md_names_each_stage_and_the_part_that_holds_it(self):
+        for n in range(9):
+            line = next((l for l in self.skill.splitlines() if f"Stage {n}" in l and "${CLAUDE_SKILL_DIR}/" in l), None)
+            self.assertIsNotNone(line, f"Stage {n}")
+            part = re.search(r"\$\{CLAUDE_SKILL_DIR\}/([a-z0-9-]+\.md)", line).group(1)
+            self.assertIn(f"## Stage {n}:", (SKILL / part).read_text(), part)
 
-    def section(self, heading):
-        return self.text.split(f"## {heading}\n")[1].split("\n## ")[0]
+    def test_each_stage_reads_an_existing_spec(self):
+        for ref in re.findall(r"`(specs/[a-zA-Z]+\.md)`", self.text):
+            self.assertTrue((SPECS.parent / ref).exists(), ref)
+        self.assertEqual(len(set(re.findall(r"`specs/([a-z]+)\.md`", self.text))), 8)
 
     def test_every_command_is_named(self):
         for cmd in ["init", "plan", "apply", "render", "check", "finish", "record gate 1", "record gate 2",
                     "record confirm", "record unavailable", "record pr"]:
-            self.assertIn(f"scaffold/first-session {cmd}", self.text, cmd)
+            self.assertIn(f"scaffold-first-session {cmd}", self.text, cmd)
+        self.assertIn('"${CLAUDE_PLUGIN_ROOT}/scripts/scaffold-first-session" <command>', self.skill)
 
     def test_what_github_does_not_offer_is_recorded_as_not_available(self):
         text = " ".join(self.section("When a feature is not available").split())
-        for phrase in ["rulesets", "GitHub Free", "scaffold/first-session record unavailable <ID> --text",
+        for phrase in ["rulesets", "GitHub Free", "scaffold-first-session record unavailable <ID> --text",
                        "private repository", "upgrade", "make the repository public", "`F-CODEQL`",
                        "`G-SECRET-SCANNING` and `G-PUSH-PROTECTION`", "never for a refusal of your own credential"]:
             self.assertIn(phrase, text)
@@ -56,13 +67,50 @@ class Playbook(unittest.TestCase):
         exit_text = " ".join(stage_6.split("**Exit:**")[1].split())
         self.assertIn("except deleting `codeql.yml`", exit_text)
 
+    def test_where_am_i_starts_from_the_banner_and_the_session_folder(self):
+        resume = " ".join(self.section("Where am I?").split())
+        for phrase in ["banner", "`AGENTS.md`", "`scaffold/session/`", "git fetch origin"]:
+            self.assertIn(phrase, resume, phrase)
+
+    def test_stage_0_says_what_init_checks_and_removes_nothing(self):
+        stage_0 = " ".join(self.cards()["Stage 0: Start"].split())
+        self.assertNotRegex(stage_0, r"\bremoves\b")
+        for phrase in ["one commit on `main`", "git switch -c docs/first-session", "not a new project",
+                       "uncommitted changes", "Replaced:"]:
+            self.assertIn(phrase, stage_0, phrase)
+
+    def test_the_brief_has_no_marker_and_an_existing_licence_is_put_to_the_owner(self):
+        stage_1 = " ".join(self.cards()["Stage 1: Brief"].split())
+        self.assertNotIn("template-readme", stage_1)
+        self.assertIn("`LICENSE`", stage_1)
+
+    def test_stage_7_runs_the_check_itself_and_no_workflow_does(self):
+        stage_7 = " ".join(self.cards()["Stage 7: Docs PR"].split())
+        self.assertIn("check --pr <number> --format markdown", stage_7)
+        self.assertLess(stage_7.index("--format markdown"), stage_7.index("ask the owner to review"))
+        self.assertNotIn("First-session readiness` job", self.text)
+
+    def test_stage_8_makes_one_commit(self):
+        stage_8 = " ".join(self.cards()["Stage 8: Finish"].split())
+        self.assertIn("one commit", stage_8)
+        self.assertIn("chore: remove the first session's state", stage_8)
+        self.assertNotIn("HEAD~1", stage_8)
+        for gone in ["second commit", "first-session.yml"]:
+            self.assertNotIn(gone, self.text, gone)
+
+    def test_the_session_changes_no_baseline_file_that_was_on_main(self):
+        rules = " ".join(self.skill.split())
+        for phrase in ["baseline file", "never edit or remove the workflow", "tell the owner", "force-push",
+                       "push to `main`"]:
+            self.assertIn(phrase, rules, phrase)
+
+    def test_stage_5_keeps_fixed_text_apart_from_the_rename_exception(self):
+        self.assertIn("apart from the rename exception", self.cards()["Stage 5: Documents"])
+
     def test_stage_6_puts_the_real_issue_numbers_in_the_branch_examples(self):
         stage_6 = " ".join(self.cards()["Stage 6: GitHub setup"].split())
         for phrase in ["branch examples in `CONTRIBUTING.md`", "real issue numbers", "`docs/ROADMAP.md`"]:
             self.assertIn(phrase, stage_6)
-
-    def test_stage_5_keeps_fixed_text_apart_from_the_rename_exception(self):
-        self.assertIn("apart from the rename exception", self.cards()["Stage 5: Documents"])
 
     def test_stage_7_opens_with_a_draft_body_then_sets_the_final_one(self):
         stage_7 = " ".join(self.cards()["Stage 7: Docs PR"].split())
@@ -71,7 +119,7 @@ class Playbook(unittest.TestCase):
 
     def test_rules_are_present(self):
         for phrase in ["product code", "never approve or merge", "could not verify", "weaken"]:
-            self.assertIn(phrase, self.text.lower())
+            self.assertIn(phrase, self.skill.lower())
 
     def test_stage_1_exits_only_on_the_owners_recorded_confirmation(self):
         card = self.cards()["Stage 1: Brief"]
@@ -80,7 +128,7 @@ class Playbook(unittest.TestCase):
             self.assertIn(phrase, do)
         for phrase in ["`## Confirmation`", "wait"]:
             self.assertIn(phrase, exit_text)
-        resume = self.text.split("## Where am I?")[1].split("\n## ")[0]
+        resume = self.section("Where am I?")
         for phrase in ["`## Confirmation` heading", "written only with the owner's words"]:
             self.assertIn(phrase, resume)
 
@@ -94,9 +142,9 @@ class Playbook(unittest.TestCase):
         for id in re.findall(r"`([PFG]-[A-Z0-9-]+)`", self.text):
             by_id(id)
 
-    def test_the_playbook_follows_conventions_version_2(self):
-        for phrase in ["`plugin/`", "`.claude-plugin/`", "maintainer", "user interface", "`Protect release branches`",
-                       "`G-RULESET-RELEASE`", "merge commit", "`scaffold:leg`"]:
+    def test_the_skill_follows_conventions_version_2(self):
+        for phrase in ["maintainer", "user interface", "`Protect release branches`", "`G-RULESET-RELEASE`",
+                       "merge commit", "`scaffold:leg`"]:
             self.assertIn(phrase, self.text, phrase)
         self.assertNotIn("seven settings items", self.text)
         self.assertIn("the maintainer's GitHub login", self.cards()["Stage 1: Brief"])

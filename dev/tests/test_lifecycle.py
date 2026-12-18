@@ -432,6 +432,7 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
                 self.assertEqual(main(["record", "confirm", id, "--text", "It is on."], paths=self.p), 0)
             self.assertEqual(main(["apply"], paths=self.p, runner=self.fake.runner), 0)         # the records stay
         self.assertIn("- F-CODEQL: reading code scanning was refused", out.getvalue())
+        self.assertIn("remove .github/workflows/codeql.yml as the scaffold:first-session skill says", out.getvalue())
         g = Git(self.p.root); g.run("rm", "-q", ".github/workflows/codeql.yml"); g.run("add", "-A")
         g.run("commit", "-qm", "ci: remove CodeQL, code scanning is not available")
         with captured() as (out, _):

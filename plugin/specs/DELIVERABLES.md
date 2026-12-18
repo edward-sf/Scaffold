@@ -1,13 +1,13 @@
 # First-session deliverables
 
-This list is the contract of the first session: it is done when every item below passes or is not available to the repository. An item is not available only when GitHub says so: `scaffold/first-session apply` records GitHub's answer itself where it gets one, and on a private repository the agent records the answer the owner quotes with `scaffold/first-session record unavailable`. The only exception is the eight repository settings `G-RULESET`, `G-RULESET-RELEASE`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING`: when the check cannot read one of them, the owner may confirm it after turning it on, and it then counts as confirmed by the owner. No other item can be confirmed. `scaffold/first-session check` reports against these IDs.
+This list is the contract of the first session: it is done when every item below passes or is not available to the repository. An item is not available only when GitHub says so: `scaffold-first-session apply` records GitHub's answer itself where it gets one, and on a private repository the agent records the answer the owner quotes with `scaffold-first-session record unavailable`. The only exception is the eight repository settings `G-RULESET`, `G-RULESET-RELEASE`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING`: when the check cannot read one of them, the owner may confirm it after turning it on, and it then counts as confirmed by the owner. No other item can be confirmed. `scaffold-first-session check` reports against these IDs.
 
 A lifecycle file is the plugin's: it is written by `render` and compared with the plugin's own copy. A baseline file is the project's: `render` installs it only where the working tree has none and never overwrites it. Where the session's branch started with the file (its file at the merge base with the default branch, as last fetched), the file must still be that one; where it did not, it must be the plugin's copy. Where the check cannot read the default branch the baseline items are UNVERIFIED: run `git fetch origin` and check again, or, where the branch shares no history with it, cut the session's branch from the default branch.
 
 | ID | Deliverable | How it is verified |
 | :--- | :--- | :--- |
-| `P-GATE-1` | Direction approved by the owner (Gate 1) | The owner's approval of Gate 1 is recorded with `scaffold/first-session record gate 1`. |
-| `P-GATE-2` | Roadmap approved by the owner (Gate 2) | The owner's approval of Gate 2 is recorded with `scaffold/first-session record gate 2`. |
+| `P-GATE-1` | Direction approved by the owner (Gate 1) | The owner's approval of Gate 1 is recorded with `scaffold-first-session record gate 1`. |
+| `P-GATE-2` | Roadmap approved by the owner (Gate 2) | The owner's approval of Gate 2 is recorded with `scaffold-first-session record gate 2`. |
 | `F-README` | Product README | `README.md` has every section its spec requires, each with content. |
 | `F-LICENSE` | License | `LICENSE` exists and is not empty, unless the manifest declares the project proprietary. |
 | `F-PRODUCT` | Product specification | `docs/PRODUCT.md` has every section its spec requires, each with content. |
@@ -41,4 +41,4 @@ A lifecycle file is the plugin's: it is written by `render` and compared with th
 | `G-DEPENDABOT-ALERTS` | Dependabot alerts | GitHub answers that vulnerability alerts are enabled. |
 | `G-DEPENDABOT-UPDATES` | Dependabot security updates | GitHub reports Dependabot security updates as enabled. |
 | `G-VULN-REPORTING` | Private vulnerability reporting | GitHub reports private vulnerability reporting as enabled; on a private repository it is not available. |
-| `G-PR` | Docs pull request | The pull request recorded with `scaffold/first-session record pr` is open, against the default branch, from the branch `docs/first-session`, with a Conventional Commit `docs` title. |
+| `G-PR` | Docs pull request | The pull request recorded with `scaffold-first-session record pr` is open, against the default branch, from the branch `docs/first-session`, with a Conventional Commit `docs` title. |

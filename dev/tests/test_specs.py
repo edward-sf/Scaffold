@@ -164,7 +164,7 @@ class Specs(unittest.TestCase):
             self.assertIn("[baas.to's ADR-0001](https://github.com/edward-sf/baas.to/", see_also)
             self.assertNotRegex(see_also, r"\[[^\]]*0001-[^\]]*\]", name)
 
-    def test_pr_spec_agrees_with_the_playbook(self):
+    def test_pr_spec_agrees_with_the_skill(self):
         when = " ".join(section("pr.md", "Required content").split("### When to open it")[1].split("\n### ")[0].split())
         self.assertIn("no `F-` item fails", when); self.assertNotIn("should pass", when)
         opening = " ".join(section("pr.md", "Required content").split("### Opening and recording it")[1]

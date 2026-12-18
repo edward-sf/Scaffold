@@ -69,7 +69,8 @@ OWNER_STEPS = {
 CODE_SCANNING_UNREAD = (
     "reading code scanning was refused ({answer}). Ask the owner to check whether code scanning is available to "
     "this repository; if GitHub tells them it is not, record its answer with: scaffold-first-session record "
-    "unavailable F-CODEQL --text \"<GitHub's message>\", and remove .github/workflows/codeql.yml as the playbook says")
+    "unavailable F-CODEQL --text \"<GitHub's message>\", and remove .github/workflows/codeql.yml as the "
+    "scaffold:first-session skill says")
 # When a ruleset exists and updating it is refused; "{id}" is the ruleset's id, "{name}" its name and "{file}"
 # the session file that holds it.
 RULESET_UPDATE_STEP = (
