@@ -47,7 +47,7 @@ In a Claude Code session:
 
 Then run `/reload-plugins`, or start a new session.
 
-To try the plugin from a clone of this repository without installing it, start Claude Code with `claude --plugin-dir ./plugin`. The plugin loads only if its three dependencies are installed and enabled, or are also passed with their own `--plugin-dir` flag.
+To try the plugin from a clone of the Scaffold repository without installing it, start Claude Code there with `claude --plugin-dir ./plugin`. The plugin loads only if its three dependencies are installed and enabled, or are also passed with their own `--plugin-dir` flag.
 
 ## Turn on for cloud sessions
 

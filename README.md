@@ -3,7 +3,7 @@
 
 Scaffold is a GitHub template repository for starting a software project from a clear, well-founded direction. In a repository made from it, an AI coding agent runs a first session that turns your brief idea into a researched stack decision, a roadmap to `v1.0.0` and the project's documents, carried by one docs pull request for you to review and merge, and that sets up the repository on GitHub before opening the pull request, with issues mirroring the roadmap, branch protection and security scanning.
 
-> **Status:** rehearsed against a fake GitHub, and not yet run against live GitHub. The `scaffold` plugin, which runs the work after the first session, is written but not yet proven: most of the scenarios of its release-leg and design-foundation skills are still to be run with the plugins those skills depend on, it has not yet been installed from this repository, and it has not yet run a release from start to finish.
+> **Status:** rehearsed against a fake GitHub, and not yet run against live GitHub. The `scaffold` plugin, which runs the work after the first session, is written but not yet proven: most of the scenarios of its release-leg and design-foundation skills are still to be run with the plugins those skills depend on, it has not yet been installed from the template's own repository, and it has not yet run a release from start to finish.
 
 ## Use it
 
