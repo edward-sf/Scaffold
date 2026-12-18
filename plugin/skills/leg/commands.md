@@ -20,6 +20,15 @@ Every list comes in pages. Ask for 100 a page, and read the next page (`&page=2`
 - **The comments on an issue or a pull request:** `gh api "repos/OWNER/NAME/issues/<n>/comments?per_page=100&page=1"`.
 - **The open issues labelled `bug`:** `gh api "repos/OWNER/NAME/issues?labels=bug&state=open&per_page=100&page=1"`. This list also holds pull requests that carry the label: skip every entry that has a `pull_request` key.
 
+## Conventions at the start
+
+When `scaffold-check conventions` runs at the start of a leg (its full path is in `SKILL.md`), act on its report:
+
+- Any FAIL: do not start. Show the owner the report and point to `scaffold:adopt`, still to come (for `C-VERSION`, the repository needs adopting to conventions version 2).
+- `C-RULESET-MAIN` or `C-RULESET-RELEASE` UNVERIFIED because a private repository has no such ruleset: ask the owner, once, whether GitHub offers it rulesets. If it does, stop as for a FAIL. If not, the leg runs by convention: merge only once you have read that the tier's checks all succeeded, and the record's Checks part says no ruleset enforced the tiers.
+- Either UNVERIFIED because GitHub hid the ruleset's bypass list from this credential: ask the owner, once, whether it is empty. If so, carry on; the record's Checks part says the bypass list was confirmed by the owner and not read. If not, stop as for a FAIL.
+- Anything else UNVERIFIED: tell the owner what could not be read, and stop.
+
 ## Check out for the check
 
 Run `scaffold-check` with the release branch checked out at its fetched head: `git fetch origin`, then `git switch --detach origin/release/vX.Y.Z` (before the branch exists, `origin/main`).

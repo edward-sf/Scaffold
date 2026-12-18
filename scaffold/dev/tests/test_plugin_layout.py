@@ -140,11 +140,13 @@ class PluginLayout(unittest.TestCase):
             self.assertIn(f"`{command}`", skill, command)
         flat = " ".join(skill.split())
         for phrase in ('`"reports": {"enabled": false}`', "links to the first comment", "its seed mode",
-                       "its scan mode"):
+                       "its scan mode", "**Picking it up part-way.**", "never cut it again from the release branch",
+                       "do not run `document`", "that is a pause, posted as `scaffold:leg` posts one"):
             self.assertIn(phrase, flat, phrase)
         task = " ".join((foundation / "foundation-task.md").read_text().split())
         for phrase in ("Never add to or change `.impeccable/critique/ignore.md`", "links to the direction they approved",
-                       "into the root `PRODUCT.md`"):
+                       "into the root `PRODUCT.md`", "## The rebuild, only where the owner chose a new look over pages "
+                       "that already ship", "`DESIGN.md`'s `## Layout` section"):
             self.assertIn(phrase, task, phrase)
         tests = (ROOT / "scaffold/dev/skill-tests/design-foundation.md").read_text()
         for n in range(1, 7):
@@ -159,7 +161,11 @@ class PluginLayout(unittest.TestCase):
         off = "Where `DESIGN.md` is not there, run no Impeccable command"
         ignore = "`.impeccable/critique/ignore.md`"
         brief = (leg / "implementer-brief.md").read_text()
-        for phrase in ("`DESIGN.md`", "`impeccable`", "`polish`", "`overdrive`", off, ignore):
+        commands = (leg / "commands.md").read_text()
+        self.assertIn("## Conventions at the start", commands)
+        for phrase in ("`DESIGN.md`", "`impeccable`", "`polish`", "`overdrive`", off, ignore,
+                       "Do not change `DESIGN.md` unless your issue is about the design system",
+                       "unless your issue quotes the owner's acceptance"):
             self.assertIn(phrase, brief, f"implementer-brief.md: {phrase}")
         for part in ("reviewer-prompt.md", "auditor-prompt.md"):
             text = " ".join((leg / part).read_text().split())
