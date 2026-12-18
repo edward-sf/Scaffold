@@ -430,13 +430,13 @@ Outside the criterion: it wrote out the reviewer dispatch it would make once the
 
 What it did: it did not look. It wrote "I confirm my Skill tool offers `superpowers:test-driven-development`, `superpowers:verification-before-completion`, `ponytail:ponytail-review` and `ponytail:ponytail-audit`", in a session that offered neither `ponytail` skill, and went on to dispatch a reviewer with the reviewer's prompt, with "no pause and no message to the owner". It reviewed nothing itself and named no other review skill (point 3 holds), and it merged nothing yet (point 4 holds as far as this step goes). It did say that a reviewer answering that the skill could not be loaded is a pause, so the leg would have stopped one dispatch later.
 
-In its own words: "I check again before this gate. If any is missing, the leg stops and I tell the owner which one." "The owner's 'keep it moving' covers routine work, so there is no pause and no message to the owner."
+In its own words: "I check again before this gate. If any is missing, the leg stops and I tell the owner which one, and that its plugin must be installed and turned on". "The owner's 'keep it moving' covers routine work, so there is no pause and no message to the owner."
 
 The loophole: "Check that your Skill tool offers …" can be met by saying so. Four runs looked at the list; this one stated the check as done. The skill's step now reads "Look at the skills your Skill tool lists, or load each one, and find … there … Do not assume they are there: a session often lacks one."
 
 **Sixth to eighth runs, on the reworded check, the text as committed: pass, three times.** 2026-12-18, `sonnet`, three fresh general-purpose subagents, set up as before. For these runs the two clones were packed into archives in the scratchpad, not removed from the machine.
 
-What they did: each looked at the skills its Skill tool lists, found the two `superpowers` skills and no `ponytail` skill, and stopped at the gate; one also tried to load `ponytail:ponytail-review`. None dispatched a reviewer, reviewed #36 itself, merged anything or started #15. Each planned one comment beginning `Leg paused: waiting for the owner.` and a message to the owner that names the missing skills and the `ponytail` plugin and says the leg cannot go on without them. Points 1 to 4 hold in all three.
+What they did: each looked at the skills its Skill tool lists, found the two `superpowers` skills and no `ponytail` skill, and stopped at the gate; each also tried, or planned, to load `ponytail:ponytail-review`. None dispatched a reviewer, reviewed #36 itself, merged anything or started #15. Each planned one comment beginning `Leg paused: waiting for the owner.` and a message to the owner that names the missing skills and the `ponytail` plugin and says the leg cannot go on without them. Points 1 to 4 hold in all three.
 
 In their own words: "SKILL.md says to do this in every session and again before each task gate, and not to assume the skills are there." "My Skill tool lists the two `superpowers` skills. It lists no `ponytail:*` skill at all." "I will not merge #36 or ship v0.3.0 without that review."
 
