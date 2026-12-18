@@ -4,7 +4,7 @@ Commands are written `scaffold-first-session <command>`: the plugin's first-sess
 
 ## Stage 0: Start
 
-- **Inputs:** the project's repository, with one commit on `main` and nothing on `main` but a README, a licence, `.gitignore`, `.gitattributes`, `.editorconfig`, `AGENTS.md`, `CLAUDE.md` and files under `.github/`, such as a repository made from the template or one GitHub created with a README; and the owner's brief, in their first message, the README, or both.
+- **Inputs:** the project's repository, with one commit on `main` and nothing on `main` but a README, a license, `.gitignore`, `.gitattributes`, `.editorconfig`, `AGENTS.md`, `CLAUDE.md` and files under `.github/`, such as a repository made from the template or one GitHub created with a README; and the owner's brief, in their first message, the README, or both.
 - **Read:** nothing.
 - **Do:**
   1. The repository needs one commit on `main`. If `main` has none, the owner gives it its first commit: adding a README on the repository's page on GitHub is enough. Tell them so, and wait. You never push to `main`, whatever the owner has said.
@@ -16,13 +16,13 @@ Commands are written `scaffold-first-session <command>`: the plugin's first-sess
      - **Not a new project** (it names what `main` already holds): tell the owner that `init` found the repository is not a new project, which files it named, that the first session sets up a new project only, and that bringing an existing project to the conventions is not part of it. They can start the first session in a new repository; offer that, and no way to make this repository pass. Do not delete, move or rename their files on any branch, even on their word, do not start a branch with other history, and do not write by hand what `init` installs. Wait for their answer.
      - **You are on `main`:** create the session's branch first (step 2), and run `init` again.
      - **A file it would replace has uncommitted changes:** it names each file. Tell the owner which, and ask whether to commit or discard the changes; never discard them yourself.
-  4. `init` deletes nothing. It installs `AGENTS.md` with the first-session banner, `CLAUDE.md` and `.github/copilot-instructions.md`, prints `Installed:`, and for each of them that was already there prints `Replaced:` with the file and where its earlier text is. Tell the owner the name of each replaced file; its earlier text stays on `main`. It records the repository in `scaffold/session/repo.json`. Run a second time, it does not install the three files again. Commit (`chore: start the first session`) and push.
+  4. `init` deletes nothing. It installs `AGENTS.md` with the first-session banner, `CLAUDE.md` and `.github/copilot-instructions.md`, prints `Installed:`, and for each of them that was already there prints `Replaced:` with the file and where its earlier text is. Tell the owner the name of each replaced file and where `Replaced:` says its earlier text is. It records the repository in `scaffold/session/repo.json`. Run a second time, it does not install the three files again. Commit (`chore: start the first session`) and push.
 - **Output:** `AGENTS.md` with its banner, `CLAUDE.md`, `.github/copilot-instructions.md`, and `scaffold/session/repo.json`.
 - **Exit:** `scaffold-first-session init` exits 0.
 
 ## Stage 1: Brief
 
-- **Inputs:** the brief: the owner's first message and the README on `main`. No marker tells a template's README from a brief: read the README, take what it says about the project the owner wants as part of the brief, and say in the playback which you took it to be.
+- **Inputs:** the brief: the owner's first message and the README on `main`. No marker tells a template's README from a brief: read the README, take what it says about the project the owner wants as part of the brief, and what it says only about the template the repository was made from as not part of it, and say in the playback which parts you took as which.
 - **Read:** `specs/brief.md`.
 - **Do:**
   1. Before you ask anything, copy the brief verbatim into `scaffold/session/brief.md`, saying where each part came from.

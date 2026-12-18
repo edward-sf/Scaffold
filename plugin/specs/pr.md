@@ -45,7 +45,7 @@ Some harnesses pin you to a branch name such as `claude/<random words>`, and may
 
    Tell the owner that the update is fast-forward only: without `force`, GitHub refuses any update that is not a fast-forward, so the command cannot overwrite anything on the branch. The pull request stays open from `docs/first-session` and picks up each update. Leave out `force` yourself too, because a forced update could throw away commits.
 
-   The owner's credential needs permission to write repository contents. `finish` makes one commit; once it is pushed to your branch, give the owner the command for it, with the SHA `git rev-parse HEAD` prints.
+   The owner's credential needs permission to write repository contents and to change workflow files, because the branch's commits include workflow files. `finish` makes one commit; once it is pushed to your branch, give the owner the command for it, with the SHA `git rev-parse HEAD` prints.
 
 Until the pull request's head branch conforms, `G-PR` fails. Never weaken, skip or edit a check or a workflow to get past it: the conventions it enforces are the ones every later pull request must follow. A later session that resumes the work asks the owner for the same permission before it continues on the docs branch. If its harness pins it to a branch of its own, it starts that branch, before committing anything, from the head of the earlier session's branch: `docs/first-session`, or the earlier session's own branch when that session was pinned too. That branch may hold commits `docs/first-session` does not have yet, and it descends from `docs/first-session`, so starting from it keeps every later update a fast-forward; starting anywhere else makes GitHub refuse the fast-forward update:
 

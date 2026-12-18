@@ -37,6 +37,16 @@ class FirstSessionSkill(unittest.TestCase):
             part = re.search(r"\$\{CLAUDE_SKILL_DIR\}/([a-z0-9-]+\.md)", line).group(1)
             self.assertIn(f"## Stage {n}:", (SKILL / part).read_text(), part)
 
+    def test_the_commits_that_change_a_workflow_file_are_named_and_made_on_their_own(self):
+        refused = " ".join(self.section("When a step is refused").split())
+        for phrase in ["the workflow commit of Stage 4", "a commit that restores a baseline workflow",
+                       "the CodeQL removal at the end of Stage 6",
+                       "Never drop, edit or leave out a workflow file", "git reset --hard HEAD~1"]:
+            self.assertIn(phrase, refused)
+        self.assertNotIn("The one such commit", refused)
+        stage4 = " ".join(self.cards()["Stage 4: Roadmap"].split())
+        self.assertIn("ci: install the pull request conventions workflow and the baseline checks", stage4)
+
     def test_each_stage_reads_an_existing_spec(self):
         for ref in re.findall(r"`(specs/[a-zA-Z]+\.md)`", self.text):
             self.assertTrue((SPECS.parent / ref).exists(), ref)
