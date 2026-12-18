@@ -2,9 +2,9 @@
 
 DERIVED files are always overwritten. LIFECYCLE files are the plugin's: always written from `templates/lifecycle/`.
 BASELINE files are the project's: written only where the working tree has none, as the session's branch found
-them or, where the default branch had none, from `templates/baseline/`.
-INSTALL_ONCE files are written only when they do not exist yet, or are still what the default branch holds, because
-the agent completes their marked sections in place.
+them or, where that start had none, from `templates/baseline/`.
+INSTALL_ONCE files are written only when they do not exist yet, or are still what the session's branch started
+from, because the agent completes their marked sections in place.
 """
 
 from __future__ import annotations
@@ -103,7 +103,7 @@ def fill(template_text: str, m: Manifest, repo: RepoIdentity) -> str:
     return _TOKEN.sub(replace, template_text)
 
 
-def _equals_default_branch(paths: Paths, rel: str, default_branch: str) -> bool:
+def _equals_start(paths: Paths, rel: str, default_branch: str) -> bool:
     """True if the working tree's `rel` is byte for byte the file the session's branch started from."""
     try:
         held = Git(paths.root).start_file(default_branch, rel)
@@ -113,8 +113,8 @@ def _equals_default_branch(paths: Paths, rel: str, default_branch: str) -> bool:
 
 
 def _baseline_bytes(paths: Paths, rel: str, default_branch: str) -> bytes:
-    """A missing baseline file as the session's branch found it, where the default branch had it; otherwise the
-    plugin's copy. Raises GitError where what the branch started from cannot be read."""
+    """A missing baseline file as the session's branch found it, where the commit the branch started from had it;
+    otherwise the plugin's copy. Raises GitError where what the branch started from cannot be read."""
     found = Git(paths.root).start_file(default_branch, rel)
     return found if found is not None else (paths.templates / "baseline" / rel).read_bytes()
 
@@ -122,13 +122,14 @@ def _baseline_bytes(paths: Paths, rel: str, default_branch: str) -> bytes:
 def render_all(m: Manifest, repo: RepoIdentity, lock: Lock, paths: Paths, notes: list[str] | None = None) -> list[str]:
     """Write every DERIVED and LIFECYCLE file, each BASELINE file the working tree lacks (not `codeql.yml` where
     code scanning is recorded as not available), and each INSTALL_ONCE file that is missing or still equals the
-    default branch's; return the destinations written, in that order. A baseline file is not written where what the
-    branch started from cannot be read: `notes` then gets the reason, once."""
+    file at the commit the session's branch started from; return the destinations written, in that order. A
+    baseline file is not written where what the branch started from cannot be read: `notes` then gets the reason,
+    once."""
     unavailable = load_unavailable(paths)
     pending: list[tuple[str, str | bytes]] = []
     for dest, template in [*DERIVED.items(), *((d, None) for d in LIFECYCLE), *INSTALL_ONCE.items()]:
         target = paths.root / dest
-        if dest in INSTALL_ONCE and target.exists() and not _equals_default_branch(paths, dest, repo.default_branch):
+        if dest in INSTALL_ONCE and target.exists() and not _equals_start(paths, dest, repo.default_branch):
             continue
         if dest in LIFECYCLE:
             text: str | bytes = (paths.templates / "lifecycle" / dest).read_bytes()

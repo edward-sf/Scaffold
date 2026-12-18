@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Builds a scratch instance of the template in which to rehearse a first session against the fake GitHub.
+"""Builds a scratch repository in which to rehearse a first session against the fake GitHub.
 
-<dest>/repo holds the files of the template fixture (dev/tests/fixtures/template), committed as `Initial commit` on
-`main`, with the bare repository <dest>/origin.git as `origin`, to which `main` is pushed. <dest>/gh-state.json is the
-fake GitHub's state.
-The shell lines a session there needs are printed and written to <dest>/env.txt: PATH with this checkout's stand-in
-`gh` first, then the plugin's scripts (`scaffold-first-session`), FAKE_GH_STATE and GH_REPO, and a guard that leaves a real `gh`, should one run instead, no token, no
-configuration and no reachable host.
+The repository is <dest>/repo, with the bare repository <dest>/origin.git as `origin`. Its `main` holds one commit,
+`Initial commit`, which is pushed to `origin`. What that commit holds depends on `--from`:
+  template  the files of the template fixture (dev/tests/fixtures/template), as a repository made from the template.
+  empty     a `README.md` alone, as a repository that has only just been created.
+<dest>/gh-state.json is the fake GitHub's state.
+
+The shell lines a session there needs are printed and written to <dest>/env.txt. They put this checkout's stand-in
+`gh` first on PATH, then the plugin's scripts (`scaffold-first-session`). They set FAKE_GH_STATE and GH_REPO. They
+also set a guard: should a real `gh` run instead, it has no token, no configuration and no reachable host.
 """
 import sys
 sys.dont_write_bytecode = True
@@ -33,6 +36,9 @@ GH_HOST = "fake.invalid"
 TOKENS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
 IDENTITY = (("user.name", "Scaffold Rehearsal"), ("user.email", "rehearsal@example.invalid"),
             ("commit.gpgsign", "false"))
+
+
+EMPTY_README = "# Demo\n\nA new repository with nothing in it yet.\n"
 
 
 class GitFailed(Exception):
@@ -64,16 +70,19 @@ def refusal(dest: Path, brief: Path | None) -> str | None:
     return None
 
 
-def export(repo: Path) -> None:
-    """Copy the template fixture, the files a new repository starts with, into repo."""
+def export(repo: Path, start: str = "template") -> None:
+    """Put the files a new repository starts with into repo: the template fixture, or a README alone."""
+    if start == "empty":
+        (repo / "README.md").write_text(EMPTY_README, encoding="utf-8")
+        return
     shutil.copytree(TEMPLATE, repo, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
 
 
-def build(dest: Path, private: bool, brief: Path | None) -> str:
+def build(dest: Path, private: bool, brief: Path | None, start: str = "template") -> str:
     """Build the scratch instance in dest, write env.txt and return its lines."""
     repo = dest / "repo"
     repo.mkdir(parents=True)
-    export(repo)
+    export(repo, start)
     if brief is not None:
         shutil.copyfile(brief, repo / "README.md")
     git(repo, "init", "-q", "-b", "main")
@@ -116,6 +125,8 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="rehearse", description=__doc__.splitlines()[0])
     parser.add_argument("dest", type=Path, help="a new or empty directory outside this checkout and any repository")
     parser.add_argument("--private", action="store_true", help="make the fake repository private")
+    parser.add_argument("--from", dest="start", choices=("template", "empty"), default="template",
+                        help="what main starts with: the template's files, or a README alone (default: template)")
     parser.add_argument("--brief", type=Path, metavar="FILE", help="a brief to put in place of README.md")
     args = parser.parse_args(argv)
     dest = args.dest.resolve()
@@ -128,7 +139,7 @@ def main(argv: list[str]) -> int:
         return 2
     made = next((path for path in reversed((dest, *dest.parents)) if not path.exists()), None)
     try:
-        lines = build(dest, args.private, args.brief)
+        lines = build(dest, args.private, args.brief, args.start)
     except (GitFailed, OSError) as e:
         remove_made(dest, made)
         print(f"rehearse: {' '.join(str(e).splitlines())}; what it had made is removed", file=sys.stderr)

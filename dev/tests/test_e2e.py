@@ -12,6 +12,7 @@ from pathlib import Path
 from dev.fake_github import FakeGitHub
 from dev.tests.helpers import FIXTURES, write_valid_docs
 from firstsession.paths import Paths
+from firstsession.render import BASELINE, LIFECYCLE
 
 DEV = Path(__file__).resolve().parents[1]
 TOOL = DEV.parent / "plugin/scripts/scaffold-first-session"
@@ -53,16 +54,22 @@ class EndToEnd(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
         return Path(tmp.name).resolve()
 
-    def test_a_whole_first_session(self):
-        self.first_session(private=False)
+    def test_a_first_session_reaches_finish_from_the_template_and_from_an_empty_repository(self):
+        for start in ("template", "empty"):
+            with self.subTest(start):
+                self.first_session(start, private=False)
 
     def test_a_whole_first_session_on_a_private_repository_without_a_paid_plan(self):
-        self.first_session(private=True)
+        self.first_session("template", private=True)
 
-    def first_session(self, *, private: bool) -> None:
-        """Run a whole first session, init to finish, on a public or a private repository on GitHub's Free plan."""
+    def test_a_first_session_on_a_private_repository_from_an_empty_repository(self):
+        self.first_session("empty", private=True)
+
+    def first_session(self, start: str, *, private: bool) -> None:
+        """Run a whole first session, init to finish, from the template's files or a README alone, on a public or a
+        private repository on GitHub's Free plan."""
         dest = self.tempdir()
-        built = rehearse(str(dest), *(["--private"] if private else []))
+        built = rehearse(str(dest), "--from", start, *(["--private"] if private else []))
         self.assertEqual(built.returncode, 0, built.stderr)
         self.assertEqual((dest / "env.txt").read_text(), built.stdout)
         sourced = sourced_env(dest)
@@ -97,6 +104,8 @@ class EndToEnd(unittest.TestCase):
         for setting in ("user.name=", "user.email=", "commit.gpgsign=false"):
             self.assertIn(setting, local)
 
+        if start == "empty":
+            self.assertEqual(sorted(p.name for p in repo.iterdir() if p.name != ".git"), ["README.md"])
         self.assertEqual(run("git", "switch", "-q", "-c", "docs/first-session").returncode, 0)   # init refuses on main
         expect(0, "init")
         expect(1, "check")                                                      # nothing delivered yet
@@ -120,6 +129,8 @@ class EndToEnd(unittest.TestCase):
             expect(1, "check")
             (repo / ".github/workflows/codeql.yml").unlink()
         commit(TITLE)
+        fetched = run("git", "fetch", "-q", "origin")                           # as a session does before `check`
+        self.assertEqual(fetched.returncode, 0, fetched.stderr)
         checked = expect(0, "check").stdout
         gh_state = FakeGitHub.load(json.loads((dest / "gh-state.json").read_text()))
         self.assertTrue(gh_state.issues)
@@ -143,7 +154,12 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(updated.returncode, 0, updated.stderr)
         state = FakeGitHub.load(json.loads((dest / "gh-state.json").read_text()))
         self.assertEqual(state.pulls[number]["body"], body.read_text())
-        expect(0, "finish")
+        finished = expect(0, "finish")
+        self.assertEqual(finished.returncode, 0)
+        for rel in (*BASELINE, *LIFECYCLE):
+            if not (private and rel == ".github/workflows/codeql.yml"):
+                self.assertTrue((repo / rel).is_file(), rel)
+        self.assertFalse((repo / "scaffold/session").exists())
 
         listed = run("git", "ls-files")
         self.assertEqual(listed.returncode, 0, listed.stderr)
