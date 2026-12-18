@@ -3,6 +3,7 @@ and the AppliedInstance mixin."""
 
 import contextlib
 import io
+import os
 import re
 import shutil
 import subprocess
@@ -58,6 +59,22 @@ def make_instance(tmp: Path, template: bool = True) -> Paths:
     install_skeletons(p)
     save_repo(p, RepoIdentity("octo", "demo", False, "main"))
     return p
+
+
+def commit_on_main(p: Paths, *rels: str) -> None:
+    """Commit the working-tree content of `rels` to the local `main`, leaving the checked-out branch, its index and
+    its working tree as they are. With no `origin`, `main` is what the tool reads as the default branch."""
+    root, index = p.root, p.root / ".git" / "scratch-index"
+    env = {**os.environ, "GIT_INDEX_FILE": str(index)}
+    def run(*args: str, **kw) -> str:
+        return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True, env=env, **kw).stdout.strip()
+    run("read-tree", "main")
+    for rel in rels:
+        blob = run("hash-object", "-w", rel)
+        run("update-index", "--add", "--cacheinfo", f"100644,{blob},{rel}")
+    commit = run("commit-tree", "-p", "main", "-m", "On main", run("write-tree"))
+    run("update-ref", "refs/heads/main", commit)
+    index.unlink()
 
 
 def client(fake: FakeGitHub) -> GitHub:

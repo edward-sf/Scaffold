@@ -329,7 +329,7 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
         self.assertIn("Lendwell", (self.p.root / "AGENTS.md").read_text())
         tracked = Git(self.p.root).ls_files()
         self.assertEqual([t for t in tracked if t.startswith("scaffold/")], ["scaffold/notes.md"])
-        self.assertIn(".github/workflows/first-session.yml", tracked)                       # finish removes no workflow
+        self.assertIn(".github/workflows/pr-conventions.yml", tracked)                      # finish removes no workflow
         self.assertIn("### First-session readiness", self.out())
         self.assertIn("The first session's state is removed in one commit. Push it, then update the pull request body "
                       "with the report above.", self.out())

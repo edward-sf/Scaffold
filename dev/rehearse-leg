@@ -111,7 +111,7 @@ def tier_checks(repo: Path) -> list[str]:
 def first_session(repo: Path, fake: FakeGitHub) -> None:
     """What a first session leaves in the repository and on the fake GitHub, made by the tool's own code: the labels,
     milestone, issues, rulesets and merge settings, the roadmap and the installed documents. Then the first-session
-    files go, as `finish` removes them."""
+    folder goes, as `finish` removes it."""
     paths = Paths(repo)
     paths.session.mkdir(parents=True)
     shutil.copy(PRODUCT / "manifest.toml", paths.manifest)
@@ -125,7 +125,6 @@ def first_session(repo: Path, fake: FakeGitHub) -> None:
     render_all(manifest, IDENTITY_OF_REPO, lock, paths)
     write_documents(paths)
     shutil.rmtree(paths.scaffold)
-    paths.workflow.unlink()
 
 
 def build(dest: Path) -> str:

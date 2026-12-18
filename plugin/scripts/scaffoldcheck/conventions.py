@@ -6,7 +6,6 @@ read, otherwise PASS. So a failure already found stays a failure, and nothing pa
 
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -15,14 +14,22 @@ from scaffoldcheck import CONVENTIONS, record
 from scaffoldcheck.github import GitHub, read
 from scaffoldcheck.report import Findings, Result, Status
 from scaffoldcore import agentsmd
+from scaffoldcore.workflows import secret_scan_findings
 
-DATA = Path(__file__).resolve().parent / "data"             # shipped.sha256, until it goes
-TEMPLATES = Path(__file__).resolve().parents[2] / "templates"   # the rulesets and the merge settings
+TEMPLATES = Path(__file__).resolve().parents[2] / "templates"   # the plugin's own copies: rulesets, merge settings, lifecycle files
+PR_CONVENTIONS = ".github/workflows/pr-conventions.yml"
 MAIN, RELEASE = "Protect main", "Protect release branches"
 _ABSENT = object()
-_TEMPLATE_FILE = "scaffold/templates/{file} in the Scaffold template repository"
-_CREATE = "create it from " + _TEMPLATE_FILE
-_FIX_RULESET = "change the ruleset in Settings, Rules, Rulesets to match " + _TEMPLATE_FILE
+
+
+def _create(file: str) -> str:
+    return f"create it from {TEMPLATES / file}"
+
+
+def _fix_ruleset(file: str) -> str:
+    return f"change the ruleset in Settings, Rules, Rulesets to match {TEMPLATES / file}"
+
+
 _NO_CHECK = "the required_status_checks rule does not require "
 _BYPASS_HIDDEN = ("GitHub shows a ruleset's bypass actors only to someone who can edit the ruleset; ask the owner to "
                   "confirm that the list is empty")
@@ -94,16 +101,19 @@ def _tiers(agents: str | None, unreadable: str | None) -> Result:
 
 
 def _workflows(root: Path) -> Result:
+    """`pr-conventions.yml` is the plugin's, so it must equal the plugin's copy. Any other workflow is the project's:
+    all that is asked of them is a job named "Secret scan" that runs on pull requests into release branches."""
     f = Findings()
-    for line in (DATA / "shipped.sha256").read_text(encoding="utf-8").splitlines():
-        digest, rel = line.split(maxsplit=1)
-        path = root / rel
-        if not path.is_file():
-            f.problems.append(f"{rel} is missing")
-        elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-            f.problems.append(f"{rel} differs from the shipped file")
-    if f.problems:
-        f.problems.append("restore each from the Scaffold template")
+    ours = TEMPLATES / "lifecycle" / PR_CONVENTIONS
+    path = root / PR_CONVENTIONS
+    remedy = f"restore it from the plugin's copy at {ours}"
+    if not path.is_file():
+        f.problems.append(f"{PR_CONVENTIONS} is missing; {remedy}")
+    elif path.read_bytes() != ours.read_bytes():
+        f.problems.append(f"{PR_CONVENTIONS} differs from the plugin's copy; {remedy}")
+    problems, unread = secret_scan_findings(root)
+    f.problems += problems
+    f.unread += unread
     return f.result("C-WORKFLOWS")
 
 
@@ -125,9 +135,9 @@ def _ruleset_result(id: str, name: str, data_file: str, tier: list[str], banned:
     named = [r for r in listed if isinstance(r, dict) and r.get("name") == name]
     if not named:
         if any(isinstance(r, dict) and r.get("name") == other for r in listed):     # then GitHub offers rulesets here
-            f.problems.append(f'no ruleset "{name}", though "{other}" exists; {_CREATE.format(file=data_file)}')
+            f.problems.append(f'no ruleset "{name}", though "{other}" exists; {_create(data_file)}')
         elif private is False:
-            f.problems.append(f'no ruleset "{name}"; {_CREATE.format(file=data_file)}')
+            f.problems.append(f'no ruleset "{name}"; {_create(data_file)}')
         else:      # a private repository may not be offered rulesets; or its privacy could not be read
             f.unread.append(f'no ruleset "{name}"; ask the owner whether GitHub offers rulesets to this private '
                             "repository")
@@ -147,7 +157,7 @@ def _ruleset_result(id: str, name: str, data_file: str, tier: list[str], banned:
                               f"must require every check the {'release' if name == MAIN else 'task'} tier line in "
                               "AGENTS.md names")
         if len(gaps) > len(absent):
-            f.problems.append(_FIX_RULESET.format(file=data_file))
+            f.problems.append(_fix_ruleset(data_file))
     return f.result(id)
 
 

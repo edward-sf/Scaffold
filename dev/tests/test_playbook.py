@@ -143,8 +143,8 @@ class Readmes(unittest.TestCase):
             self.assertIn(phrase, unverified)
         limits = " ".join(text.split("## Known limitations\n")[1].split("\n## ")[0].split())
         for phrase in ["Organisation-owned repositories", "`record --by`", "`/security/advisories/new`",
-                       "private repository", "Dependabot", "until the docs pull request is merged",
-                       "`scaffold/templates/shipped.sha256`", "`handle_shortcode`"]:
+                       "private repository", "Dependabot", "no longer fails a check",
+                       "`plugin/templates/baseline/`", "`handle_shortcode`"]:
             self.assertIn(phrase, limits)
 
     def test_the_documents_say_how_to_get_and_work_on_the_plugin(self):

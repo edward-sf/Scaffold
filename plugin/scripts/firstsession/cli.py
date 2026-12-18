@@ -141,7 +141,7 @@ def args_render(p: argparse.ArgumentParser) -> None:
 
 def cmd_render(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
     from firstsession.manifest import ManifestError, load
-    from firstsession.render import INSTALL_ONCE, render_all
+    from firstsession.render import BASELINE, INSTALL_ONCE, render_all
     try:
         repo = load_repo(paths)
     except NotInitialised as e:
@@ -155,8 +155,8 @@ def cmd_render(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
     written = render_all(m, repo, load_lock(paths), paths)
     for dest in written:
         print(dest)
-    for dest in INSTALL_ONCE:
-        if dest not in written:
+    for dest in [*INSTALL_ONCE, *BASELINE]:
+        if dest not in written and (paths.root / dest).exists():
             print(f"kept  {dest}")
     return 0
 

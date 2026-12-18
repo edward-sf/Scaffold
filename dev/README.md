@@ -25,8 +25,8 @@ scaffold/
 ├── PLAYBOOK.md        the stage cards an agent follows in an instance
 ├── DELIVERABLES.md    the contract: one row per item the readiness check reports
 ├── specs/             one spec per written deliverable, read stage by stage
-├── templates/         fixed-text files with markers, rendered files, the two rulesets' JSON, and
-│                      shipped.sha256, the digests of the files shipped verbatim
+├── templates/         fixed-text files with markers, rendered files, the two rulesets' JSON, and the
+│                      lifecycle/ and baseline/ files `render` installs
 ├── session/           created by init in an instance; absent here
 └── dev/               this directory; removed by init
     ├── README.md
@@ -73,7 +73,7 @@ Scaffold follows the branch, title and commit conventions it sets up in an insta
 - **Issues:** each pull request addresses exactly one sub-issue. The one that completes it uses `Closes #<number>`; an earlier one uses `Refs #<number>`. A pull request from a branch without an issue number closes no issue.
 - **Nothing stack-specific** in the template: no language CI, linter configuration, build files, container files or product code. Scaffold's own development files live here, and the root `docs/` directory stays absent, because it becomes the product's `docs/` in every instance.
 - **The tool** is Python 3.11 or later, standard library only. It reaches GitHub only through `gh api`, on REST endpoints under `repos/{owner}/{repo}`, and never merges, approves, force-pushes, closes or deletes. An unverified item is never counted as a pass.
-- **Workflows** pin every action to a full commit SHA followed by `# vX.Y.Z`, and declare `permissions`. When you change a file shipped verbatim, update its line in `scaffold/templates/shipped.sha256` with `sha256sum <path>`; the tests fail until you do.
+- **Workflows** pin every action to a full commit SHA followed by `# vX.Y.Z`, and declare `permissions`. This holds for the files under `plugin/templates/lifecycle/` and `plugin/templates/baseline/` as well as for the root `.github/workflows/`; the tests read all three.
 - **Names that must agree everywhere:** the jobs `PR Conventions` and `Secret scan`, the rulesets `Protect main` and `Protect release branches`, the milestone `v1.0.0`, the labels `epic` and `area:<name>`, the area `devops`, and the line `Workflow conventions: Scaffold 2`.
 - **Facts from outside:** GitHub API behaviour, action SHAs, tool versions and checksums are looked up or probed, never recalled.
 
@@ -90,7 +90,7 @@ plugin/
 ├── scripts/
 │   ├── scaffold-check            the mechanical check's entry point
 │   ├── scaffoldcheck/            its package: the command line, one module per subcommand, the release record's
-│   │                             reader, the GitHub reader and the report; in data/, the shipped workflows' digests
+│   │                             reader, the GitHub reader and the report
 │   └── scaffoldcore/             what both tools share: the `gh` call and the reader of `AGENTS.md`'s conventions lines
 └── skills/
     ├── leg/                      `scaffold:leg`: SKILL.md and the parts it reads
@@ -269,6 +269,6 @@ The plugin has run only in written scenarios, where the prompt states GitHub's s
 
 - **Organisation-owned repositories.** `record --by` defaults to the repository's owner, which is then the organisation's name, not the person who approved. Pass `--by <login>` to name them. `CODEOWNERS` and the assignees name the manifest's `maintainer`, a person, so they are not affected.
 - **The security-advisory link on a private repository.** The issue template's contact link, `/security/advisories/new`, does not work on a private repository, which has no private vulnerability reporting, and `F-ISSUE-TEMPLATES` requires it as rendered.
-- **Dependabot bumps.** Dependabot proposes updates to the pinned actions. In an instance, leave its pull requests unmerged until the docs pull request is merged: a bump merged into `main` and brought into the docs branch before `finish` makes `F-CODEQL` or `F-SECRET-SCAN` fail with "differs from the shipped file", and the agent may not edit those files. In Scaffold itself, a bump to a file shipped verbatim fails the tool tests until its line in `scaffold/templates/shipped.sha256` is regenerated with `sha256sum <path>`.
+- **Dependabot bumps.** Dependabot proposes updates to the pinned actions. A bump to a baseline file that is on the default branch no longer fails a check, because the file is compared with the default branch's copy, not with the plugin's. The plugin's own copies under `plugin/templates/baseline/` keep their old pins until someone bumps them, and only a project that has no such file gets them.
 - **Enterprise Managed User logins.** The manifest's `maintainer` must match a GitHub login pattern that rejects underscores, so a managed user's login, of the form `handle_shortcode`, cannot be the maintainer.
 - **The specs' "See also" links** still point at `edward-sf/baas.to`. They are to be updated once the owner has moved that repository.

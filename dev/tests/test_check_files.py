@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dev.tests.helpers import FIXTURES, LOCK, REPO, fixture_manifest, make_instance, write_valid_docs
+from dev.tests.helpers import (FIXTURES, LOCK, REPO, commit_on_main, fixture_manifest, make_instance,
+                               write_valid_docs)
 from firstsession.check_files import Status, check_files
 from firstsession.deliverables import DELIVERABLES
 from firstsession.git import Git
@@ -93,13 +94,14 @@ class CheckFiles(unittest.TestCase):
              lambda: append(".github/ISSUE_TEMPLATE/config.yml", "# edited\n"), "config.yml is not what the tool renders"),
             ("F-ISSUE-TEMPLATES", ".github/ISSUE_TEMPLATE/feature_request.yml",
              lambda: append(".github/ISSUE_TEMPLATE/feature_request.yml", "# edited\n"),
-             "feature_request.yml differs from the shipped file"),
+             "feature_request.yml was changed on this branch; restore it from main"),
             ("F-PR-TEMPLATE", ".github/PULL_REQUEST_TEMPLATE.md", lambda: edit_fixed(".github/PULL_REQUEST_TEMPLATE.md"),
              "the template's fixed text was changed or moved"),
             ("F-SECRET-SCAN", ".github/workflows/secret-scan.yml",
-             lambda: append(".github/workflows/secret-scan.yml", "# edit\n"), "differs from the shipped file"),
+             lambda: append(".github/workflows/secret-scan.yml", "# edit\n"),
+             "secret-scan.yml was changed on this branch; restore it from main"),
             ("F-DEPENDABOT", ".github/dependabot.yml", lambda: append(".github/dependabot.yml", "# edit\n"),
-             "differs from the shipped file"),
+             "dependabot.yml was changed on this branch; restore it from main"),
             ("F-HYGIENE", ".gitattributes", lambda: remove(".gitattributes"), "missing: .gitattributes"),
         ]
         for id, rel, change, detail in cases:
@@ -111,12 +113,14 @@ class CheckFiles(unittest.TestCase):
                 self.assertEqual(r.status, Status.FAIL); self.assertIn(detail, r.detail)
                 path.write_bytes(before)
 
-    def test_modified_shipped_workflow_fails(self):
+    def test_a_modified_lifecycle_file_fails(self):
         with (self.p.root / ".github/workflows/pr-conventions.yml").open("a") as f: f.write("# edit\n")
-        self.assertEqual(self.status("F-PR-CONVENTIONS"), Status.FAIL)
+        r = {x.id: x for x in self.results()}["F-PR-CONVENTIONS"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn(".github/workflows/pr-conventions.yml differs from the plugin's copy; run render again", r.detail)
 
     def test_paths(self):
-        for bad in ["src/main.py", ".github/workflows/ci.yml", "Makefile", "package.json"]:
+        for bad in ["src/main.py", ".github/workflows/ci.yml", ".github/workflows/first-session.yml", "Makefile", "package.json"]:
             with self.subTest(bad):
                 r = [x for x in check_files(self.p, self.m, REPO, self.lock, {}, Git(self.p.root).ls_files() + [bad]) if x.id == "F-PATHS"][0]
                 self.assertEqual(r.status, Status.FAIL); self.assertIn(bad, r.detail)
@@ -125,7 +129,8 @@ class CheckFiles(unittest.TestCase):
 
     def test_template_tree_itself_is_within_the_allowed_paths(self):
         root = Path(__file__).resolve().parents[2]
-        tracked = [t for t in Git(root).ls_files() if not t.startswith(("dev/", "plugin/", ".claude-plugin/"))]   # init removes the last two; dev/ is never installed
+        tracked = [t for t in Git(root).ls_files() if not t.startswith(("dev/", "plugin/", ".claude-plugin/"))
+                   and t != ".github/workflows/first-session.yml"]   # dev/ is never installed; the workflow is not one an instance keeps
         r = [x for x in check_files(Paths(root), None, REPO, Lock(), {}, tracked) if x.id == "F-PATHS"][0]
         self.assertEqual(r.status, Status.PASS)
 
@@ -209,6 +214,123 @@ class CheckFiles(unittest.TestCase):
         self.assertEqual(self.status("F-AGENTS"), Status.FAIL)
         agents.write_text(text.replace(lines, "```\n" + lines + "```\n"))
         self.assertEqual(self.status("F-AGENTS"), Status.FAIL)
+
+
+SCAN = ".github/workflows/secret-scan.yml"
+LIFECYCLE = ".github/workflows/pr-conventions.yml"
+
+
+class LifecycleAndBaselineFiles(unittest.TestCase):
+    """The plugin's files are compared with its own copy; the project's are left alone and checked for what the
+    plugin needs. The repository has `main` with the fixture's files, and the session's branch checked out."""
+
+    def setUp(self, template=True):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        self.p = make_instance(Path(tmp.name), template=template)
+        self.m = fixture_manifest(); self.unavailable = {}
+        shutil.copy(FIXTURES / "manifest.toml", self.p.manifest)
+
+    def render(self):
+        render_all(self.m, REPO, LOCK, self.p); write_valid_docs(self.p); Git(self.p.root).run("add", "-A")
+
+    def result(self, id):
+        return {r.id: r for r in check_files(self.p, self.m, REPO, LOCK, self.unavailable,
+                                             Git(self.p.root).ls_files())}[id]
+
+    def status(self, id): return self.result(id).status
+    def detail(self, id): return self.result(id).detail
+    def switch(self, branch): Git(self.p.root).run("switch", "-q", branch)
+    def commit_on_main(self, *rels): commit_on_main(self.p, *rels)
+    def path(self, rel): return self.p.root / rel
+
+    def test_a_baseline_file_unlike_the_plugin_s_copy_is_left_alone_and_passes(self):
+        scan = self.path(SCAN)
+        scan.write_text(scan.read_text().replace("# v7.0.1", "# v8.0.0")); self.commit_on_main(SCAN)
+        self.render()
+        self.assertIn("# v8.0.0", scan.read_text())
+        self.assertEqual(self.status("F-SECRET-SCAN"), Status.PASS)
+
+    def test_a_baseline_file_changed_on_the_session_s_branch_fails(self):
+        self.render(); self.switch("docs/first-session")
+        scan = self.path(SCAN)
+        scan.write_text(scan.read_text() + "\n# weakened\n")
+        self.assertIn("was changed on this branch; restore it from main", self.detail("F-SECRET-SCAN"))
+
+    def test_a_missing_baseline_file_is_installed_from_the_plugin_s_copy(self):
+        self.setUp(template=False)
+        self.render()
+        self.assertEqual(self.path(".github/dependabot.yml").read_bytes(),
+                         (self.p.templates / "baseline/.github/dependabot.yml").read_bytes())
+        self.assertEqual(self.status("F-DEPENDABOT"), Status.PASS)
+        self.assertEqual(self.status("F-SECRET-SCAN"), Status.PASS)
+
+    def test_a_baseline_file_not_on_main_must_equal_the_plugin_s_copy(self):
+        self.setUp(template=False); self.render()
+        self.assertEqual(self.status("F-DEPENDABOT"), Status.PASS)
+        dependabot = self.path(".github/dependabot.yml"); dependabot.write_text(dependabot.read_text() + "# mine\n")
+        self.assertIn("differs from the plugin's copy; remove it and run render again", self.detail("F-DEPENDABOT"))
+        dependabot.unlink()
+        self.assertIn(".github/dependabot.yml is missing; run render", self.detail("F-DEPENDABOT"))
+
+    def test_render_replaces_a_general_pr_conventions_with_the_plugin_s(self):
+        self.assertNotEqual(self.path(LIFECYCLE).read_bytes(),
+                            (self.p.templates / "lifecycle" / LIFECYCLE).read_bytes())
+        self.assertEqual(self.status("F-PR-CONVENTIONS"), Status.FAIL)
+        self.render()
+        self.assertEqual(self.path(LIFECYCLE).read_bytes(), (self.p.templates / "lifecycle" / LIFECYCLE).read_bytes())
+        self.assertEqual(self.status("F-PR-CONVENTIONS"), Status.PASS)
+
+    def test_a_hygiene_file_may_gain_lines_but_not_lose_them(self):
+        self.render()
+        ignore = self.path(".gitignore"); before = ignore.read_text()
+        ignore.write_text(before + "build/\n")
+        self.assertEqual(self.status("F-HYGIENE"), Status.PASS)
+        lines = before.splitlines(keepends=True)
+        ignore.write_text("".join(lines[:1] + lines[2:]))
+        self.assertIn(".gitignore lost lines it had on main", self.detail("F-HYGIENE"))
+        ignore.write_text("".join(reversed(lines)))                    # the lines are there, but not in order
+        self.assertEqual(self.status("F-HYGIENE"), Status.FAIL)
+
+    def test_a_hygiene_file_not_on_main_is_compared_with_the_plugin_s_copy(self):
+        self.setUp(template=False); self.render()
+        self.assertEqual(self.status("F-HYGIENE"), Status.PASS)
+        editorconfig = self.path(".editorconfig"); lines = editorconfig.read_text().splitlines(keepends=True)
+        editorconfig.write_text("".join(lines[1:]))
+        self.assertIn(".editorconfig lost lines it had on main", self.detail("F-HYGIENE"))
+
+    def test_render_replaces_a_pull_request_template_that_was_on_main_once(self):
+        template = ".github/PULL_REQUEST_TEMPLATE.md"
+        self.path(template).write_text("## What changed\n"); self.commit_on_main(template)
+        self.render()
+        self.assertNotEqual(self.path(template).read_text(), "## What changed\n")
+        self.assertEqual(self.path(template).read_bytes().count(b"scaffold:write"), 0)   # write_valid_docs completed it
+        self.path(template).write_text("The agent's text.\n")
+        render_all(self.m, REPO, LOCK, self.p)
+        self.assertEqual(self.path(template).read_text(), "The agent's text.\n")
+
+    def test_render_keeps_a_template_that_is_not_on_main(self):
+        template = ".github/PULL_REQUEST_TEMPLATE.md"
+        self.path(template).parent.mkdir(parents=True, exist_ok=True); self.path(template).write_text("Mine.\n")
+        render_all(self.m, REPO, LOCK, self.p)
+        self.assertEqual(self.path(template).read_text(), "Mine.\n")
+
+    def test_without_the_default_branch_the_baseline_items_are_unverified(self):
+        self.render(); self.assertEqual(self.status("F-SECRET-SCAN"), Status.PASS)
+        Git(self.p.root).run("branch", "-q", "-D", "main")
+        for id in ("F-SECRET-SCAN", "F-CODEQL", "F-DEPENDABOT", "F-HYGIENE", "F-ISSUE-TEMPLATES"):
+            with self.subTest(id):
+                self.assertEqual(self.status(id), Status.UNVERIFIED)
+                self.assertIn("could not read main; run git fetch origin and check again", self.detail(id))
+        self.assertEqual(self.status("F-PR-CONVENTIONS"), Status.PASS)       # the plugin's own file needs no branch
+
+    def test_codeql_is_not_installed_where_code_scanning_is_not_available(self):
+        from firstsession.state import save_unavailable
+        self.setUp(template=False); save_unavailable(self.p, {"F-CODEQL": "Code Security must be enabled"})
+        self.unavailable = {"F-CODEQL": "Code Security must be enabled"}
+        self.render()
+        self.assertFalse(self.path(".github/workflows/codeql.yml").exists())
+        self.assertEqual(self.status("F-CODEQL"), Status.NOT_AVAILABLE)
+        self.assertTrue(self.path(".github/workflows/secret-scan.yml").exists())
 
 
 if __name__ == "__main__":

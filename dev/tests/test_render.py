@@ -9,8 +9,33 @@ from pathlib import Path
 from dev.tests.helpers import FIXTURES, LOCK, REPO, fixture_manifest, make_instance
 from firstsession.cli import main
 from firstsession.manifest import Area
-from firstsession.render import DERIVED, INSTALL_ONCE, TemplateError, fill, render_all, roadmap
+from firstsession.render import BASELINE, DERIVED, HYGIENE, INSTALL_ONCE, LIFECYCLE, TemplateError, fill, render_all, roadmap
 from firstsession.state import Lock, RepoIdentity, save_lock
+
+
+class TemplateFolders(unittest.TestCase):
+    T = Path(__file__).resolve().parents[2] / "plugin/templates"
+
+    def test_the_constants_name_the_files_the_two_folders_hold(self):
+        self.assertEqual(LIFECYCLE, (".github/workflows/pr-conventions.yml",))
+        self.assertEqual(BASELINE, (".github/workflows/secret-scan.yml", ".github/workflows/codeql.yml",
+                                    ".github/dependabot.yml", ".github/ISSUE_TEMPLATE/feature_request.yml",
+                                    ".editorconfig", ".gitattributes", ".gitignore"))
+        self.assertEqual(HYGIENE, (".editorconfig", ".gitattributes", ".gitignore"))
+        held = lambda folder: sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+        self.assertEqual(held(self.T / "lifecycle"), sorted(LIFECYCLE))
+        self.assertEqual(held(self.T / "baseline"), sorted(BASELINE))
+
+    def test_the_lifecycle_copy_is_the_root_file_without_the_template_repository_step(self):
+        root = (self.T.parents[1] / ".github/workflows/pr-conventions.yml").read_text()
+        copy = (self.T / "lifecycle/.github/workflows/pr-conventions.yml").read_text()
+        self.assertNotIn("IS_TEMPLATE", copy); self.assertNotIn("template itself", copy)
+        self.assertEqual(copy.splitlines(), [line for line in root.splitlines()
+                                             if "IS_TEMPLATE" not in line and "template itself" not in line])
+
+    def test_the_old_digests_are_gone(self):
+        self.assertEqual(list(self.T.glob("*.sha256")), [])
+        self.assertFalse((self.T.parent / "scripts/scaffoldcheck/data").exists())
 
 
 class Render(unittest.TestCase):
@@ -59,7 +84,7 @@ class Render(unittest.TestCase):
         m = fixture_manifest(); m = dataclasses.replace(m, areas=(*m.areas, Area("cafe", "Café ☕ and 🔧 repairs")))
         with tempfile.TemporaryDirectory() as d:
             p = make_instance(Path(d)); written = render_all(m, REPO, LOCK, p)
-            self.assertEqual(sorted(written), sorted([*DERIVED, *INSTALL_ONCE]))
+            self.assertEqual(sorted(written), sorted([*DERIVED, *LIFECYCLE, *INSTALL_ONCE]))   # baseline files are on main
             self.assertEqual((p.root / ".github/CODEOWNERS").read_text().splitlines()[-1], "* @octo-maintainer")
             bug_report = (p.root / ".github/ISSUE_TEMPLATE/bug_report.yml").read_text(encoding="utf-8")
             self.assertIn('        - "booking: Catalogue, reservations and returns"', bug_report)
@@ -98,8 +123,17 @@ class RenderCommand(unittest.TestCase):
 
     def test_prints_written_paths_then_keeps_the_install_once_files(self):
         shutil.copy(FIXTURES / "manifest.toml", self.p.manifest)
-        self.assertEqual(self.render(), [*DERIVED, *INSTALL_ONCE])
-        self.assertEqual(self.render(), [*DERIVED, *(f"kept  {dest}" for dest in INSTALL_ONCE)])
+        self.assertEqual(self.render(), [*DERIVED, *LIFECYCLE, *INSTALL_ONCE, *(f"kept  {dest}" for dest in BASELINE)])
+        self.assertEqual(self.render(), [*DERIVED, *LIFECYCLE, *(f"kept  {dest}" for dest in INSTALL_ONCE),
+                                         *(f"kept  {dest}" for dest in BASELINE)])
+
+    def test_the_baseline_files_are_written_where_the_working_tree_has_none(self):
+        shutil.copy(FIXTURES / "manifest.toml", self.p.manifest)
+        (self.p.root / ".github/dependabot.yml").unlink()
+        self.assertEqual(self.render(), [*DERIVED, *LIFECYCLE, *INSTALL_ONCE, ".github/dependabot.yml",
+                                         *(f"kept  {dest}" for dest in BASELINE if dest != ".github/dependabot.yml")])
+        self.assertEqual((self.p.root / ".github/dependabot.yml").read_bytes(),
+                         (self.p.templates / "baseline/.github/dependabot.yml").read_bytes())
 
     def test_uses_the_current_lock(self):
         shutil.copy(FIXTURES / "manifest.toml", self.p.manifest); save_lock(self.p, LOCK)

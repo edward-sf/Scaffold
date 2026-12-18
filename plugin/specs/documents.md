@@ -36,7 +36,7 @@ Do not link to anything under `scaffold/` from any of these files, because `fini
 - `F-CONTRIBUTING`, `F-SECURITY`, `F-PR-TEMPLATE`: the file exists and keeps all the fixed text of its template, with the product's name filled in.
 - `F-MARKERS`: no tracked file outside `scaffold/` contains a marker. The detail names each `path:line`.
 - `F-README`, `F-LICENSE` and `F-HYGIENE`: described in their sections below.
-- `F-PATHS`: every tracked file is a root markdown file, a license, one of the three hygiene files, or under `docs/`, `.github/` or `scaffold/`, and `.github/workflows/` holds only the four shipped workflows.
+- `F-PATHS`: every tracked file is a root markdown file, a license, one of the three hygiene files, or under `docs/`, `.github/` or `scaffold/`, and `.github/workflows/` holds only `pr-conventions.yml`, `secret-scan.yml` and `codeql.yml`.
 
 ## README
 

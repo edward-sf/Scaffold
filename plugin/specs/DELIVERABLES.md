@@ -2,6 +2,8 @@
 
 This list is the contract of the first session: it is done when every item below passes or is not available to the repository. An item is not available only when GitHub says so: `scaffold/first-session apply` records GitHub's answer itself where it gets one, and on a private repository the agent records the answer the owner quotes with `scaffold/first-session record unavailable`. The only exception is the eight repository settings `G-RULESET`, `G-RULESET-RELEASE`, `G-MERGE-SETTINGS`, `G-SECRET-SCANNING`, `G-PUSH-PROTECTION`, `G-DEPENDABOT-ALERTS`, `G-DEPENDABOT-UPDATES` and `G-VULN-REPORTING`: when the check cannot read one of them, the owner may confirm it after turning it on, and it then counts as confirmed by the owner. No other item can be confirmed. `scaffold/first-session check` reports against these IDs.
 
+A lifecycle file is the plugin's: it is written by `render` and compared with the plugin's own copy. A baseline file is the project's: `render` installs it only where the working tree has none and never overwrites it. Where the default branch has the file, the file must be the branch's; where it does not, it must be the plugin's copy. The check reads the default branch as last fetched, so where it cannot read it the baseline items are UNVERIFIED: run `git fetch origin` and check again.
+
 | ID | Deliverable | How it is verified |
 | :--- | :--- | :--- |
 | `P-GATE-1` | Direction approved by the owner (Gate 1) | The owner's approval of Gate 1 is recorded with `scaffold/first-session record gate 1`. |
@@ -17,15 +19,15 @@ This list is the contract of the first session: it is done when every item below
 | `F-CONTRIBUTING` | Contributing guide | `CONTRIBUTING.md` exists and keeps all the fixed text of its template. |
 | `F-SECURITY` | Security policy | `SECURITY.md` exists and keeps all the fixed text of its template. |
 | `F-CODEOWNERS` | Code owners | `.github/CODEOWNERS` is exactly the file the tool renders. |
-| `F-ISSUE-TEMPLATES` | Issue templates | `config.yml` and `bug_report.yml` are exactly the files the tool renders, and `feature_request.yml` is unchanged from the template. |
+| `F-ISSUE-TEMPLATES` | Issue templates | `config.yml` and `bug_report.yml` are exactly the files the tool renders, and `feature_request.yml` is a baseline file, which is the default branch's file where the branch has one and otherwise the plugin's copy. |
 | `F-PR-TEMPLATE` | Pull request template | `.github/PULL_REQUEST_TEMPLATE.md` exists and keeps all the fixed text of its template. |
-| `F-PR-CONVENTIONS` | PR conventions check | `.github/workflows/pr-conventions.yml` is unchanged from the template. |
-| `F-SECRET-SCAN` | Secret scan workflow | `.github/workflows/secret-scan.yml` is unchanged from the template. |
-| `F-CODEQL` | CodeQL workflow | `.github/workflows/codeql.yml` is unchanged from the template, or, where code scanning is not available, the file is absent and the reason is shown. |
-| `F-DEPENDABOT` | Dependabot configuration | `.github/dependabot.yml` is unchanged from the template. |
-| `F-HYGIENE` | Repository hygiene files | `.editorconfig`, `.gitattributes` and `.gitignore` exist. |
+| `F-PR-CONVENTIONS` | PR conventions check | `.github/workflows/pr-conventions.yml` is a lifecycle file, which is the plugin's: it equals the plugin's copy byte for byte. |
+| `F-SECRET-SCAN` | Secret scan workflow | `.github/workflows/secret-scan.yml` is a baseline file, and some workflow defines a job named `Secret scan` that runs on pull requests into release branches. |
+| `F-CODEQL` | CodeQL workflow | `.github/workflows/codeql.yml` is a baseline file, or, where code scanning is not available, the file is absent and the reason is shown. |
+| `F-DEPENDABOT` | Dependabot configuration | `.github/dependabot.yml` is a baseline file. |
+| `F-HYGIENE` | Repository hygiene files | `.editorconfig`, `.gitattributes` and `.gitignore` exist and keep every line the default branch's file has, in order, or the plugin's copy has where the branch has none. |
 | `F-MARKERS` | No unwritten sections | No tracked file outside `scaffold/` contains a Scaffold marker. |
-| `F-PATHS` | Nothing outside the allowed paths | Every tracked file is a root markdown file, a license, a hygiene dotfile, or under `docs/`, `.github/` or `scaffold/`, and `.github/workflows/` holds only the four shipped workflows. |
+| `F-PATHS` | Nothing outside the allowed paths | Every tracked file is a root markdown file, a license, a hygiene dotfile, or under `docs/`, `.github/` or `scaffold/`, and `.github/workflows/` holds only `pr-conventions.yml`, `secret-scan.yml` and `codeql.yml`. |
 | `G-LABELS` | Labels | Every label the manifest calls for exists with its description. |
 | `G-MILESTONE` | Milestone v1.0.0 | The milestone in the lock exists, is titled `v1.0.0` and has the manifest's description. |
 | `G-EPICS` | Phase epics | Each phase's epic has the expected title, body, milestone and maintainer as assignee, and at least the expected labels. |

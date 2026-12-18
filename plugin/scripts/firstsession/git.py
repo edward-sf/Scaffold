@@ -74,6 +74,24 @@ class Git:
             raise RuntimeError(f"git ls-tree failed: {result.stderr.strip()}")
         return [path for path in result.stdout.split("\0") if path]
 
+    def branch_file(self, branch: str, rel: str) -> bytes | None:
+        """The bytes of `rel` on `origin/<branch>` as last fetched, or on the local `<branch>` where the repository
+        has no `origin`; None if that branch has no such file. Nothing is fetched. Raises GitError where the branch
+        cannot be read, for example because it was never fetched."""
+        origin = self.run("remote", "get-url", "origin").returncode == 0
+        ref = f"refs/remotes/origin/{branch}" if origin else f"refs/heads/{branch}"
+        if self.run("rev-parse", "--verify", "-q", f"{ref}^{{commit}}").returncode != 0:
+            raise GitError(f"{'origin/' if origin else ''}{branch} is not there")
+        tree = subprocess.run(["git", "ls-tree", "-z", ref, "--", rel], cwd=self.root, capture_output=True)
+        if tree.returncode != 0:
+            raise GitError(tree.stderr.decode(errors="replace").strip() or "git ls-tree failed")
+        if not tree.stdout:
+            return None
+        shown = subprocess.run(["git", "cat-file", "blob", f"{ref}:{rel}"], cwd=self.root, capture_output=True)
+        if shown.returncode != 0:                                   # the path is a folder, not a file
+            return None
+        return shown.stdout
+
     def current_branch(self) -> str | None:
         """The checked-out branch, or None where HEAD is detached."""
         result = self.run("symbolic-ref", "--short", "-q", "HEAD")

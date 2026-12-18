@@ -6,22 +6,23 @@ roadmap manifest fail with NO_MANIFEST while there is no valid one. Status and R
 
 from __future__ import annotations
 
-import hashlib
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
-from functools import cached_property
 
 from firstsession.deliverables import DELIVERABLES
 from firstsession.desired import REQUIRED_CHECKS
+from firstsession.git import Git, GitError
 from firstsession.manifest import Manifest
 from firstsession.markers import find_markers, fixed_chunks, strip_banner
 from firstsession.paths import Paths
-from firstsession.render import DERIVED, INSTALL_ONCE, fill
+from firstsession.render import DERIVED, HYGIENE, INSTALL_ONCE, fill
 from firstsession.render import roadmap as rendered_roadmap
 from firstsession.sections import REQUIRED, missing_sections
 from firstsession.state import Lock, RepoIdentity
 from scaffoldcore import agentsmd
+from scaffoldcore.workflows import secret_scan_findings
 
 
 def tier_names(body: str, tier: str) -> list[str] | None:
@@ -48,8 +49,7 @@ class Result:
 _UNWRITTEN = "has unwritten sections"
 NO_MANIFEST = "the roadmap manifest is missing or invalid; run scaffold-first-session plan to see why"
 _RENDER = "run: scaffold-first-session render"
-_HYGIENE = (".editorconfig", ".gitattributes", ".gitignore")
-_WORKFLOWS = ("pr-conventions.yml", "secret-scan.yml", "codeql.yml", "first-session.yml")
+_WORKFLOWS = ("pr-conventions.yml", "secret-scan.yml", "codeql.yml")
 _AGENT_POINTERS = ("docs/PRODUCT.md", "docs/ROADMAP.md", "docs/adr/", "CONTRIBUTING.md", "SECURITY.md")
 _CONVENTIONS_VERSION = 2
 _CONVENTIONS_LINE = f"Workflow conventions: Scaffold {_CONVENTIONS_VERSION}"
@@ -68,7 +68,7 @@ _FILES = {   # the files each item reads, passed to its check; F-ADR's are found
     "F-PR-CONVENTIONS": (".github/workflows/pr-conventions.yml",),
     "F-SECRET-SCAN": (".github/workflows/secret-scan.yml",),
     "F-CODEQL": (".github/workflows/codeql.yml",), "F-DEPENDABOT": (".github/dependabot.yml",),
-    "F-HYGIENE": _HYGIENE, "F-MARKERS": (), "F-PATHS": ()}
+    "F-HYGIENE": HYGIENE, "F-MARKERS": (), "F-PATHS": ()}
 
 _Verdict = tuple[Status, str]
 
@@ -81,8 +81,8 @@ def check_files(paths: Paths, m: Manifest | None, repo: RepoIdentity, lock: Lock
               "F-ROADMAP": c.roadmap, "F-AGENTS": c.agents, "F-CLAUDE": c.claude, "F-COPILOT": c.copilot,
               "F-CONTRIBUTING": c.fixed_text, "F-SECURITY": c.fixed_text, "F-CODEOWNERS": c.rendered,
               "F-ISSUE-TEMPLATES": c.issue_templates, "F-PR-TEMPLATE": c.fixed_text,
-              "F-PR-CONVENTIONS": c.shipped, "F-SECRET-SCAN": c.shipped, "F-CODEQL": c.codeql,
-              "F-DEPENDABOT": c.shipped, "F-HYGIENE": c.hygiene, "F-MARKERS": c.markers,
+              "F-PR-CONVENTIONS": c.lifecycle, "F-SECRET-SCAN": c.secret_scan, "F-CODEQL": c.codeql,
+              "F-DEPENDABOT": c.baseline, "F-HYGIENE": c.hygiene, "F-MARKERS": c.markers,
               "F-PATHS": c.allowed_paths}
     results = []
     for d in DELIVERABLES:
@@ -96,8 +96,17 @@ def check_files(paths: Paths, m: Manifest | None, repo: RepoIdentity, lock: Lock
     return results
 
 
-def _verdict(problems: list[str]) -> _Verdict:
-    return (Status.FAIL, "; ".join(problems)) if problems else (Status.PASS, "")
+def _verdict(problems: list[str], unread: Sequence[str] = ()) -> _Verdict:
+    """FAIL if anything was found wrong, otherwise UNVERIFIED if anything could not be read, otherwise PASS."""
+    if problems:
+        return Status.FAIL, "; ".join([*problems, *unread])
+    return (Status.UNVERIFIED, "; ".join(unread)) if unread else (Status.PASS, "")
+
+
+def _lost_lines(base: bytes, text: bytes) -> bool:
+    """True if some line of `base` is not in `text`, in the order `base` has them."""
+    kept = iter(text.decode("utf-8", errors="replace").splitlines())
+    return not all(any(line == other for other in kept) for line in base.decode("utf-8", errors="replace").splitlines())
 
 
 def _has_text(gap: str) -> bool:
@@ -116,7 +125,7 @@ def _place(before: str) -> str:
 
 def _allowed(path: str) -> bool:
     if "/" not in path:
-        return path.endswith(".md") or path == "LICENSE" or path.startswith("LICENSE.") or path in _HYGIENE
+        return path.endswith(".md") or path == "LICENSE" or path.startswith("LICENSE.") or path in HYGIENE
     if path.startswith(".github/workflows/"):
         return path.removeprefix(".github/workflows/") in _WORKFLOWS
     return path.startswith(("docs/", "scaffold/", ".github/"))
@@ -129,6 +138,7 @@ class _Checker:
                  unavailable: dict[str, str], tracked: list[str]):
         self.p, self.m, self.repo, self.lock = paths, m, repo, lock
         self.unavailable, self.tracked = unavailable, tracked
+        self.git, self.branch = Git(paths.root), repo.default_branch
 
     # -- reading -------------------------------------------------------------
 
@@ -139,12 +149,6 @@ class _Checker:
 
     def adr_files(self) -> tuple[str, ...]:
         return tuple(sorted(f"docs/adr/{f.name}" for f in (self.p.root / "docs/adr").glob("0001-*.md") if f.is_file()))
-
-    @cached_property
-    def hashes(self) -> dict[str, str]:
-        """Path -> sha256 of every shipped file, from shipped.sha256."""
-        pairs = (line.split(maxsplit=1) for line in self.p.shipped.read_text(encoding="utf-8").splitlines() if line)
-        return {path: digest for digest, path in pairs}
 
     # -- shared rules --------------------------------------------------------
 
@@ -161,13 +165,42 @@ class _Checker:
             return [f"{rel} is missing"]
         return [] if text == expected else [f"{rel} is not what the tool renders; {_RENDER}"]
 
-    def not_shipped(self, rel: str) -> list[str]:
+    def unread_branch(self) -> str:
+        return f"could not read {self.branch}; run git fetch origin and check again"
+
+    def plugin_copy(self, folder: str, rel: str) -> bytes:
+        return (self.p.templates / folder / rel).read_bytes()
+
+    def differs_from_lifecycle(self, rel: str) -> list[str]:
+        """A lifecycle file is the plugin's: it must equal the plugin's copy."""
         path = self.p.root / rel
         if not path.is_file():
-            return [f"{rel} is missing"]
-        if hashlib.sha256(path.read_bytes()).hexdigest() != self.hashes[rel]:
-            return [f"{rel} differs from the shipped file"]
+            return [f"{rel} is missing; run render"]
+        if path.read_bytes() != self.plugin_copy("lifecycle", rel):
+            return [f"{rel} differs from the plugin's copy; run render again"]
         return []
+
+    def differs_from_baseline(self, rel: str) -> list[str]:
+        """A baseline file is the project's. Where the default branch has it, the file must be that one; otherwise it
+        must be the plugin's copy, which `render` installs. Raises GitError where the default branch cannot be read."""
+        path = self.p.root / rel
+        held = self.git.branch_file(self.branch, rel)
+        if held is not None:
+            if not path.is_file() or path.read_bytes() != held:
+                return [f"{rel} was changed on this branch; restore it from {self.branch}"]
+            return []
+        if not path.is_file():
+            return [f"{rel} is missing; run render"]
+        if path.read_bytes() != self.plugin_copy("baseline", rel):
+            return [f"{rel} differs from the plugin's copy; remove it and run render again"]
+        return []
+
+    def baseline_verdict(self, rel: str, *more: str, unread: Sequence[str] = ()) -> _Verdict:
+        """The verdict of a baseline file, with the problems `more` and the unread things `unread` already found."""
+        try:
+            return _verdict([*more, *self.differs_from_baseline(rel)], list(unread))
+        except GitError:
+            return _verdict(list(more), [self.unread_branch(), *unread])
 
     # -- the items -----------------------------------------------------------
 
@@ -286,21 +319,42 @@ class _Checker:
     def issue_templates(self, config: str, bug_report: str, feature_request: str) -> _Verdict:
         if self.m is None:
             return _verdict([NO_MANIFEST])
-        return _verdict(self.not_rendered(config) + self.not_rendered(bug_report) + self.not_shipped(feature_request))
+        return self.baseline_verdict(feature_request, *self.not_rendered(config), *self.not_rendered(bug_report))
 
-    def shipped(self, rel: str) -> _Verdict:
-        return _verdict(self.not_shipped(rel))
+    def lifecycle(self, rel: str) -> _Verdict:
+        return _verdict(self.differs_from_lifecycle(rel))
+
+    def baseline(self, rel: str) -> _Verdict:
+        return self.baseline_verdict(rel)
+
+    def secret_scan(self, rel: str) -> _Verdict:
+        """The baseline rule, and the workflows define a job named `Secret scan` that runs on release pull requests."""
+        problems, unread = secret_scan_findings(self.p.root)
+        return self.baseline_verdict(rel, *problems, unread=unread)
 
     def codeql(self, rel: str) -> _Verdict:
         if "F-CODEQL" not in self.unavailable:
-            return _verdict(self.not_shipped(rel))
+            return self.baseline_verdict(rel)
         if (self.p.root / rel).exists():
             return _verdict(["remove it, code scanning cannot run here"])
         return Status.NOT_AVAILABLE, self.unavailable["F-CODEQL"]
 
     def hygiene(self, *rels: str) -> _Verdict:
         absent = [rel for rel in rels if not (self.p.root / rel).is_file()]
-        return _verdict([f"missing: {', '.join(absent)}"] if absent else [])
+        if absent:
+            return _verdict([f"missing: {', '.join(absent)}"])
+        lost, unread = [], []
+        for rel in rels:
+            try:
+                base = self.git.branch_file(self.branch, rel)
+            except GitError:
+                unread = [self.unread_branch()]
+                continue
+            if base is None:
+                base = self.plugin_copy("baseline", rel)
+            if _lost_lines(base, (self.p.root / rel).read_bytes()):
+                lost.append(f"{rel} lost lines it had on {self.branch}")
+        return _verdict(lost, unread)
 
     def markers(self) -> _Verdict:
         found = []

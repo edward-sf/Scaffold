@@ -8,7 +8,7 @@ It is written but not yet proven: most of the scenarios of its release-leg and d
 
 ## The script
 
-`scaffold-check` has two subcommands. `scaffold-check conventions` reads the repository and GitHub and reports each item as PASS, FAIL, UNVERIFIED or NOT AVAILABLE: the version line in `AGENTS.md`, the two tier lines, the shipped workflows, the two rulesets and the merge settings. An item it could not read is UNVERIFIED, never PASS, and the script exits 1 unless every item is PASS or NOT AVAILABLE. `scaffold-check leg --release vX.Y.Z` reports whether a release leg is ready for its release pull request to be marked ready. It prints seven items, in this order:
+`scaffold-check` has two subcommands. `scaffold-check conventions` reads the repository and GitHub and reports each item as PASS, FAIL, UNVERIFIED or NOT AVAILABLE: the version line in `AGENTS.md`, the two tier lines, the PR conventions workflow and the secret scan, the two rulesets and the merge settings. An item it could not read is UNVERIFIED, never PASS, and the script exits 1 unless every item is PASS or NOT AVAILABLE. `scaffold-check leg --release vX.Y.Z` reports whether a release leg is ready for its release pull request to be marked ready. It prints seven items, in this order:
 
 - `L-RELEASE-PR`: the open pull request from `release/vX.Y.Z` is a draft, has an assignee, a label and a milestone, and its body begins with `Closes #<epic>`.
 - `L-TASK-METADATA`: each pull request merged into `release/vX.Y.Z` has an assignee, a label and a milestone, and at least one has merged.

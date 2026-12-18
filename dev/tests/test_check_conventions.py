@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -6,10 +7,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dev.tests.helpers import AppliedInstance
+from dev.tests.helpers import REPO, AppliedInstance, commit_on_main
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "plugin/scripts"))
+from firstsession.check_files import check_files  # noqa: E402
+from firstsession.git import Git  # noqa: E402
 from scaffoldcheck import cli, conventions  # noqa: E402
 from scaffoldcheck.github import GitHub  # noqa: E402
 from scaffoldcheck.report import Result, Status, exit_code, render  # noqa: E402
@@ -168,11 +171,81 @@ class Conventions(AppliedInstance, unittest.TestCase):
         self.assertEqual(r.status, Status.FAIL)
         self.assertIn("release tier", r.detail)
 
-    def test_a_missing_workflow_is_named(self):
-        (self.p.root / ".github/workflows/secret-scan.yml").unlink()
+    def test_a_missing_pr_conventions_workflow_is_named(self):
+        (self.p.root / ".github/workflows/pr-conventions.yml").unlink()
         r = self.res()["C-WORKFLOWS"]
         self.assertEqual(r.status, Status.FAIL)
-        self.assertIn(".github/workflows/secret-scan.yml", r.detail)
+        self.assertIn(".github/workflows/pr-conventions.yml is missing", r.detail)
+        self.assertIn("restore it from the plugin's copy at "
+                      + str(ROOT / "plugin/templates/lifecycle/.github/workflows/pr-conventions.yml"), r.detail)
+
+    def test_a_changed_pr_conventions_workflow_differs_from_the_plugin_s_copy(self):
+        wf = self.p.root / ".github/workflows/pr-conventions.yml"; wf.write_text(wf.read_text() + "\n# edited\n")
+        self.assertIn(".github/workflows/pr-conventions.yml differs from the plugin's copy", self.res()["C-WORKFLOWS"].detail)
+
+    # -- the secret scan: asked for by job name and by trigger, never by its bytes ------------------------
+
+    SCAN = ".github/workflows/secret-scan.yml"
+
+    def both(self):
+        """The two items that ask for the secret scan: F-SECRET-SCAN of the first-session check, C-WORKFLOWS. Each
+        tool has its own Status, so the tests compare their names."""
+        files = {r.id: r for r in check_files(self.p, self.m, REPO, self.lock, {}, Git(self.p.root).ls_files())}
+        return files["F-SECRET-SCAN"], self.res()["C-WORKFLOWS"]
+
+    def scan_becomes(self, text):
+        """The secret scan as the project's own: written, and committed on main, so that only the job is judged."""
+        (self.p.root / self.SCAN).write_text(text); commit_on_main(self.p, self.SCAN)
+
+    def scan_text(self):
+        return (self.p.root / self.SCAN).read_text()
+
+    def test_no_job_named_secret_scan_fails_both_checks(self):
+        self.scan_becomes(self.scan_text().replace("name: Secret scan", "name: Scan"))
+        for r in self.both():
+            self.assertEqual(r.status.name, "FAIL")
+            self.assertIn('no workflow defines a job named "Secret scan"', r.detail)
+
+    def test_the_job_may_be_in_any_workflow_file(self):
+        text = self.scan_text()
+        self.scan_becomes(text.replace("name: Secret scan", "name: Scan"))
+        (self.p.root / ".github/workflows/scan.yaml").write_text(text.replace("name: Secret scan", 'name: "Secret scan"'))
+        self.assertEqual([r.status.name for r in self.both()], ["PASS", "PASS"])
+
+    def test_a_secret_scan_that_runs_only_on_pull_requests_into_main_fails_both_checks(self):
+        self.scan_becomes(self.scan_text().replace('branches: [main, "release/**"]', "branches: [main]"))
+        for r in self.both():
+            self.assertEqual(r.status.name, "FAIL")
+            self.assertIn('"Secret scan" does not run on pull requests into release branches; add "release/**" to '
+                          f"the pull_request branches of {self.SCAN}", r.detail)
+
+    def test_a_secret_scan_on_every_pull_request_passes(self):
+        for on in ("on: pull_request\n", "on: [push, pull_request]\n",
+                   "on:\n  push:\n    branches: [main]\n  pull_request:\n    types: [opened]\n"):
+            with self.subTest(on):
+                text = self.scan_text()
+                self.scan_becomes(re.sub(r"(?s)^on:.*?\n\n", on + "\n", text, count=1))
+                self.assertEqual([r.status.name for r in self.both()], ["PASS", "PASS"])
+                self.scan_becomes(text)
+
+    def test_the_branches_may_be_listed_one_per_line(self):
+        self.scan_becomes(self.scan_text().replace('branches: [main, "release/**"]',
+                                                   'branches:\n      - main\n      - "release/**"'))
+        self.assertEqual([r.status.name for r in self.both()], ["PASS", "PASS"])
+
+    def test_a_branches_ignore_filter_is_unverified(self):
+        self.scan_becomes(self.scan_text().replace('branches: [main, "release/**"]', 'branches-ignore: ["docs/**"]'))
+        for r in self.both():
+            self.assertEqual(r.status.name, "UNVERIFIED")
+            self.assertIn(f'could not tell whether "Secret scan" runs on pull requests into release branches; '
+                          f'read the "on:" block of {self.SCAN}', r.detail)
+
+    def test_a_bumped_action_pin_in_secret_scan_does_not_fail_the_conventions_check(self):
+        text = self.scan_text()
+        self.assertIn("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", text)
+        self.scan_becomes(text.replace("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                                       "actions/checkout@" + "a" * 40 + " # v9.9.9"))
+        self.assertEqual(self.res()["C-WORKFLOWS"].status, Status.PASS)
 
     def agents_edit(self, old, new):
         agents = self.p.root / "AGENTS.md"
@@ -245,14 +318,14 @@ class Conventions(AppliedInstance, unittest.TestCase):
         self.ruleset("Protect main")["rules"].append({"type": "required_linear_history"})
         detail = self.res()["C-RULESET-MAIN"].detail
         self.assertIn("remove it", detail)
-        self.assertIn("change the ruleset in Settings, Rules, Rulesets to match scaffold/templates/protect-main.json "
-                      "in the Scaffold template repository", detail)
+        self.assertIn("change the ruleset in Settings, Rules, Rulesets to match "
+                      + str(ROOT / "plugin/templates/protect-main.json"), detail)
         release = next(k for k, r in self.fake.rulesets.items() if r["name"] == "Protect release branches")
         del self.fake.rulesets[release]
         detail = self.res()["C-RULESET-RELEASE"].detail
-        self.assertIn("create it from scaffold/templates/protect-release.json in the Scaffold template repository", detail)
+        self.assertIn("create it from " + str(ROOT / "plugin/templates/protect-release.json"), detail)
         self.fake.rulesets.clear()
-        self.assertIn("create it from scaffold/templates/protect-main.json in the Scaffold template repository",
+        self.assertIn("create it from " + str(ROOT / "plugin/templates/protect-main.json"),
                       self.res()["C-RULESET-MAIN"].detail)
 
     def test_a_missing_required_check_gets_its_own_remedy(self):
@@ -271,7 +344,7 @@ class Conventions(AppliedInstance, unittest.TestCase):
         detail = self.res()["C-RULESET-RELEASE"].detail
         self.assertIn('add "Test" to the required status checks of the ruleset "Protect release branches"', detail)
         self.assertIn("every check the task tier line in AGENTS.md names", detail)
-        self.assertIn("to match scaffold/templates/protect-release.json", detail)
+        self.assertIn("to match " + str(ROOT / "plugin/templates/protect-release.json"), detail)
 
 
 class Cli(AppliedInstance, unittest.TestCase):

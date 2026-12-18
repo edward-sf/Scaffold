@@ -1,7 +1,9 @@
-"""Rendering: `docs/ROADMAP.md` from the manifest and lock, and the project files from `scaffold/templates/`.
+"""Rendering: `docs/ROADMAP.md` from the manifest and lock, and the project files from the plugin's `templates/`.
 
-DERIVED files are always overwritten. INSTALL_ONCE files are written only when they do not exist yet,
-because the agent completes their marked sections in place.
+DERIVED files are always overwritten. LIFECYCLE files are the plugin's: always written from `templates/lifecycle/`.
+BASELINE files are the project's: written from `templates/baseline/` only where the working tree has none.
+INSTALL_ONCE files are written only when they do not exist yet, or are still what the default branch holds, because
+the agent completes their marked sections in place.
 """
 
 from __future__ import annotations
@@ -10,9 +12,10 @@ import json
 import re
 
 from firstsession.desired import MILESTONE_TITLE
+from firstsession.git import Git, GitError
 from firstsession.manifest import Manifest
 from firstsession.paths import Paths
-from firstsession.state import Lock, RepoIdentity
+from firstsession.state import Lock, RepoIdentity, load_unavailable
 
 DERIVED = {                                   # always overwritten
     "docs/ROADMAP.md": None,                  # produced by roadmap()
@@ -22,6 +25,11 @@ DERIVED = {                                   # always overwritten
 INSTALL_ONCE = {                              # written only when the destination does not exist
     "CONTRIBUTING.md": "CONTRIBUTING.md", "SECURITY.md": "SECURITY.md",
     ".github/PULL_REQUEST_TEMPLATE.md": "PULL_REQUEST_TEMPLATE.md"}
+
+LIFECYCLE = (".github/workflows/pr-conventions.yml",)
+HYGIENE = (".editorconfig", ".gitattributes", ".gitignore")
+BASELINE = (".github/workflows/secret-scan.yml", ".github/workflows/codeql.yml", ".github/dependabot.yml",
+            ".github/ISSUE_TEMPLATE/feature_request.yml", *HYGIENE)
 
 _TOKEN = re.compile(r"\{\{(.*?)\}\}")
 
@@ -94,19 +102,41 @@ def fill(template_text: str, m: Manifest, repo: RepoIdentity) -> str:
     return _TOKEN.sub(replace, template_text)
 
 
+def _equals_default_branch(paths: Paths, rel: str, default_branch: str) -> bool:
+    """True if the working tree's `rel` is byte for byte the file the default branch holds."""
+    try:
+        held = Git(paths.root).branch_file(default_branch, rel)
+    except GitError:
+        return False                         # where the branch cannot be read, the agent's file is kept
+    return held is not None and (paths.root / rel).read_bytes() == held
+
+
 def render_all(m: Manifest, repo: RepoIdentity, lock: Lock, paths: Paths) -> list[str]:
-    """Write every DERIVED file and each missing INSTALL_ONCE file; return the destinations written, in order."""
-    pending: list[tuple[str, str]] = []
-    for dest, template in [*DERIVED.items(), *INSTALL_ONCE.items()]:
-        if dest in INSTALL_ONCE and (paths.root / dest).exists():
+    """Write every DERIVED and LIFECYCLE file, each BASELINE file the working tree lacks (not `codeql.yml` where
+    code scanning is recorded as not available), and each INSTALL_ONCE file that is missing or still equals the
+    default branch's; return the destinations written, in that order."""
+    unavailable = load_unavailable(paths)
+    pending: list[tuple[str, str | bytes]] = []
+    for dest, template in [*DERIVED.items(), *((d, None) for d in LIFECYCLE), *INSTALL_ONCE.items()]:
+        target = paths.root / dest
+        if dest in INSTALL_ONCE and target.exists() and not _equals_default_branch(paths, dest, repo.default_branch):
             continue
-        if template is None:
+        if dest in LIFECYCLE:
+            text: str | bytes = (paths.templates / "lifecycle" / dest).read_bytes()
+        elif template is None:
             text = roadmap(m, repo, lock)
         else:
             text = fill((paths.templates / template).read_text(encoding="utf-8"), m, repo)
         pending.append((dest, text))
+    for dest in BASELINE:
+        if (paths.root / dest).exists() or (dest.endswith("codeql.yml") and "F-CODEQL" in unavailable):
+            continue
+        pending.append((dest, (paths.templates / "baseline" / dest).read_bytes()))
     for dest, text in pending:
         target = paths.root / dest
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+        if isinstance(text, bytes):
+            target.write_bytes(text)
+        else:
+            target.write_text(text, encoding="utf-8")
     return [dest for dest, _ in pending]
