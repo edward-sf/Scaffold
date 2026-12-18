@@ -93,8 +93,8 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
                "repository, then run init again")
         return 2
     if on_main is None:
-        _error('the default branch "main" has no commit yet; create the repository with a README, or push a first '
-               "commit yourself, then run init again")
+        _error('the default branch "main" has no commit yet; the repository\'s owner gives it its first commit '
+               "(adding a README on GitHub is enough), then run init again")
         return 2
     held = sorted(path for path in on_main if path not in NEW_PROJECT_FILES and not path.startswith(".github/"))
     if held:

@@ -112,8 +112,8 @@ class Init(unittest.TestCase):
         empty = Path(self.tmp.name) / "empty.git"; Git(self.p.root).run("init", "-q", "--bare", str(empty))
         self.git.run("remote", "set-url", "origin", str(empty))
         self.assertEqual(self.init(), 2)
-        self.assertIn('the default branch "main" has no commit yet; create the repository with a README, or push a '
-                      "first commit yourself, then run init again", self.stderr)
+        self.assertIn('the default branch "main" has no commit yet; the repository\'s owner gives it its first commit '
+                      "(adding a README on GitHub is enough), then run init again", self.stderr)
         self.assertFalse(self.p.repo.exists())
 
     def test_init_refuses_a_repository_that_is_not_a_new_project(self):
@@ -192,8 +192,8 @@ class Init(unittest.TestCase):
         empty = Path(self.tmp.name) / "empty.git"; Git(self.p.root).run("init", "-q", "--bare", str(empty))
         fresh = Paths(self.checkout_without_a_commit(empty)); before = Git(fresh.root).run("status", "--porcelain").stdout
         self.assertEqual(self.init(paths=fresh), 2)
-        self.assertIn('the default branch "main" has no commit yet; create the repository with a README, or push a '
-                      "first commit yourself, then run init again", self.stderr)
+        self.assertIn('the default branch "main" has no commit yet; the repository\'s owner gives it its first commit '
+                      "(adding a README on GitHub is enough), then run init again", self.stderr)
         self.assertNotIn("cannot push", self.stderr)
         self.assertFalse(fresh.repo.exists()); self.assertEqual(Git(fresh.root).run("status", "--porcelain").stdout, before)
 
