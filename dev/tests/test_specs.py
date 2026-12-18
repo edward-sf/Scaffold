@@ -29,7 +29,7 @@ class Specs(unittest.TestCase):
 
     def test_every_marker_reference_resolves(self):
         refs = set()
-        for f in [*(ROOT / "plugin/templates").rglob("*"), ROOT / ".github/copilot-instructions.md"]:
+        for f in (ROOT / "plugin/templates").rglob("*"):
             if f.is_file(): refs |= set(re.findall(r"scaffold:write (\S+)", f.read_text(errors="ignore")))
         self.assertEqual(len(refs), 8)
         for ref in refs:

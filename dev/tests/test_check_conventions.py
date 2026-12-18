@@ -220,7 +220,7 @@ class Conventions(AppliedInstance, unittest.TestCase):
         self.assertEqual([r.status.name for r in self.both()], ["PASS", "PASS"])
 
     def test_a_secret_scan_that_runs_only_on_pull_requests_into_main_fails_both_checks(self):
-        self.scan_becomes(self.scan_text().replace('branches: [main, "release/**"]', "branches: [main]"))
+        self.scan_becomes(self.scan_text().replace("  pull_request:\n", "  pull_request:\n    branches: [main]\n"))
         for r in self.both():
             self.assertEqual(r.status.name, "FAIL")
             self.assertIn('"Secret scan" does not run on pull requests into release branches; add "release/**" to '
@@ -241,7 +241,7 @@ class Conventions(AppliedInstance, unittest.TestCase):
         self.assertEqual([r.status.name for r in self.both()], ["PASS", "PASS"])
 
     def test_a_branches_ignore_filter_is_unverified(self):
-        self.scan_becomes(self.scan_text().replace('branches: [main, "release/**"]', 'branches-ignore: ["docs/**"]'))
+        self.scan_becomes(self.scan_text().replace("  pull_request:\n", '  pull_request:\n    branches-ignore: ["docs/**"]\n'))
         for r in self.both():
             self.assertEqual(r.status.name, "UNVERIFIED")
             self.assertIn(f'could not tell whether "Secret scan" runs on pull requests into release branches; '

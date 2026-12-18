@@ -127,12 +127,13 @@ class CheckFiles(unittest.TestCase):
         ok = check_files(self.p, self.m, REPO, self.lock, {}, Git(self.p.root).ls_files() + ["docs/img/arch.png", "LICENSE.txt"])
         self.assertEqual([x for x in ok if x.id == "F-PATHS"][0].status, Status.PASS)
 
-    def test_template_tree_itself_is_within_the_allowed_paths(self):
-        root = Path(__file__).resolve().parents[2]
-        tracked = [t for t in Git(root).ls_files() if not t.startswith(("dev/", "plugin/", ".claude-plugin/"))
-                   and t != ".github/workflows/first-session.yml"]   # dev/ is never installed; the workflow is not one an instance keeps
-        r = [x for x in check_files(Paths(root), None, REPO, Lock(), {}, tracked) if x.id == "F-PATHS"][0]
-        self.assertEqual(r.status, Status.PASS)
+    def test_the_template_fixture_is_within_the_allowed_paths(self):
+        """What a repository made from the template holds is within the paths a project may hold."""
+        fixture = Path(__file__).resolve().parent / "fixtures/template"
+        tracked = sorted(str(f.relative_to(fixture)) for f in fixture.rglob("*") if f.is_file())
+        self.assertEqual(len(tracked), 11)
+        r = [x for x in check_files(Paths(fixture), None, REPO, Lock(), {}, tracked) if x.id == "F-PATHS"][0]
+        self.assertEqual(r.status, Status.PASS, r.detail)
 
     def test_license_may_be_absent_for_a_proprietary_project(self):
         (self.p.root / "LICENSE").unlink(); self.assertEqual(self.status("F-LICENSE"), Status.FAIL)
@@ -161,7 +162,7 @@ class CheckFiles(unittest.TestCase):
         self.m = None; self.assertEqual(self.status("F-ROADMAP"), Status.FAIL)
 
     def test_banner_alone_is_not_an_agent_guide(self):
-        (self.p.root / "AGENTS.md").write_text((Path(__file__).resolve().parents[2] / "AGENTS.md").read_text())
+        (self.p.root / "AGENTS.md").write_text((Path(__file__).resolve().parents[2] / "plugin/templates/project/AGENTS.md").read_text())
         self.assertEqual(self.status("F-AGENTS"), Status.FAIL)
 
 

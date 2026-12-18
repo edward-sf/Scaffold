@@ -46,17 +46,17 @@ class PluginLayout(unittest.TestCase):
         self.assertTrue(plugin["author"]["name"].strip())
 
     def test_readme_gives_the_install_line_without_a_placeholder(self):
-        text = (ROOT / "plugin/README.md").read_text()
+        text = (ROOT / "README.md").read_text()
         self.assertIn("/plugin marketplace add edward-sf/Scaffold", text)
         self.assertNotIn("<owner>", text)
 
     def test_no_fenced_command_in_the_readme_holds_a_placeholder(self):
-        text = (ROOT / "plugin/README.md").read_text()
+        text = (ROOT / "README.md").read_text()
         for block in re.findall(r"```[^\n]*\n(.*?)```", text, re.S):
             self.assertNotIn("<", block)
 
     def test_readme_says_what_the_script_offers_and_what_is_still_to_come(self):
-        text = " ".join((ROOT / "plugin/README.md").read_text().split())
+        text = " ".join((ROOT / "README.md").read_text().split())
         self.assertIn("`scaffold-check` has two subcommands. `scaffold-check conventions` reads the repository and GitHub", text)
         self.assertIn("`scaffold-check leg --release vX.Y.Z` reports whether a release leg is ready", text)
         for id in ("L-RELEASE-PR", "L-TASK-METADATA", "L-TASK-REVIEWS", "L-ISSUES-CLOSED", "L-ISSUE-METADATA",
@@ -72,11 +72,12 @@ class PluginLayout(unittest.TestCase):
         self.assertIn("- `scaffold:design-foundation`: once per product with a user interface, lay its design foundation"
                       " with Impeccable", text)
         self.assertNotIn("Still to come", text)
+        self.assertTrue(text.index("- `scaffold:first-session`:") < text.index("- `scaffold:leg`:"))
         self.assertNotRegex(text, r"`leg` subcommand .{0,40}still to come")
         self.assertNotIn("neither is `scaffold-check`", text)
 
     def test_readme_names_the_marketplace_superpowers_comes_from(self):
-        text = (ROOT / "plugin/README.md").read_text()
+        text = (ROOT / "README.md").read_text()
         line = next(l for l in text.splitlines() if l.startswith("- `superpowers`"))
         self.assertIn("`claude-plugins-official`", line)
         self.assertNotIn("superpowers-marketplace", text)

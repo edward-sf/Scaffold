@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The scaffold sub-issue adds the project's languages here.
+        # Add the project's languages here.
         language: [actions]
     steps:
       - name: Checkout repository

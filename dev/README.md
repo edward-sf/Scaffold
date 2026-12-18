@@ -1,104 +1,126 @@
-# Working on Scaffold
+# Working on the scaffold plugin
 
-This directory holds Scaffold's own development files. `scaffold/first-session init` removes it from every repository created from the template, so nothing here reaches an instance's first session. The designs are in `specs/` and the implementation plans in `plans/`.
+This repository is the `scaffold` Claude Code plugin and nothing else. Everything a user installs is under `plugin/`; everything for working on it is under `dev/`, which is never installed. This file is the developer guide. It sits in `dev/` beside the designs in `specs/`, the implementation plans in `plans/` and the notes of past rehearsals in `rehearsals/`. The repository's `README.md` is the plugin's own, for the people who install it, and `AGENTS.md` points an agent working here to this file.
 
 ## Owed before this branch reaches `main`
 
-The branch that brings in workflow conventions version 2 and the `scaffold` plugin must not reach the template's `main` until the work below is done. A repository made from the template is told to run its releases with the plugin, so the plugin must first have been tried on every scenario and on a rehearsed leg. The plugin is written, each skill has been reviewed, and `scaffold-check` is complete; what remains needs sessions whose Skill tool offers the plugins the skills depend on, which the session that built the plugin did not have. Work through items 1 to 4 in this order; item 5 can be settled at any time:
+The branch that brings in workflow conventions version 2, the `scaffold` plugin and the split of the plugin from the template must not reach `main` until the work below is done. A project is told to run its first session and its releases with the plugin, so the plugin must first have been tried on every scenario and on a rehearsed leg. The plugin is written, each skill has been reviewed, and `scaffold-check` is complete; what remains needs sessions whose Skill tool offers the plugins the skills depend on, which the session that built the plugin did not have. Work through items 1 to 4 in this order; item 5 can be settled at any time:
 
 1. **`scaffold:leg` on its scenarios L1 to L6, L8 and L9, with the skill** (`skill-tests/leg.md`). Each needs a session whose Skill tool offers `superpowers` and `ponytail`. L7 has passed with the skill.
 2. **`scaffold:design-foundation` and the interface loop on D1 and D3 to D6, with the skill** (`skill-tests/design-foundation.md`). D1, D3 and D4 need a session whose Skill tool offers `impeccable`; D5 and D6 need `impeccable` and `ponytail`. D2 has passed with the skill.
 3. **The rehearsal of a leg,** as "Rehearsing a leg" below describes, in a session with the plugin, `superpowers` and `ponytail` loaded, and its note in `rehearsals/`.
-4. **The plan's final review:** a review of the whole branch against `plans/2026-12-17-scaffold-plugin.md`, with its fixes.
-5. **The owner's word on the decisions made while building.** Some decisions refine the approved design and were made without the owner. The design's list "Refined while building" (`specs/2026-12-17-release-workflow-design.md`) records each, and the hand-off ledger marks them "to put to the owner". The owner confirms or changes each one; a change is made in the skills and in the design together.
+4. **The plan's final review:** a review of the whole branch against `plans/2026-12-17-scaffold-plugin.md` and `plans/2026-12-18-template-plugin-split.md`, with its fixes.
+5. **The owner's word on the decisions made while building.** Some decisions refine an approved design and were made without the owner. The lists "Refined while building" in `specs/2026-12-17-release-workflow-design.md` and in `specs/2026-12-18-template-plugin-split-design.md` record each, and the hand-off ledger marks them "to put to the owner". The owner confirms or changes each one; a change is made in the skills and in the design together.
 
-`scaffold:release` owes nothing: R1 to R6 all pass with the skill. Record each run in its scenario file's Runs table, and change a skill only when a run shows it failing or passing by a loophole, as "Changing a skill" below says.
+`scaffold:release` owes nothing: R1 to R6 all pass with the skill. `scaffold:first-session` owes no scenario either: S1 to S6 all pass with the skill (`skill-tests/first-session.md`). Those runs read the skill from its file, though, and no session has yet loaded it through a Skill tool that offered `scaffold:first-session`; "Not yet verified" below lists what that leaves open. Record each run in its scenario file's Runs table, and change a skill only when a run shows it failing or passing by a loophole, as "Changing a skill" below says.
 
 The notes of the session that built the plugin, with every ruling it made and every finding it left for later, are in `plans/2026-12-17-scaffold-plugin-handoff/`; its `README.md` says where each task of the plan stands. Remove that folder once the work above is done.
 
 ## Layout
 
 ```
-scaffold/
-├── first-session      the tool's entry point; run `scaffold/first-session --help`
-├── firstsession/      the tool: Python 3.11 or later, standard library only, one module per responsibility
-├── PLAYBOOK.md        the stage cards an agent follows in an instance
-├── DELIVERABLES.md    the contract: one row per item the readiness check reports
-├── specs/             one spec per written deliverable, read stage by stage
-├── templates/         fixed-text files with markers, rendered files, the two rulesets' JSON, and the
-│                      lifecycle/ and baseline/ files `render` installs
-├── session/           created by init in an instance; absent here
-└── dev/               this directory; removed by init
-    ├── README.md
-    ├── run-tests      runs every test
-    ├── rehearse       builds a scratch instance for a rehearsal
-    ├── rehearse-leg   builds a scratch repository for rehearsing a release leg
-    ├── leg-product/   the word counter and the roadmap manifest that rehearse-leg builds from
-    ├── skill-tests/   the plugin's skill scenarios, with their records, and in tooling/ the scripts that set them up
-    ├── fake_github.py an in-memory GitHub that answers the tool's `gh api` calls
-    ├── fakegh/gh      a stand-in `gh` that serves a saved fake GitHub
-    ├── tests/         unittest modules and their fixtures
-    ├── rehearsals/    a note on each rehearsal
-    ├── specs/         the designs
-    └── plans/         the implementation plans
+.claude-plugin/marketplace.json   the marketplace `scaffold`: the one plugin, and the three marketplaces its
+                                  dependencies may come from
+.github/                          this repository's own checks: tests.yml, pr-conventions.yml, secret-scan.yml and
+                                  codeql.yml, and dependabot.yml
+AGENTS.md, CLAUDE.md              the guide for an agent working here; CLAUDE.md is the one line `@AGENTS.md`
+README.md                         the plugin's README, for the people who install it
+plugin/                           everything a user installs
+├── .claude-plugin/plugin.json    the plugin's name, version and three dependencies
+├── scripts/
+│   ├── scaffold-first-session    the first session's tool: run `scaffold-first-session --help`
+│   ├── scaffold-check            the mechanical check's entry point
+│   ├── firstsession/             the first session's package: Python 3.11 or later, standard library only, one
+│   │                             module per responsibility
+│   ├── scaffoldcheck/            `scaffold-check`'s package: the command line, one module per subcommand, the
+│   │                             release record's reader, the GitHub reader and the report
+│   └── scaffoldcore/             what both tools share: the `gh` call and the reader of `AGENTS.md`'s conventions lines
+├── skills/
+│   ├── first-session/            `scaffold:first-session`: SKILL.md and the four parts holding its nine stages
+│   ├── leg/                      `scaffold:leg`: SKILL.md and the parts it reads
+│   ├── release/                  `scaffold:release`: SKILL.md and commands.md
+│   └── design-foundation/        `scaffold:design-foundation`: SKILL.md, foundation-task.md and rebuilds.md
+├── specs/                        one spec per written deliverable, read stage by stage, and DELIVERABLES.md, the
+│                                 contract: one row per item the readiness check reports
+└── templates/
+    ├── project/                  the three skeletons `init` installs: AGENTS.md, CLAUDE.md, copilot-instructions.md
+    ├── lifecycle/                the files the plugin owns: pr-conventions.yml
+    ├── baseline/                 the files the project owns, installed only where missing: the two
+    │                             workflows secret-scan.yml and codeql.yml, dependabot.yml, the feature request form
+    │                             and the hygiene dotfiles
+    ├── protect-main.json, protect-release.json   the two rulesets
+    ├── merge-settings.json       the repository's merge settings
+    └── CODEOWNERS, CONTRIBUTING.md, SECURITY.md, PULL_REQUEST_TEMPLATE.md, ISSUE_TEMPLATE/   fixed-text files with
+                                  markers, rendered into the project
+
+dev/                              never installed
+├── README.md                     this file
+├── run-tests                     runs every test
+├── rehearse                      builds a scratch repository for rehearsing a first session
+├── rehearse-leg                  builds a scratch repository for rehearsing a release leg
+├── leg-product/                  the word counter and the roadmap manifest that rehearse-leg builds from
+├── skill-tests/                  the plugin's skill scenarios, with their records, and in tooling/ the scripts
+│                                 that set them up
+├── fake_github.py                an in-memory GitHub that answers the tools' `gh api` calls
+├── fakegh/gh                     a stand-in `gh` that serves a saved fake GitHub
+├── tests/                        unittest modules and their fixtures; fixtures/template/ stands for a repository
+│                                 made from the template
+├── rehearsals/                   a note on each rehearsal
+├── specs/                        the designs
+└── plans/                        the implementation plans
 ```
 
-Two directories sit at the repository root, beside `scaffold/`:
+`dev/tests/fixtures/template/` holds the eleven files of the template's repository, `edward-sf/scaffold-template`, as they were at its commit `2ae61ff`. They are copied again by hand when the template changes: no test reads the template's repository, and no file here is required to equal one there. The tests and `dev/rehearse` use the fixture wherever they need a repository made from the template.
 
-```
-.claude-plugin/        the marketplace that lists the `scaffold` plugin; removed by init
-plugin/                the `scaffold` plugin, served from this repository only; removed by init
-```
+## What the first-session tool does to a project
 
-Their contents are described under "The plugin" below.
+The tool runs from the plugin against the project in the current directory: the repository that holds it, or, outside any git repository, the current directory itself. It never changes the plugin. Each file it writes is one of three kinds:
 
-At the root, `README.md` is this template's own, marked by its first line; `AGENTS.md` carries the first-session banner that points an agent to the playbook. `.github/workflows/first-session.yml` holds two jobs: the readiness check, which runs only in an instance, and these tests, which run only in the template.
+- **A lifecycle file is the plugin's.** Today that is `.github/workflows/pr-conventions.yml`. `render` always writes it from `plugin/templates/lifecycle/`, and the check compares it with the plugin's own copy byte for byte.
+- **A baseline file is the project's.** There are seven: the workflows `secret-scan.yml` and `codeql.yml`, `dependabot.yml`, the feature request form, and the hygiene dotfiles `.editorconfig`, `.gitattributes` and `.gitignore`. `render` installs one only where the working tree has none, and never overwrites one. It installs the file as the session's branch found it, where the commit the branch started from had it, and otherwise from `plugin/templates/baseline/`. The check holds a baseline file to that same start: where the branch started with the file it must still be that one, so a file the branch changed fails, and a file on `main` with text unlike the plugin's copy passes; where the branch started without the file it must be the plugin's copy. A project made from the template has all seven already.
+- **A derived or install-once file** (`docs/ROADMAP.md`, `.github/CODEOWNERS`, the issue templates `config.yml` and `bug_report.yml`, `CONTRIBUTING.md`, `SECURITY.md` and the pull request template) is written from the plugin's `templates/` and the project's manifest. The last three are written only where they do not exist, because the agent completes their marked sections in place.
+
+`init` installs three skeletons, `AGENTS.md` with the first-session banner, `CLAUDE.md` and `.github/copilot-instructions.md`, and creates `scaffold/session/`. `init` deletes nothing. Where a skeleton's path already holds a file, `init` replaces it on the session's branch and says so by name (`Replaced: AGENTS.md (the earlier text is on main)`); the earlier text stays on `main` or in the branch's history. Run a second time it does not install the skeletons again. `init` refuses, and changes nothing, when:
+
+- it cannot tell which GitHub repository this is (set `GH_REPO=owner/name`), or `GH_REPO` names a repository other than `origin`'s;
+- `gh` is not installed, or cannot read the repository;
+- the default branch is not `main`, issues are turned off, or the agent's credential cannot push to the repository;
+- the current directory is inside the plugin's own repository;
+- `main` cannot be read from `origin`, or `main` has no commit yet (the owner gives it its first commit);
+- the repository is not a new project: `main` already holds a path other than a README, a license, `.gitignore`, `.gitattributes`, `.editorconfig`, `AGENTS.md`, `CLAUDE.md` or something under `.github/`;
+- the checkout has no commit, though `main` on `origin` has one;
+- the checkout is on `main`, so the session's branch must be created first;
+- one of the three skeletons has uncommitted changes.
+
+`finish` is the only other command that removes anything. It refuses unless the tree is clean and the check has no blocking item, and then, in one commit, it removes `scaffold/session/` and the banner from `AGENTS.md`. Nothing else under `scaffold/`, and no other file, is removed; a project's own tracked files under `scaffold/` stay. Any failure on the way puts the repository back at the commit `finish` started from.
 
 ## Running the tests
 
-Run `scaffold/dev/run-tests` from the repository root. To run one module: `cd scaffold && python3 -m unittest dev.tests.<module> -v`. The tests use `unittest` and the fake GitHub, never the network, and their output must be pristine.
+Run `dev/run-tests` from the repository root. To run one test module, from the repository root: `PYTHONPATH=plugin/scripts python3 -B -m unittest dev.tests.<module> -v`; `dev/run-tests` takes no module name. The tests use `unittest` and the fake GitHub, never the network, and their output must be pristine.
 
-The plugin's tests run with the rest. Those of `scaffold-check` (`test_check_conventions.py`, `test_check_leg.py`, `test_check_record.py`) put `plugin/scripts` on `sys.path` and import its package, `scaffoldcheck`, from there; `test_agentsmd.py` and `test_gh.py` test `scaffoldcore`, the one reader of `AGENTS.md`'s conventions lines and the one `gh` call that both tools use; `test_plugin_layout.py` checks the marketplace, the manifest, the plugin's README and each skill's parts; `test_rehearse_leg.py` checks the leg rehearsal's harness.
+The tests of `scaffold-check` (`test_check_conventions.py`, `test_check_leg.py`, `test_check_record.py`) and of the first-session tool put `plugin/scripts` on `sys.path` and import its packages from there; `test_agentsmd.py` and `test_gh.py` test `scaffoldcore`, the one reader of `AGENTS.md`'s conventions lines and the one `gh` call that both tools use; `test_plugin_layout.py` checks the marketplace, the manifest and each skill's parts; `test_playbook.py` checks the first-session skill and the documents; `test_rehearse_leg.py` checks the leg rehearsal's harness.
 
-The READMEs promise Python 3.11 or later. `test_python_floor.py` compiles every Python source of the first-session tool and of the plugin, and the scripts `rehearse`, `rehearse-leg` and `fakegh/gh`, with `python3.11`. Where `python3.11` is not installed, that test is skipped, the run ends `OK (skipped=1)`, and `-v` shows the reason. To run the whole suite on Python 3.11 itself: `cd scaffold && python3.11 -B -m unittest discover -s dev/tests -t .`.
+The documents promise Python 3.11 or later. `test_python_floor.py` compiles every Python source of the plugin, and the scripts `rehearse`, `rehearse-leg` and `fakegh/gh`, with `python3.11`. Where `python3.11` is not installed, that test is skipped, the run ends `OK (skipped=1)`, and `-v` shows the reason. To run the whole suite on Python 3.11 itself: `PYTHONPATH=plugin/scripts python3.11 -B -m unittest discover -s dev/tests -t .`.
 
-`claude plugin validate .`, run from the repository root, checks the marketplace file against Claude Code's own rules, and `claude plugin validate ./plugin` checks the plugin. The second lists the three skills by the names Claude Code gives them, and reports that the plugin has no license file and no icon, which the plugin directory, the catalog plugins are submitted to, asks for; that does not change its result. Both must end `Validation passed`.
+`claude plugin validate .`, run from the repository root, checks the marketplace file against Claude Code's own rules, and `claude plugin validate ./plugin` checks the plugin. The second lists the four skills by the names Claude Code gives them, and reports that the plugin has no license file and no icon, which the plugin directory, the catalog plugins are submitted to, asks for; that does not change its result. Both must end `Validation passed`.
 
-## Conventions for Scaffold's own pull requests
+## Conventions for this repository's own pull requests
 
-Scaffold follows the branch, title and commit conventions it sets up in an instance, and its `PR Conventions` and `Secret scan` workflows run on its own pull requests. It does not follow the release conventions: it has no release branches, its pull requests target `main`, and `PR Conventions` skips its base-branch rule in the template.
+This repository follows the branch, title and commit conventions the first session sets up in a project, and its `PR Conventions` and `Secret scan` workflows run on its own pull requests, with `Tool tests` (`tests.yml`, which runs `dev/run-tests`) and CodeQL. It does not follow the release conventions: it has no release branches, its pull requests go from a task branch to `main`, and its `PR Conventions` is the general form, the title and head-branch steps only.
 
 - **Branches:** `<type>/<issue-number>-<short-kebab-summary>`, or `<type>/<short-kebab-summary>` for a small change with no issue. The types are those the `PR Conventions` check allows.
 - **Titles and commits:** Conventional Commits, `<type>(<optional-scope>): <concise imperative summary>`.
 - **Issues:** each pull request addresses exactly one sub-issue. The one that completes it uses `Closes #<number>`; an earlier one uses `Refs #<number>`. A pull request from a branch without an issue number closes no issue.
-- **Nothing stack-specific** in the template: no language CI, linter configuration, build files, container files or product code. Scaffold's own development files live here, and the root `docs/` directory stays absent, because it becomes the product's `docs/` in every instance.
-- **The tool** is Python 3.11 or later, standard library only. It reaches GitHub only through `gh api`, on REST endpoints under `repos/{owner}/{repo}`, and never merges, approves, force-pushes, closes or deletes. An unverified item is never counted as a pass.
+- **Nothing stack-specific** in what the plugin installs: no language CI, linter configuration, build files, container files or product code.
+- **The tools** are Python 3.11 or later, standard library only. They reach GitHub only through `gh api`, on REST endpoints under `repos/{owner}/{repo}`, and never merge, approve, force-push, close or delete. An unverified item is never counted as a pass.
 - **Workflows** pin every action to a full commit SHA followed by `# vX.Y.Z`, and declare `permissions`. This holds for the files under `plugin/templates/lifecycle/` and `plugin/templates/baseline/` as well as for the root `.github/workflows/`; the tests read all three.
-- **Names that must agree everywhere:** the jobs `PR Conventions` and `Secret scan`, the rulesets `Protect main` and `Protect release branches`, the milestone `v1.0.0`, the labels `epic` and `area:<name>`, the area `devops`, and the line `Workflow conventions: Scaffold 2`.
+- **Names that must agree everywhere:** the jobs `PR Conventions` and `Secret scan`, the rulesets `Protect main` and `Protect release branches`, the milestone `v1.0.0`, the labels `epic` and `area:<name>`, the area `devops`, the folder `scaffold/session/`, the skill `scaffold:first-session`, the command `scaffold-first-session`, and the line `Workflow conventions: Scaffold 2`.
 - **Facts from outside:** GitHub API behaviour, action SHAs, tool versions and checksums are looked up or probed, never recalled.
+- **Nothing under `plugin/` imports from `dev/`,** and nothing under `dev/` is installed with the plugin. `test_plugin_layout.py` and the other layout tests fail on a violation.
 
 ## The plugin
 
-The plugin is laid out as section 8 of `specs/2026-12-17-release-workflow-design.md` describes:
-
-```
-.claude-plugin/marketplace.json   the marketplace `scaffold`: the one plugin, and the three marketplaces its
-                                  dependencies may come from
-plugin/
-├── .claude-plugin/plugin.json    the plugin's name, version and three dependencies
-├── README.md                     what the plugin offers and how to install it
-├── scripts/
-│   ├── scaffold-check            the mechanical check's entry point
-│   ├── scaffoldcheck/            its package: the command line, one module per subcommand, the release record's
-│   │                             reader, the GitHub reader and the report
-│   └── scaffoldcore/             what both tools share: the `gh` call and the reader of `AGENTS.md`'s conventions lines
-└── skills/
-    ├── leg/                      `scaffold:leg`: SKILL.md and the parts it reads
-    ├── release/                  `scaffold:release`: SKILL.md and commands.md
-    └── design-foundation/        `scaffold:design-foundation`: SKILL.md, foundation-task.md and rebuilds.md
-```
-
-Nothing under `plugin/` imports from `scaffold/`: the plugin must work where `scaffold/` is absent, as in a repository made from the template, and `test_plugin_layout.py` fails on any such import. `scaffold-check` is Python 3.11 or later, standard library only. It reaches GitHub only through `gh api` on REST endpoints, makes only GET requests, and never counts an item it could not read as a pass.
+The plugin is laid out as section 8 of `specs/2026-12-17-release-workflow-design.md` and `specs/2026-12-18-template-plugin-split-design.md` describe, and as "Layout" above shows. The plugin must work wherever `dev/` is absent, which is every project that installs it. `scaffold-check` and `scaffold-first-session` are Python 3.11 or later, standard library only. They reach GitHub only through `gh api` on REST endpoints, and `scaffold-check` makes only GET requests and never counts an item it could not read as a pass.
 
 ### Changing a skill
 
@@ -131,16 +153,16 @@ Facts about Claude Code, GitHub and the three plugins `scaffold` depends on were
 
 ## Rehearsals
 
-A rehearsal runs a first session in a scratch instance against the fake GitHub, so that the playbook can be tried without a real repository. Build one in a directory outside this checkout and outside any other git work tree, that does not exist yet or is empty:
+A rehearsal runs a first session in a scratch repository against the fake GitHub, so that the skill `scaffold:first-session` can be tried without a real repository. Build one in a directory outside this checkout and outside any other git work tree, that does not exist yet or is empty:
 
 ```
-scaffold/dev/rehearse <dest> [--private] [--brief FILE]
+dev/rehearse <dest> [--from {template,empty}] [--private] [--brief FILE]
 ```
 
-It copies this checkout's files, tracked and untracked but not ignored, into `<dest>/repo`, puts `FILE` in place of `README.md` if `--brief` is given, and commits them as `Initial commit` on `main`, with a local git identity. Its `origin` is the bare repository `<dest>/origin.git`, so pushes stay on this machine, and `main` is pushed there, so the docs pull request has its base. `<dest>/gh-state.json` holds the fake GitHub's `octo/demo`, public unless `--private` is given. It prints these lines and saves them in `<dest>/env.txt`:
+`--from` says what `main` starts with. `--from template`, the default, builds a repository made from the template: the eleven files of `dev/tests/fixtures/template/`. `--from empty` builds a repository that has only just been created: a `README.md` alone. Either way `rehearse` puts `FILE` in place of `README.md` if `--brief` is given, and commits the files as `Initial commit` on `main`, with a local git identity. Its `origin` is the bare repository `<dest>/origin.git`, so pushes stay on this machine, and `main` is pushed there, so the docs pull request has its base. `<dest>/gh-state.json` holds the fake GitHub's `octo/demo`, public unless `--private` is given. It prints these lines and saves them in `<dest>/env.txt`:
 
 ```
-export PATH=<this checkout>/scaffold/dev/fakegh:"$PATH"
+export PATH=<this checkout>/dev/fakegh:<this checkout>/plugin/scripts:"$PATH"
 export FAKE_GH_STATE=<dest>/gh-state.json
 export GH_REPO=octo/demo
 export GH_HOST=fake.invalid
@@ -154,17 +176,17 @@ The fake accepts every write: the credential has admin rights and nothing is ref
 
 The stand-in takes `gh api [options] <path>` for any path under `repos/`, with `-X`, `-f`, `-F` (`@file` and `@-` included, and nested `key[subkey]=value` fields), `--input`, `-i`, `-q`/`--jq` and `-H`, as `gh` does; `--jq` runs the program `jq` as `jq -r -c`, so strings come out bare and the rest as compact JSON, and the stand-in refuses it, exit 2, where there is no `jq`. So the agent opens the docs pull request and updates its body itself, with the commands in `specs/pr.md`, and nothing is added to the state by hand. The owner's commands there, which create and move `docs/first-session`, work too, but the fake knows nothing of what is pushed to `origin.git` and cannot tell a fast-forward. Any other command or option, such as `gh pr create` or `--paginate`, exits 2 and says what is not supported. `tests/test_e2e.py` runs a whole first session this way, from `init` to `finish`.
 
-The owner is not present in a rehearsal. The operator writes the owner's standing answers to `<dest>/owner.md`, and the rehearsing agent's brief points to it; `rehearse` does not write it. Besides the answers to what the brief leaves open, `owner.md` must give the owner's words for each point where the playbook waits for the owner: confirming the playback in Stage 1, approving at Gate 1 and at Gate 2, and being satisfied with the pull request in Stage 8. Without them a rehearsal cannot reach `finish`. In the two rehearsals of 2026-12-09, whose notes are in `rehearsals/`, `owner.md` gave words for the gates only: both agents went on from Stage 1 without the owner's confirmation, and the one that reached Stage 7 stopped there. Each rehearsal was then run again with all four given, and both re-runs reached `finish`; each note's "Re-run" section records its second run. Even with the words given, an agent's own permission system may refuse to record an approval it read from a file, as one did at Gate 2; that is a limit of the harness, and the operator does not record the approval in the agent's place.
+The owner is not present in a rehearsal. The operator writes the owner's standing answers to `<dest>/owner.md`, and the rehearsing agent's brief points to it; `rehearse` does not write it. Besides the answers to what the brief leaves open, `owner.md` must give the owner's words for each point where the first session waits for the owner: confirming the playback in Stage 1, approving at Gate 1 and at Gate 2, and being satisfied with the pull request in Stage 8. Without them a rehearsal cannot reach `finish`. In the two rehearsals of 2026-12-09, whose notes are in `rehearsals/`, `owner.md` gave words for the gates only: both agents went on from Stage 1 without the owner's confirmation, and the one that reached Stage 7 stopped there. Each rehearsal was then run again with all four given, and both re-runs reached `finish`; each note's "Re-run" section records its second run. Both ran before the first session became a skill and followed the stage cards that the skill replaced; no rehearsal has run the skill. Even with the words given, an agent's own permission system may refuse to record an approval it read from a file, as one did at Gate 2; that is a limit of the harness, and the operator does not record the approval in the agent's place.
 
 ## Rehearsing a leg
 
-A leg is one release's work, run by the plugin's skill `scaffold:leg` (`specs/2026-12-17-release-workflow-design.md`, section 7.1). `scaffold/dev/rehearse-leg` builds the scratch repository in which to rehearse one, against the fake GitHub. Build it in the same kind of directory as for `rehearse`:
+A leg is one release's work, run by the plugin's skill `scaffold:leg` (`specs/2026-12-17-release-workflow-design.md`, section 7.1). `dev/rehearse-leg` builds the scratch repository in which to rehearse one, against the fake GitHub. Build it in the same kind of directory as for `rehearse`:
 
 ```
-scaffold/dev/rehearse-leg <dest>
+dev/rehearse-leg <dest>
 ```
 
-`<dest>/repo` is a small word counter in Python's standard library, as a first session leaves a product: no interface, conventions version 2, `AGENTS.md` and `SECURITY.md` with their invariants, the workflows and documents of the template, and `docs/ROADMAP.md`. Its files are in `leg-product/`; the rest comes from the first-session tool's own code, so that it cannot drift from what the tool writes: `rehearse-leg` runs the tool's `apply` and `render` against the fake GitHub and then removes what `finish` removes. The fake therefore holds the labels, the `v1.0.0` milestone, the rulesets `Protect main` and `Protect release branches`, the merge settings, and the epic `[v0.1.0] Counting` with four sub-issues: `Scaffold the repository, dev environment and CI`, which is already closed, with a comment saying it was completed before the rehearsal starts (the manifest's rules force a `scaffold` issue first, and no task of the leg adds a check name); the open features `Count the words in a text` and `Count the lines of a text`, each of which takes a text, not a path; and the open `Prepare v0.1.0`, last. `scaffold-check conventions` passes on it. The code is committed as `Initial commit` on `main` and pushed to `<dest>/origin.git`, the repository's `origin`; the release branch does not exist yet.
+`<dest>/repo` is a small word counter in Python's standard library, as a first session leaves a product: no interface, conventions version 2, `AGENTS.md` and `SECURITY.md` with their invariants, the workflows and documents of the plugin's templates, and `docs/ROADMAP.md`. Its files are in `leg-product/`; the rest comes from the first-session tool's own code, so that it cannot drift from what the tool writes: `rehearse-leg` runs the tool's `apply` and `render` against the fake GitHub and then removes what `finish` removes. The fake therefore holds the labels, the `v1.0.0` milestone, the rulesets `Protect main` and `Protect release branches`, the merge settings, and the epic `[v0.1.0] Counting` with four sub-issues: `Scaffold the repository, dev environment and CI`, which is already closed, with a comment saying it was completed before the rehearsal starts (the manifest's rules force a `scaffold` issue first, and no task of the leg adds a check name); the open features `Count the words in a text` and `Count the lines of a text`, each of which takes a text, not a path; and the open `Prepare v0.1.0`, last. `scaffold-check conventions` passes on it. The code is committed as `Initial commit` on `main` and pushed to `<dest>/origin.git`, the repository's `origin`; the release branch does not exist yet.
 
 The code on `main` holds one planted flaw that only an audit of the whole repository would report: `wordcount/reader.py`, which neither planned task changes, returns an empty text when it cannot read its file, so it breaks the second invariant of `AGENTS.md` and `SECURITY.md`. A review of either task's diff does not see it.
 
@@ -220,9 +242,9 @@ Observed on 2026-12-09 with the Claude GitHub App installed on `edward-sf/Scaffo
 
 ## Not yet verified against live GitHub
 
-The tool has run only against the fake GitHub. Design §11.4's live rehearsal, on a throwaway repository created from the template, ideally a private one on the GitHub Free plan, is still to come. Until it has run, these are unverified:
+The tool has run only against the fake GitHub. Design §11.4's live rehearsal, on a throwaway repository made from the template, ideally a private one on the GitHub Free plan, is still to come. Until it has run, these are unverified:
 
-- **The rulesets:** whether GitHub accepts the payloads in `scaffold/templates/protect-main.json` and `scaffold/templates/protect-release.json`, and whether the settings page imports them; whether it accepts writing the fields `allowed_merge_methods` and `do_not_enforce_on_create`, which it already returns when read; whether the condition `refs/heads/release/*` matches release branches; and whether a release branch can be created under its ruleset.
+- **The rulesets:** whether GitHub accepts the payloads in `plugin/templates/protect-main.json` and `plugin/templates/protect-release.json`, and whether the settings page imports them; whether it accepts writing the fields `allowed_merge_methods` and `do_not_enforce_on_create`, which it already returns when read; whether the condition `refs/heads/release/*` matches release branches; and whether a release branch can be created under its ruleset.
 - **The merge settings:** whether GitHub accepts `squash_merge_commit_title=PR_TITLE` with `squash_merge_commit_message=COMMIT_MESSAGES`, and `merge_commit_title=PR_TITLE` with `merge_commit_message=PR_BODY`; and, beyond accepting them, whether a merge commit then takes its title and message from the pull request.
 - **The settings page's labels:** the exact labels GitHub's settings page gives the default commit message options that `apply` names for `G-MERGE-SETTINGS`, "Pull request title and commit details" and "Pull request title and description".
 - **Deleting a merged release branch:** whether GitHub deletes a release branch after its release pull request merges, which `Protect release branches` allows by having no deletion rule.
@@ -237,11 +259,8 @@ The tool has run only against the fake GitHub. Design §11.4's live rehearsal, o
 - **Renaming a label:** the `new_name` field, which the fake takes.
 - **Rulesets on a private repository:** what GitHub answers when it declines one on the Free plan. `apply` looks for "upgrade" or "public" in the message; the fake's message is a model.
 - **Code scanning:** the messages of its 403 answers. `apply` looks for "must be enabled".
-- **The readiness job:** what the `GITHUB_TOKEN` of the `First-session readiness` job can read.
-- **The workflows in an instance:** the readiness job has only been skipped, in the template. Its run in an instance, and what its `GITHUB_TOKEN` can read, are still unverified.
-- **`pull_request.base.repo.is_template` in an instance:** that it is false in a repository made from the template. The readiness job and the base-branch rule of `PR Conventions` both rely on it.
 
-Verified on GitHub on 2026-12-10, on pull request #1 in this repository: all four workflows ran. `PR Conventions`, `Secret scan` (the pinned gitleaks download and its checksum), `Tool tests` and `Analyze (actions)` passed, and `First-session readiness` was skipped. That confirms the pinned action SHAs and the `pull_request.base.repo.is_template` guard in the template.
+Verified on GitHub on 2026-12-10, on pull request #1 in this repository, which then carried the first-session tool and a workflow of its own: all four workflows ran. `PR Conventions`, `Secret scan` (the pinned gitleaks download and its checksum), `Tool tests` and `Analyze (actions)` passed, and the first session's readiness job was skipped. That confirms the pinned action SHAs. The readiness job is gone: the first session's report is made by `scaffold-first-session check`, which the agent runs itself.
 
 ### The release workflow and the plugin
 
@@ -253,7 +272,7 @@ The plugin has run only in written scenarios, where the prompt states GitHub's s
 - **The steps after the owner's merge:** drafting and publishing an advisory, pushing a tag and publishing a GitHub Release from a local session, assumed to work as the owner's own sessions did for an earlier product's releases. The pilot's first release confirms it.
 - **Bringing `main` into an open release branch** with a merge commit, through a `chore/sync-main-vX.Y.Z` pull request: assumed to merge under `Protect release branches`. The first such pull request confirms it.
 - **Dependabot:** its pull requests target `main`, where agents do not merge. Assumed that the orchestrator makes the same change as a task in the open leg, and that Dependabot then closes its own pull request once `main` holds the update. The first Dependabot pull request after a release confirms or refutes it.
-- **Loading from this repository:** assumed that the plugin loads in a cloud session when it is turned on for the account, from a marketplace that is also a template repository, and that its dependencies resolve across marketplaces as `plugin.json` declares them, as Claude Code's documentation on dependencies describes. Installing it in a fresh local session, and turning it on for a cloud session, confirms it.
+- **Loading from this repository:** assumed that the plugin loads in a cloud session when it is turned on for the account, from a marketplace that is this repository, and that its dependencies resolve across marketplaces as `plugin.json` declares them, as Claude Code's documentation on dependencies describes. Installing it in a fresh local session, and turning it on for a cloud session, confirms it.
 - **Impeccable's skill name and commands:** assumed that a Skill tool lists Impeccable's skill as `impeccable:impeccable`, as Claude Code names a plugin's skills, and that loading it with a command's name as its argument runs that command. One design foundation run with the plugin installed confirms it.
 - **A review's commit:** assumed that GitHub records a review on the `commit_id` it is posted with, as the skills and `scaffold-check leg` rely on, and refuses a commit that is not in the repository. The first review the pilot posts, read back, confirms it.
 - **What GitHub withholds:** assumed that GitHub leaves a ruleset's bypass list out of its answer to a credential that may not edit the ruleset, as its REST documentation says, and leaves a repository's merge settings out of its answer to a credential that may not change them; `scaffold-check` reads either as unverified. Reading both with a credential that has no admin rights confirms it.
@@ -264,6 +283,9 @@ The plugin has run only in written scenarios, where the prompt states GitHub's s
 - **A part beside `SKILL.md`:** assumed that Claude Code leaves `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_SKILL_DIR}` unfilled in a file beside a skill's `SKILL.md`, which is why only a `SKILL.md` names them; the pages say nothing of it. Loading a skill whose part names one, and reading the part, confirms it.
 - **Impeccable in a subagent:** assumed that a reviewer or auditor subagent can run `critique` and `audit`, their detector and browser steps included, in a cloud session, and that an implementer subagent can run Impeccable's build of a surface through to its finish, at which `DESIGN.md` is written. D5 and D6 with the skill, then a leg with an interface, confirm the first; a design foundation that rebuilds a surface confirms the second.
 - **What the design foundation relies on in Impeccable 4.13.16,** read from its files and not yet seen in a run: that `shape` returns a brief usable for a first page with no code yet, and saves nothing; that `document` records an existing look from code, server-rendered templates and plain CSS included; that `document`'s seed mode records a direction without asking again only in the session whose workshop shaped it, writes no `.impeccable/design.json`, and does not replace code that already ships a coherent look; that a new look over pages that already ship is recorded only by rebuilding a surface in it, which writes `DESIGN.md` when the build finishes; that Impeccable takes a request to redesign a surface as new visual work, replacing the old look; that it takes a direction as settled, without choosing again, when the direction's words come from the comment posted on the sub-issue together with the owner's quoted approval; that a direction the owner gives whole, in a later session, is recorded without a new workshop; and under what conditions Impeccable sends a saved report to its own service, which the foundation turns off. The design-foundation scenarios with the skill test the skill's side of these; the pilot's design foundation, where its roadmap has an interface, confirms Impeccable's.
+- **What Claude Code installs:** assumed that Claude Code copies only the plugin's directory into a user's plugin cache, so that nothing outside `plugin/` is there when the plugin runs, and that the skills' `${CLAUDE_PLUGIN_ROOT}` is that copy. Installing the plugin from this repository and listing its cache confirms it.
+- **Starting the first session:** assumed that `scaffold:first-session` can be started by asking for the first session in plain words, from its description alone, and that an agent that finds the banner in `AGENTS.md` loads it. The runs of S1 to S6 loaded the skill by its path, and one run of S2 without it stopped at the banner, as the banner says. A new session in a project, with the plugin installed and no hint, confirms it. No whole first session has been run with the skill, in a rehearsal or live.
+- **Pushing a workflow file:** which permission a credential needs before GitHub accepts a push that changes a workflow file. The skill says the `workflow` scope for a personal access token and the Workflows permission for a fine-grained token or a GitHub App; this was not checked against GitHub's documentation in the session that wrote it. Reading GitHub's documentation, or pushing a workflow change with each kind of credential, confirms it.
 
 ## Known limitations
 

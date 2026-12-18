@@ -94,22 +94,25 @@ class WorkflowFiles(unittest.TestCase):
         self.assertIn("name: PR Conventions", LIFECYCLE.read_text())
         self.assertIn("name: Secret scan", (BASELINE / "secret-scan.yml").read_text())
 
-    def test_first_session_jobs_are_guarded(self):
-        text = (WF / "first-session.yml").read_text()
-        self.assertEqual(job_ifs(text, "readiness"), [
-            "${{ github.event_name == 'pull_request' && !github.event.pull_request.base.repo.is_template"
-            " && github.actor != 'dependabot[bot]' }}"])
-        self.assertEqual(job_ifs(text, "tool-tests"), [
-            "${{ github.event_name == 'pull_request' && github.event.pull_request.base.repo.is_template }}"])
+    def test_the_repository_s_own_workflows(self):
+        tests = (WF / "tests.yml").read_text()
+        self.assertEqual(job_ifs(tests, "tool-tests"), [])           # no condition on the repository being a template
+        self.assertEqual(block_keys(tests, "on"), ["pull_request"])
+        self.assertIn("    name: Tool tests", tests)
+        self.assertIn("run: dev/run-tests", tests)
+        self.assertEqual(sorted(f.name for f in WF.glob("*.yml")),
+                         ["codeql.yml", "pr-conventions.yml", "secret-scan.yml", "tests.yml"])
 
-    def test_first_session_runs_on_pull_requests_only(self):
-        self.assertEqual(block_keys((WF / "first-session.yml").read_text(), "on"), ["pull_request"])
+    def test_the_pr_conventions_workflow_is_the_general_form(self):
+        self.assertEqual((WF / "pr-conventions.yml").read_text(),
+                         (ROOT / "dev/tests/fixtures/template/.github/workflows/pr-conventions.yml").read_text())
 
-    def test_banner_and_template_marker(self):
-        self.assertTrue((ROOT / "AGENTS.md").read_text().startswith("<!-- scaffold:banner -->\n"))
-        self.assertIn("<!-- scaffold:banner-end -->", (ROOT / "AGENTS.md").read_text())
-        self.assertIn("<!-- scaffold:template-readme -->", (ROOT / "README.md").read_text())
-        self.assertIn("@AGENTS.md", (ROOT / "CLAUDE.md").read_text().splitlines())
+    def test_the_agent_guide_and_claude_md(self):
+        agents = (ROOT / "AGENTS.md").read_text()
+        self.assertNotIn("scaffold:banner", agents)
+        self.assertNotIn("First session", agents)
+        self.assertIn("dev/README.md", agents)
+        self.assertEqual((ROOT / "CLAUDE.md").read_text().splitlines(), ["@AGENTS.md"])
 
 
 if __name__ == "__main__":

@@ -43,41 +43,13 @@ jobs:
           allowed = re.compile(
               r"^("
               r"(feat|fix|docs|chore|refactor|test|ci|perf|security)/[a-z0-9][a-z0-9._-]*"
-              r"|release/v\d+\.\d+\.\d+"
               r"|(dependabot|renovate)/.+"
               r")$"
           )
           if not allowed.match(branch):
               print(f"::error::Branch name does not match convention: '{branch}'")
-              print("Expected format: <type>/<issue-number>-<short-kebab-summary>, <type>/<short-kebab-summary> or release/vX.Y.Z")
+              print("Expected format: <type>/<issue-number>-<short-kebab-summary> or <type>/<short-kebab-summary>")
               print("Task prefixes: feat/, fix/, docs/, chore/, refactor/, test/, ci/, perf/, security/")
-              print("Release branches: release/vX.Y.Z, for example release/v0.1.0")
               sys.exit(1)
           print(f"Branch name valid: {branch}")
-          PY
-
-      - name: Validate base branch
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          IS_TEMPLATE: ${{ github.event.pull_request.base.repo.is_template }}
-        run: |
-          python3 - <<'PY'
-          import os, re, sys
-
-          head, base = os.environ["HEAD_REF"].strip(), os.environ["BASE_REF"].strip()
-          default = os.environ["DEFAULT_BRANCH"].strip()
-          release = re.compile(r"^release/v\d+\.\d+\.\d+$")
-          if os.environ.get("IS_TEMPLATE", "").strip().lower() == "true":
-              print("Base branch not checked in the template itself"); sys.exit(0)
-          if re.match(r"^(dependabot|renovate)/", head):
-              print("Bot branch: base not checked"); sys.exit(0)
-          if release.match(head) or head == "docs/first-session":
-              ok, expected = base == default, f"the default branch '{default}'"
-          else:
-              ok, expected = bool(release.match(base)), "a release branch, release/vX.Y.Z"
-          if not ok:
-              print(f"::error::A pull request from '{head}' must target {expected}, not '{base}'"); sys.exit(1)
-          print(f"Base branch valid: {base}")
           PY

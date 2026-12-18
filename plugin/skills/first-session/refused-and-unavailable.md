@@ -16,7 +16,7 @@ When the owner says a step is done, run `scaffold-first-session check`. If the i
 - for a restore: removes the changed workflow file, runs `scaffold-first-session render`, which puts it back as the branch found it, and commits and pushes it;
 - for the CodeQL removal: deletes `.github/workflows/codeql.yml`, and commits and pushes.
 
-Once they have pushed, run `git pull --ff-only origin <the branch they changed>`, and go on from where you stopped. You never force-push, whatever is refused.
+Once they have pushed, run `git pull --ff-only origin <the branch they changed>`, and go on from where you stopped. If the pull refuses because the owner's commit does not descend from your pushed head, tell the owner what the pull printed and ask them to make their change again on top of the pushed head; never force. You never force-push, whatever is refused.
 
 ## When a feature is not available
 

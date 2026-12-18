@@ -27,12 +27,14 @@ class TemplateFolders(unittest.TestCase):
         self.assertEqual(held(self.T / "lifecycle"), sorted(LIFECYCLE))
         self.assertEqual(held(self.T / "baseline"), sorted(BASELINE))
 
-    def test_the_lifecycle_copy_is_the_root_file_without_the_template_repository_step(self):
-        root = (self.T.parents[1] / ".github/workflows/pr-conventions.yml").read_text()
+    def test_the_lifecycle_copy_checks_the_base_branch_and_knows_nothing_of_a_template_repository(self):
+        """The plugin's copy is the release-conventions form: title, head branch and base branch. This repository's own
+        pr-conventions.yml is the general form and is not the source of it."""
         copy = (self.T / "lifecycle/.github/workflows/pr-conventions.yml").read_text()
         self.assertNotIn("IS_TEMPLATE", copy); self.assertNotIn("template itself", copy)
-        self.assertEqual(copy.splitlines(), [line for line in root.splitlines()
-                                             if "IS_TEMPLATE" not in line and "template itself" not in line])
+        for step in ("Validate PR title", "Validate head branch naming convention", "Validate base branch"):
+            self.assertIn(f"- name: {step}", copy)
+        self.assertIn("r\"|release/v\\d+\\.\\d+\\.\\d+\"", copy)
 
     def test_the_old_digests_are_gone(self):
         self.assertEqual(list(self.T.glob("*.sha256")), [])
@@ -134,7 +136,7 @@ class RenderCommand(unittest.TestCase):
         self.assertEqual(self.render(), [*DERIVED, *LIFECYCLE, *INSTALL_ONCE, ".github/dependabot.yml",
                                          *(f"kept  {dest}" for dest in BASELINE if dest != ".github/dependabot.yml")])
         self.assertEqual((self.p.root / ".github/dependabot.yml").read_bytes(),
-                         (self.p.templates / "baseline/.github/dependabot.yml").read_bytes())
+                         (FIXTURES / "template/.github/dependabot.yml").read_bytes())      # the branch's start has it
 
     def test_a_missing_baseline_file_is_left_missing_where_the_branch_s_start_cannot_be_read(self):
         shutil.copy(FIXTURES / "manifest.toml", self.p.manifest)

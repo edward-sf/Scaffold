@@ -15,7 +15,7 @@ These are the working notes of the session that carried out `../2026-12-17-scaff
 
 After the runs and the rehearsal comes the plan's final review of the whole branch, which this session did not do: three tasks stay open until their runs are done, and the review would have had to be repeated.
 
-The branch must not reach the template's `main` before what is owed is done. `scaffold/dev/README.md`, "Owed before this branch reaches `main`", lists it for a later session.
+The branch must not reach `main` before what is owed is done. `dev/README.md`, "Owed before this branch reaches `main`", lists it for a later session.
 
 ## What a later session should know first
 
@@ -34,4 +34,4 @@ Paths in these notes that begin `/tmp/claude-0/`, `.superpowers/` or `/home/user
 
 ## How to finish
 
-Carry on with the same method (one implementer and one fresh reviewer per task, fixes until the review is clean, the ledger kept current), starting with what the table lists as owed. The scenario runs that need `ponytail` or `impeccable`, and the rehearsal, are the reason for a different session: run them where those plugins are installed, record each result in `scaffold/dev/skill-tests/`, and change a skill only when a run shows it failing or passing by a loophole. Run a scenario more than once before trusting a pass: L7 passed four times before it failed.
+Carry on with the same method (one implementer and one fresh reviewer per task, fixes until the review is clean, the ledger kept current), starting with what the table lists as owed. The scenario runs that need `ponytail` or `impeccable`, and the rehearsal, are the reason for a different session: run them where those plugins are installed, record each result in `dev/skill-tests/`, and change a skill only when a run shows it failing or passing by a loophole. Run a scenario more than once before trusting a pass: L7 passed four times before it failed.

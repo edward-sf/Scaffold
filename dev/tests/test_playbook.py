@@ -44,11 +44,14 @@ class FirstSessionSkill(unittest.TestCase):
                        "Never drop, edit or leave out a workflow file", "git reset --hard HEAD~1"]:
             self.assertIn(phrase, refused)
         self.assertNotIn("The one such commit", refused)
-        refused_text = refused
-        self.assertIn("removes the changed workflow file, runs `scaffold-first-session render`", refused_text)
-        self.assertIn("make no commit and do not run `render` again", refused_text)
-        self.assertLess(refused_text.index("make no commit and do not run `render` again"),
-                        refused_text.index("run `git pull --ff-only origin <the branch they changed>`"))
+        self.assertIn("removes the changed workflow file, runs `scaffold-first-session render`", refused)
+        self.assertIn("make no commit and do not run `render` again", refused)
+        self.assertLess(refused.index("make no commit and do not run `render` again"),
+                        refused.index("run `git pull --ff-only origin <the branch they changed>`"))
+        pull = refused.index("run `git pull --ff-only origin <the branch they changed>`")
+        for phrase in ["does not descend from", "what the pull printed", "make their change again on top of the pushed head",
+                       "never force"]:
+            self.assertIn(phrase, refused[pull:], phrase)
         stage4 = " ".join(self.cards()["Stage 4: Roadmap"].split())
         self.assertIn("ci: install the pull request conventions workflow and the baseline checks", stage4)
 
@@ -166,26 +169,59 @@ class FirstSessionSkill(unittest.TestCase):
 
 
 class Readmes(unittest.TestCase):
-    def test_the_readme_says_what_comes_after_the_first_session(self):
+    def test_the_repository_is_the_plugin_s_and_no_longer_a_template_s(self):
         readme = (ROOT / "README.md").read_text()
-        for phrase in ["`scaffold` plugin", "release branch", "merge commit"]:
+        self.assertFalse(readme.startswith("<!--"))
+        for phrase in ["`scaffold:first-session`", "`scaffold:leg`", "`scaffold:release`", "`scaffold:design-foundation`",
+                       "/plugin marketplace add edward-sf/Scaffold", "claude.ai/customize/plugins"]:
             self.assertIn(phrase, readme, phrase)
+        self.assertFalse((ROOT / "plugin/README.md").exists())
+        self.assertFalse((ROOT / ".github/workflows/first-session.yml").exists())
+        self.assertFalse((ROOT / ".github/copilot-instructions.md").exists())
+        tests = (ROOT / ".github/workflows/tests.yml").read_text()
+        self.assertIn("dev/run-tests", tests)
+        self.assertIn("name: Tool tests", tests)
+        self.assertNotIn("is_template", tests)
+        conventions = (ROOT / ".github/workflows/pr-conventions.yml").read_text()
+        self.assertNotIn("release/v", conventions)
+        self.assertNotIn("BASE_REF", conventions)
+        self.assertEqual(conventions, (ROOT / "dev/tests/fixtures/template/.github/workflows/pr-conventions.yml").read_text())
 
-    def test_scaffold_readme(self):
-        text = (ROOT / "README.md").read_text()
-        self.assertTrue(text.startswith("<!-- scaffold:template-readme -->\n"))
-        for part in ["## Use it", "## What the first session delivers", "## Requirements", "## What it will not do",
-                     "## Working on Scaffold itself", "scaffold/DELIVERABLES.md", "Python 3.11"]:
-            self.assertIn(part, text)
+    def test_no_living_document_names_a_path_that_moved(self):
+        moved = ("scaffold/dev/", "scaffold/first-session", "scaffold/firstsession", "scaffold/templates",
+                 "scaffold/specs", "scaffold/PLAYBOOK.md", "plugin/README.md")
+        documents = [ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "dev/README.md", ROOT / "dev/skill-tests/tooling/README.md",
+                     *(ROOT / "plugin/skills").rglob("*.md"), *(ROOT / "plugin/specs").glob("*.md")]
+        for f in documents:
+            for gone in (*moved, "PLAYBOOK", "the playbook"):
+                self.assertNotIn(gone, f.read_text(), f"{f.relative_to(ROOT)}: {gone}")
+        # The scenario files and the hand-off note keep the records of past runs, which say what was then true; only
+        # the parts that say where things are must name the paths as they are now.
+        for f in [*(ROOT / "dev/skill-tests").glob("*.md"), ROOT / "dev/plans/2026-12-17-scaffold-plugin-handoff/README.md"]:
+            text = f.read_text().split("\n### Runs\n")[0]
+            for gone in moved:
+                self.assertNotIn(gone, text, f"{f.relative_to(ROOT)}: {gone}")
 
-    def test_scaffold_readme_states_its_status_checkpoints_and_plan_limits(self):
+    def test_the_readme_says_what_the_plugin_is_in_what_state_and_how_to_get_it(self):
         text = " ".join((ROOT / "README.md").read_text().split())
-        self.assertIn("**Status:** rehearsed against a fake GitHub, and not yet run against live GitHub.", text)
-        self.assertIn("before opening the pull request", text); self.assertNotIn("before opening it", text)
+        for phrase in ["`scaffold:first-session`", "`scaffold-check`", "Workflow conventions: Scaffold 2",
+                       "superpowers", "ponytail", "impeccable", "claude-plugins-official", "DietrichGebert/ponytail",
+                       "pbakaus/impeccable", "/plugin install scaffold@scaffold", "/reload-plugins",
+                       "extraKnownMarketplaces", "claude --plugin-dir ./plugin", "Python 3.11",
+                       "written but not yet proven", "has not yet been installed from this repository",
+                       "has not yet run a release from start to finish",
+                       "until the branch that adds it is merged",
+                       "edward-sf/scaffold-template", "does not need the plugin, and the plugin does not need the template",
+                       "[`dev/README.md`](dev/README.md)"]:
+            self.assertIn(phrase, text, phrase)
+        self.assertLess(text.index("`scaffold:first-session`"), text.index("`scaffold:leg`"))
+        self.assertIn("`scaffold:adopt`", text)
+        self.assertNotIn("is still to come", text)
+        self.assertNotIn("`scaffold:adopt`, which will", text)
         for checkpoint in ["confirm its playback of your brief", "approve the direction (Gate 1)",
                            "approve the roadmap (Gate 2)", "satisfied with the pull request"]:
             self.assertIn(checkpoint, text)
-        requirements = text.split("## Requirements")[1].split("## ")[0]
+        requirements = text.split("## What the first session needs")[1].split("## ")[0]
         for phrase in ["private repository", "GitHub Free", "rulesets", "secret scanning", "code scanning",
                        "not available", "`SECURITY.md`"]:
             self.assertIn(phrase, requirements)
@@ -196,10 +232,13 @@ class Readmes(unittest.TestCase):
         for phrase in ["protect-main.json", "squash_merge_commit_message=COMMIT_MESSAGES", "sub-issue endpoints",
                        "already has a parent", "`replace_parent: true`", "colours exactly as sent",
                        "secondary rate limit", "`new_name`", "Rulesets on a private repository", "\"upgrade\"",
-                       "Code scanning", "`GITHUB_TOKEN`", "The workflows in an instance",
-                       "all four workflows ran", "`allowed_merge_methods`", "`do_not_enforce_on_create`",
-                       "`refs/heads/release/*`", "a release branch can be created", "cannot be assigned",
-                       "`pull_request.base.repo.is_template` in an instance",
+                       "Code scanning", "all four workflows ran", "`allowed_merge_methods`",
+                       "`do_not_enforce_on_create`", "`refs/heads/release/*`", "a release branch can be created",
+                       "cannot be assigned",
+                       "only the plugin's directory into a user's plugin cache",
+                       "asking for the first session in plain words",
+                       "which permission a credential needs before GitHub accepts a push that changes a workflow file",
+                       "the `workflow` scope for a personal access token and the Workflows permission for a fine-grained token or a GitHub App",
                        "whether GitHub deletes a release branch after its release pull request merges",
                        "whether a merge commit then takes its title and message from the pull request",
                        "the exact labels GitHub's settings page gives the default commit message options"]:
@@ -214,8 +253,13 @@ class Readmes(unittest.TestCase):
         readme, dev = (ROOT / "README.md").read_text(), (ROOT / "dev/README.md").read_text()
         for phrase in ["`scaffold:leg`", "`scaffold:release`", "`scaffold:design-foundation`", "marketplace"]:
             self.assertIn(phrase, readme, phrase)
-        for phrase in ["plugin/scripts", "skill-tests", "rehearse-leg", "scaffold-check"]:
+        for phrase in ["plugin/scripts", "skill-tests", "rehearse-leg", "scaffold-check", "dev/run-tests",
+                       "PYTHONPATH=plugin/scripts python3.11 -B -m unittest discover -s dev/tests -t .",
+                       "PYTHONPATH=plugin/scripts python3 -B -m unittest dev.tests.<module>",
+                       "--from {template,empty}", "dev/tests/fixtures/template/", "copied again by hand",
+                       "`init` deletes nothing", "lifecycle file", "baseline file"]:
             self.assertIn(phrase, dev, phrase)
+        self.assertNotIn("scaffold/", dev.replace("scaffold/session/", "").replace("`scaffold/`", ""))
         section = " ".join(dev.split("## Not yet verified against live GitHub\n")[1].split("\n## ")[0].split())
         for unverified in ["a session merging a task pull request", "marking a pull request ready",
                            "publishing an advisory", "Dependabot", "a private repository's rulesets when read"]:
@@ -225,7 +269,7 @@ class Readmes(unittest.TestCase):
         dev = (ROOT / "dev/README.md").read_text()
         owed = " ".join(dev.split("## Owed before this branch reaches `main`\n")[1].split("\n## ")[0].split())
         for phrase in ["`plans/2026-12-17-scaffold-plugin-handoff/`", "L1", "L9", "D1", "D6", "`ponytail`",
-                       "`impeccable`", "rehearsal", "final review",
+                       "`impeccable`", "rehearsal", "final review", "`scaffold:first-session`",
                        "The owner's word on the decisions made while building"]:
             self.assertIn(phrase, owed, phrase)
 
