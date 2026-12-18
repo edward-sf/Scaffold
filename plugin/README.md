@@ -51,6 +51,6 @@ To try the plugin from a clone of this repository without installing it, start C
 
 ## Turn on for cloud sessions
 
-Cloud sessions load the plugins turned on for your Claude account. Turn on `scaffold`, `superpowers`, `ponytail` and `impeccable` there. A dependency counts as met when it is also turned on for your account, or installed from its marketplace.
+Cloud sessions load the plugins turned on for your Claude account. Turn on `scaffold`, `superpowers`, `ponytail` and `impeccable` there, at claude.ai/customize/plugins; add the marketplace of any of them that is not listed there, `edward-sf/Scaffold` for `scaffold`. A dependency counts as met when it is also turned on for your account, or installed from its marketplace.
 
 Cloud sessions do not add the marketplaces a repository lists in `extraKnownMarketplaces`, so a repository setting does not install the plugin there.
