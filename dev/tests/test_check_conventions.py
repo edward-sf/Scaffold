@@ -1,4 +1,3 @@
-import json
 import os
 import shutil
 import subprocess
@@ -14,7 +13,6 @@ sys.path.insert(0, str(ROOT / "plugin/scripts"))
 from scaffoldcheck import cli, conventions  # noqa: E402
 from scaffoldcheck.github import GitHub  # noqa: E402
 from scaffoldcheck.report import Result, Status, exit_code, render  # noqa: E402
-from firstsession.desired import MERGE_SETTINGS  # noqa: E402
 
 
 class Conventions(AppliedInstance, unittest.TestCase):
@@ -390,20 +388,6 @@ class Report(unittest.TestCase):
         self.assertIn("C-TWO", text)
         self.assertIn("1 passed, 1 failed", text)
         self.assertIn("a \\| b", render(rows, "markdown"))
-
-
-class Data(unittest.TestCase):
-    def test_the_plugin_carries_the_templates_rulesets_and_digests(self):
-        data, templates = ROOT / "plugin/scripts/scaffoldcheck/data", ROOT / "plugin/templates"
-        for name in ("protect-main.json", "protect-release.json"):
-            self.assertEqual(json.loads((data / name).read_text()), json.loads((templates / name).read_text()))
-        shipped = (templates / "shipped.sha256").read_text().splitlines()
-        wanted = [l for l in shipped if l.endswith(("pr-conventions.yml", "secret-scan.yml"))]
-        self.assertEqual((data / "shipped.sha256").read_text().splitlines(), wanted)
-
-    def test_the_plugin_carries_the_merge_settings(self):
-        data = ROOT / "plugin/scripts/scaffoldcheck/data"
-        self.assertEqual(json.loads((data / "merge-settings.json").read_text()), MERGE_SETTINGS)
 
 
 if __name__ == "__main__":

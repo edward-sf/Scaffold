@@ -19,28 +19,15 @@ from firstsession.markers import find_markers, fixed_chunks, strip_banner
 from firstsession.paths import Paths
 from firstsession.render import DERIVED, INSTALL_ONCE, fill
 from firstsession.render import roadmap as rendered_roadmap
-from firstsession.sections import REQUIRED, missing_sections, unfenced
+from firstsession.sections import REQUIRED, missing_sections
 from firstsession.state import Lock, RepoIdentity
-
-
-def _read_tier(lines: list[str], tier: str) -> tuple[list[str], str]:
-    """(the checks the tier line names, ""), or ([], what is wrong with its line or lines)."""
-    found = [line for line in lines if line.startswith(f"- **{tier.capitalize()} tier:**")]
-    if not found:
-        return [], f"no {tier} tier line"
-    if len(found) > 1:
-        return [], f"{len(found)} {tier} tier lines; keep exactly one"
-    m = _TIER_LINE.fullmatch(found[0])
-    if m is None:
-        return [], f'the {tier} tier line is malformed: "{found[0]}"; {_TIER_FORM}'
-    return re.findall(r"`([^`]+)`", m.group(1)), ""
+from scaffoldcore import agentsmd
 
 
 def tier_names(body: str, tier: str) -> list[str] | None:
     """The checks AGENTS.md's one `tier` line names ("task" or "release"); None if there is not exactly one,
     well-formed line outside fenced code."""
-    names, problem = _read_tier([line for _, line in unfenced(body.splitlines())], tier)
-    return None if problem else names
+    return agentsmd.read_tier(body, tier)[0]
 
 
 class Status(Enum):
@@ -64,15 +51,8 @@ _RENDER = "run: scaffold/first-session render"
 _HYGIENE = (".editorconfig", ".gitattributes", ".gitignore")
 _WORKFLOWS = ("pr-conventions.yml", "secret-scan.yml", "codeql.yml", "first-session.yml")
 _AGENT_POINTERS = ("docs/PRODUCT.md", "docs/ROADMAP.md", "docs/adr/", "CONTRIBUTING.md", "SECURITY.md")
-_CONVENTIONS_LINE = "Workflow conventions: Scaffold 2"
-# The conventions line and the tier lines have one exact form, which the plugin's scaffold-check reads the same way
-# (dev/tests/test_conventions_agree.py holds both to it): a tier line is its label, a space, then backticked check
-# names separated by ", " with a final " and " allowed, and nothing else.
-_VERSION_LINE = re.compile(r"Workflow conventions: Scaffold ([1-9][0-9]*)\s*")
-_TIER_LINE = re.compile(r"- \*\*(?:Task|Release) tier:\*\* (`[^`]+`(?:, `[^`]+`)*(?: and `[^`]+`)?)\s*")
-_TIER_FORM = ("write the tier's checks as one list of backticked names after the label, with nothing else on the "
-              "line: separate the names with \", \" (a last \" and \" is allowed) and put any explanation in a separate "
-              "paragraph below the two tier lines")
+_CONVENTIONS_VERSION = 2
+_CONVENTIONS_LINE = f"Workflow conventions: Scaffold {_CONVENTIONS_VERSION}"
 _ADR_HEADER = ("Status", "Date", "Decision")
 _LINK = re.compile(r"https?://")
 _HEADING_LINE = re.compile(r" {0,3}#{1,6}(?:[ \t]|$)")
@@ -243,18 +223,16 @@ class _Checker:
     @staticmethod
     def conventions(body: str) -> list[str]:
         """What the guide lacks of the workflow conventions line and the two tier lines, outside fenced code."""
-        lines = [line for _, line in unfenced(body.splitlines())]
-        versions = [line for line in lines if _VERSION_LINE.fullmatch(line)]
+        versions = agentsmd.version_lines(body)
         if len(versions) > 1:
             problems = [f'{len(versions)} lines of the form "Workflow conventions: Scaffold <N>" '
-                        f"({', '.join(v.strip().removeprefix('Workflow conventions: ') for v in versions)}); "
-                        "keep exactly one"]
-        elif not versions or versions[0].rstrip() != _CONVENTIONS_LINE:
+                        f"({', '.join(f'Scaffold {n}' for n in versions)}); keep exactly one"]
+        elif versions != [_CONVENTIONS_VERSION]:
             problems = [f'no line "{_CONVENTIONS_LINE}"']
         else:
             problems = []
         for tier in ("task", "release"):
-            names, problem = _read_tier(lines, tier)
+            names, problem = agentsmd.read_tier(body, tier)
             if problem:
                 problems.append(problem)
             else:

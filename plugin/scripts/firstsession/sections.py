@@ -13,7 +13,9 @@ reported under its own name: `## Architecture and Data Model` is the architectur
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
+
+from scaffoldcore.agentsmd import unfenced
 
 REQUIRED: dict[str, dict[str, tuple[str, ...]]] = {
     "product": {
@@ -49,7 +51,6 @@ REQUIRED: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 _HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]+(.*))?")
-_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 _LETTER = r"[^\W\d_]"
 
 
@@ -85,20 +86,6 @@ def _written_headings(markdown: str) -> list[str]:
         if k != title and any(lines[n].strip() and n not in heading_lines for n in range(i + 1, end)):
             written.append(text)
     return written
-
-
-def unfenced(lines: list[str]) -> Iterator[tuple[int, str]]:
-    """(line index, line) of every line outside fenced code blocks; the fence lines themselves are left out."""
-    fence = ""
-    for i, line in enumerate(lines):
-        f = _FENCE.match(line)
-        if fence:
-            if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence) and not f.group(2).strip():
-                fence = ""
-        elif f and not (f.group(1)[0] == "`" and "`" in f.group(2)):    # a backtick fence's info has no backtick
-            fence = f.group(1)
-        else:
-            yield i, line
 
 
 def _headings(lines: list[str]) -> list[tuple[int, int, str]]:

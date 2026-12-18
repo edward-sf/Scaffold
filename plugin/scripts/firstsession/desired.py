@@ -6,7 +6,9 @@ Pure functions and constants only; applying and checking this state happens else
 from __future__ import annotations
 
 import copy
+import json
 from dataclasses import dataclass
+from pathlib import Path
 
 from .manifest import Issue, Manifest, Phase
 
@@ -18,10 +20,8 @@ MILESTONE_TITLE = "v1.0.0"
 RULESET_NAME = "Protect main"
 RELEASE_RULESET_NAME = "Protect release branches"
 REQUIRED_CHECKS = ("PR Conventions", "Secret scan")
-MERGE_SETTINGS = {"allow_squash_merge": True, "allow_merge_commit": True, "allow_rebase_merge": False,
-                  "delete_branch_on_merge": True, "squash_merge_commit_title": "PR_TITLE",
-                  "squash_merge_commit_message": "COMMIT_MESSAGES", "merge_commit_title": "PR_TITLE",
-                  "merge_commit_message": "PR_BODY"}
+MERGE_SETTINGS = json.loads(
+    (Path(__file__).resolve().parents[2] / "templates" / "merge-settings.json").read_text(encoding="utf-8"))
 
 
 @dataclass(frozen=True)

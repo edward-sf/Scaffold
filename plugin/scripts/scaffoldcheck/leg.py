@@ -13,6 +13,7 @@ from typing import Any
 from scaffoldcheck import record
 from scaffoldcheck.github import GitHub, Remedied, read, shaped
 from scaffoldcheck.report import Findings, Result
+from scaffoldcore import agentsmd
 
 _SHA = re.compile(r"[0-9a-f]{40}")             # a full commit SHA, as GitHub gives it
 _SYNC_BRANCH = "chore/sync-main-"      # a pull request that brings main into the release branch is not a task
@@ -413,7 +414,7 @@ def _release_tier(leg: _Leg) -> Result:
         f.problems.append("no AGENTS.md at the root of the repository, so the release tier is not known; restore the "
                           "repository's AGENTS.md with its tier lines")
     else:
-        names, problem = record.read_tier(agents, "release")
+        names, problem = agentsmd.read_tier(agents, "release")
         if problem:
             f.problems.append(problem)
     facts, absent, why = leg.release_facts()

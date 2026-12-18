@@ -1,17 +1,12 @@
-"""The first-session check and the plugin read AGENTS.md's conventions lines separately, by design. This is the one
-place both are imported together: they must accept and reject the same lines and read the same names."""
+"""scaffoldcore.agentsmd and scaffoldcore.gh: the one reader of AGENTS.md's conventions lines and the one `gh` call."""
 
 import re
-import sys
 import unittest
 from pathlib import Path
 
-from firstsession import check_files
-from firstsession.sections import unfenced
+from scaffoldcore import agentsmd
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "plugin/scripts"))
-from scaffoldcheck import record  # noqa: E402
 
 VERSION = "Workflow conventions: Scaffold 2\n"
 TASK = "- **Task tier:** `PR Conventions`, `Secret scan`\n"
@@ -48,56 +43,70 @@ ROWS = {
 }
 
 
-def first_session_accepts(body: str) -> bool:
-    return check_files._Checker.conventions(body) == []
 
-
-def plugin_accepts(body: str) -> bool:
-    tiers = record.parse_tiers(body)
-    return (record.conventions_version(body) == 2 and tiers is not None
+def accepts(body: str) -> bool:
+    tiers = agentsmd.parse_tiers(body)
+    return (agentsmd.conventions_version(body) == 2 and tiers is not None
             and all({"PR Conventions", "Secret scan"} <= set(names) for names in tiers.values()))
 
 
-class Agree(unittest.TestCase):
-    def test_both_readers_accept_and_reject_the_same_lines(self):
+ACCEPTED = {"valid", "valid, one name with and", "valid, trailing spaces", "fence line then real lines",
+            "real lines then a duplicate in a fence", "indented real plus one", "version with trailing spaces"}
+
+FENCE_CASES = [
+    ("a\n```\nb\n```\nc\n", ["a", "c"]),
+    ("a\n```\n```not a close\nb\n```\nc\n", ["a", "c"]),
+    ("a\n````\n```\nb\n````\nc\n", ["a", "c"]),
+    ("a\n```x``` rest\nb\n", ["a", "```x``` rest", "b"]),
+    ("a\n``` js\nb\n```\nc\n", ["a", "c"]),
+    ("a\n~~~\nb\n```\nc\n~~~\nd\n", ["a", "d"]),
+    ("a\n~~~ ~\nb\n~~~\nc\n", ["a", "c"]),
+    ("a\n   ```\nb\n   ```\nc\n", ["a", "c"]),
+    ("a\n    ```\nb\n    ```\nc\n", ["a", "    ```", "b", "    ```", "c"]),
+    ("a\n```\nb\n", ["a"]),
+    ("a\n~~~~\nb\n~~~\nc\n~~~~\nd\n", ["a", "d"]),
+    ("a\n```a`b\nb\n```\nc\n", ["a", "```a`b", "b"]),
+    ("", []),
+    ("\n\n", ["", ""]),
+]
+
+
+class Lines(unittest.TestCase):
+    def test_every_row_is_accepted_or_rejected_as_before(self):
         for name, body in ROWS.items():
             with self.subTest(name):
-                self.assertEqual(first_session_accepts(body), plugin_accepts(body))
+                self.assertEqual(accepts(body), name in ACCEPTED)
 
-    def test_the_table_has_both_accepted_and_rejected_rows(self):
-        accepted = {name for name, body in ROWS.items() if plugin_accepts(body)}
-        self.assertIn("valid", accepted)
-        self.assertGreater(len(accepted), 2)
-        self.assertGreater(len(ROWS) - len(accepted), 10)
-
-    def test_where_both_accept_they_read_the_same_names(self):
-        for name, body in ROWS.items():
-            if not plugin_accepts(body):
-                continue
+    def test_where_it_accepts_it_reads_the_names(self):
+        for name in ACCEPTED:
             with self.subTest(name):
-                tiers = record.parse_tiers(body)
-                for tier in ("task", "release"):
-                    self.assertEqual(check_files.tier_names(body, tier), tiers[tier])
+                tiers = agentsmd.parse_tiers(ROWS[name])
+                self.assertEqual(agentsmd.read_tier(ROWS[name], "task")[0], tiers["task"])
+                self.assertEqual(tiers["task"][:2], ["PR Conventions", "Secret scan"])
 
-    def test_the_specs_example_passes_both_readers(self):
+    def test_the_specs_example_is_accepted(self):
         spec = (ROOT / "plugin/specs/agents.md").read_text()
         example = re.search(r"(?s)Lendwell's `AGENTS.md`.*?```markdown\n(.*?)\n```\n", spec).group(1)
-        self.assertEqual(check_files._Checker.conventions(example), [])
-        self.assertEqual(record.conventions_version(example), 2)
-        tiers = record.parse_tiers(example)
-        self.assertIsNotNone(tiers)
-        for names in tiers.values():
-            self.assertTrue({"PR Conventions", "Secret scan"} <= set(names))
+        self.assertTrue(accepts(example))
 
-    def test_both_fence_readers_yield_the_same_lines(self):
-        texts = ["a\n```\nb\n```\nc\n", "a\n```\n```not a close\nb\n```\nc\n", "a\n````\n```\nb\n````\nc\n",
-                 "a\n```x``` rest\nb\n", "a\n``` js\nb\n```\nc\n", "a\n~~~\nb\n```\nc\n~~~\nd\n",
-                 "a\n~~~ ~\nb\n~~~\nc\n", "a\n   ```\nb\n   ```\nc\n", "a\n    ```\nb\n    ```\nc\n",
-                 "a\n```\nb\n", "a\n~~~~\nb\n~~~\nc\n~~~~\nd\n", "a\n```a`b\nb\n```\nc\n", "", "\n\n"]
-        texts += ROWS.values()
-        for text in texts:
+    def test_the_fence_reader_yields_the_lines_it_always_has(self):
+        for text, expected in FENCE_CASES:
             with self.subTest(text):
-                self.assertEqual(list(record._unfenced(text)), [line for _, line in unfenced(text.splitlines())])
+                self.assertEqual([line for _, line in agentsmd.unfenced(text.splitlines())], expected)
+
+    def test_unfenced_gives_the_index_of_each_line(self):
+        text = "a\n```\nb\n```\nc\n"
+        self.assertEqual(list(agentsmd.unfenced(text.splitlines())), [(0, "a"), (4, "c")])
+
+    def test_version_lines_lists_every_one_and_the_version_needs_exactly_one(self):
+        both = "Workflow conventions: Scaffold 1\nWorkflow conventions: Scaffold 2\n"
+        self.assertEqual(agentsmd.version_lines(both), [1, 2])
+        self.assertIsNone(agentsmd.conventions_version(both))
+
+    def test_a_missing_tier_line_says_how_to_write_one(self):
+        names, problem = agentsmd.read_tier("", "task")
+        self.assertIsNone(names)
+        self.assertIn(agentsmd.TIER_FORM, problem)
 
 
 if __name__ == "__main__":

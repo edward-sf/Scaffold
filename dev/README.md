@@ -58,7 +58,7 @@ At the root, `README.md` is this template's own, marked by its first line; `AGEN
 
 Run `scaffold/dev/run-tests` from the repository root. To run one module: `cd scaffold && python3 -m unittest dev.tests.<module> -v`. The tests use `unittest` and the fake GitHub, never the network, and their output must be pristine.
 
-The plugin's tests run with the rest. Those of `scaffold-check` (`test_check_conventions.py`, `test_check_leg.py`, `test_check_record.py`) put `plugin/scripts` on `sys.path` and import its package, `scaffoldcheck`, from there; `test_conventions_agree.py` holds the first-session check and the plugin to reading `AGENTS.md`'s conventions lines the same way; `test_plugin_layout.py` checks the marketplace, the manifest, the plugin's README and each skill's parts; `test_rehearse_leg.py` checks the leg rehearsal's harness.
+The plugin's tests run with the rest. Those of `scaffold-check` (`test_check_conventions.py`, `test_check_leg.py`, `test_check_record.py`) put `plugin/scripts` on `sys.path` and import its package, `scaffoldcheck`, from there; `test_agentsmd.py` and `test_gh.py` test `scaffoldcore`, the one reader of `AGENTS.md`'s conventions lines and the one `gh` call that both tools use; `test_plugin_layout.py` checks the marketplace, the manifest, the plugin's README and each skill's parts; `test_rehearse_leg.py` checks the leg rehearsal's harness.
 
 The READMEs promise Python 3.11 or later. `test_python_floor.py` compiles every Python source of the first-session tool and of the plugin, and the scripts `rehearse`, `rehearse-leg` and `fakegh/gh`, with `python3.11`. Where `python3.11` is not installed, that test is skipped, the run ends `OK (skipped=1)`, and `-v` shows the reason. To run the whole suite on Python 3.11 itself: `cd scaffold && python3.11 -B -m unittest discover -s dev/tests -t .`.
 
@@ -89,10 +89,9 @@ plugin/
 ├── README.md                     what the plugin offers and how to install it
 ├── scripts/
 │   ├── scaffold-check            the mechanical check's entry point
-│   └── scaffoldcheck/            its package: the command line, one module per subcommand, the release record's
-│                                 reader, the GitHub reader and the report; in data/, copies of the rulesets, the
-│                                 merge settings and the shipped workflows' digests that the first-session tool
-│                                 installs, which a test keeps equal to their sources
+│   ├── scaffoldcheck/            its package: the command line, one module per subcommand, the release record's
+│   │                             reader, the GitHub reader and the report; in data/, the shipped workflows' digests
+│   └── scaffoldcore/             what both tools share: the `gh` call and the reader of `AGENTS.md`'s conventions lines
 └── skills/
     ├── leg/                      `scaffold:leg`: SKILL.md and the parts it reads
     ├── release/                  `scaffold:release`: SKILL.md and commands.md

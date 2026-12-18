@@ -14,8 +14,10 @@ from typing import Any
 from scaffoldcheck import CONVENTIONS, record
 from scaffoldcheck.github import GitHub, read
 from scaffoldcheck.report import Findings, Result, Status
+from scaffoldcore import agentsmd
 
-DATA = Path(__file__).resolve().parent / "data"
+DATA = Path(__file__).resolve().parent / "data"             # shipped.sha256, until it goes
+TEMPLATES = Path(__file__).resolve().parents[2] / "templates"   # the rulesets and the merge settings
 MAIN, RELEASE = "Protect main", "Protect release branches"
 _ABSENT = object()
 _TEMPLATE_FILE = "scaffold/templates/{file} in the Scaffold template repository"
@@ -27,13 +29,13 @@ _BYPASS_HIDDEN = ("GitHub shows a ruleset's bypass actors only to someone who ca
 
 
 def _data(name: str) -> Any:
-    return json.loads((DATA / name).read_text(encoding="utf-8"))
+    return json.loads((TEMPLATES / name).read_text(encoding="utf-8"))
 
 
 def check(gh: GitHub, root: Path) -> list[Result]:
     """The six conventions items, in order, for the repository at `root` and on GitHub."""
     agents, unreadable = record.read_agents(root)
-    tiers = {t: (record.read_tier(agents, t)[0] or []) if agents is not None else [] for t in ("task", "release")}
+    tiers = {t: (agentsmd.read_tier(agents, t)[0] or []) if agents is not None else [] for t in ("task", "release")}
     repo, repo_why = read(gh, "", "the repository")
     listed, listed_why = read(gh, "rulesets", "the rulesets", every_page=True)
     private = repo.get("private") if isinstance(repo, dict) and isinstance(repo.get("private"), bool) else None
@@ -56,7 +58,7 @@ def _version(agents: str | None, unreadable: str | None) -> Result:
         return Result("C-VERSION", Status.UNVERIFIED, unreadable)
     if agents is None:
         return Result("C-VERSION", Status.FAIL, "no AGENTS.md at the root of the repository")
-    found = record.version_lines(agents)
+    found = agentsmd.version_lines(agents)
     line = f"Workflow conventions: Scaffold {CONVENTIONS}"
     if not found:
         return Result("C-VERSION", Status.FAIL,
@@ -82,7 +84,7 @@ def _tiers(agents: str | None, unreadable: str | None) -> Result:
         f.problems.append("no AGENTS.md at the root of the repository")
         return f.result("C-TIERS")
     for tier in ("task", "release"):
-        names, problem = record.read_tier(agents, tier)
+        names, problem = agentsmd.read_tier(agents, tier)
         if problem:
             f.problems.append(problem)
         else:

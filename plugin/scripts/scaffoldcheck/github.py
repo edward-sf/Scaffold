@@ -1,42 +1,11 @@
 """The script's only door to GitHub: `gh api` GET calls under repos/{owner}/{repo}."""
 
-import json
-import re
-import subprocess
-from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import urlencode
 
-Runner = Callable[[list[str], str | None], tuple[int, str, str]]
+from scaffoldcore.gh import GhError, GhMissing, Response, Runner, call, run_gh
 
 PER_PAGE = 100
-
-
-class GhMissing(Exception):
-    """gh is not installed."""
-
-
-class GhError(Exception):
-    """gh ran but returned no usable HTTP response (network, auth, a body that is not JSON)."""
-
-
-@dataclass(frozen=True)
-class Response:
-    status: int
-    data: Any
-
-    @property
-    def ok(self) -> bool:
-        return 200 <= self.status < 300
-
-
-def run_gh(argv: list[str], stdin: str | None) -> tuple[int, str, str]:
-    done = subprocess.run(argv, input=stdin, capture_output=True, text=True, encoding="utf-8")
-    return done.returncode, done.stdout, done.stderr
-
-
-_STATUS_LINE = re.compile(r"HTTP/\S+ (\d{3})")
-_BLANK_LINE = re.compile(r"\r?\n\r?\n")
 
 
 class GitHub:
@@ -50,20 +19,7 @@ class GitHub:
         target = f"repos/{self.owner}/{self.name}" + (f"/{path}" if path else "")
         if params:
             target += "?" + urlencode(params)
-        try:
-            code, out, err = self.runner(["gh", "api", "--include", "--method", "GET", target], None)
-        except FileNotFoundError as e:
-            raise GhMissing("gh is not installed; install the GitHub CLI and run `gh auth login`") from e
-        match = _STATUS_LINE.match(out.split("\n", 1)[0])
-        if not match:
-            raise GhError(err.strip() or out.strip() or f"gh exited {code} without an HTTP response")
-        status = int(match.group(1))
-        parts = _BLANK_LINE.split(out, 1)
-        text = parts[1].strip() if len(parts) > 1 else ""
-        try:
-            return Response(status, json.loads(text) if text else None)
-        except json.JSONDecodeError as e:
-            raise GhError(f"HTTP {status}: the response body is not JSON") from e
+        return call(self.runner, "GET", target)
 
     def get_all(self, path: str, params: dict[str, str] | None = None, key: str | None = None) -> Response:
         """GET every page of a list, which is the answer itself or, given `key`, the list under that key of an object.

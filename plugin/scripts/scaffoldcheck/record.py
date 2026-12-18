@@ -1,73 +1,11 @@
-"""What AGENTS.md says about the conventions: the version line and the two tiers of required checks.
-
-Only lines outside fenced code count, so an example in a code block is never read as the repository's own.
-Both kinds of line have one exact form, and there is exactly one of each:
-
-- `Workflow conventions: Scaffold <N>`, on a line of its own, not indented;
-- `- **Task tier:**` and `- **Release tier:**`, each followed by a space and the tier's checks as backticked names
-  separated by ", " (a last " and " is allowed), and nothing else on the line.
-
-A line that is malformed, or a second line of the same kind, is a problem; nothing is read from it.
-"""
+"""What the release record and the pull requests say: the review marker, closing references, the epic line and the
+audit table, and where AGENTS.md is read from. AGENTS.md's own conventions lines are read by scaffoldcore.agentsmd."""
 
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator
 
-_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
-_VERSION = re.compile(r"Workflow conventions: Scaffold ([1-9][0-9]*)\s*")
-_TIER_LINE = re.compile(r"- \*\*(?:Task|Release) tier:\*\* (`[^`]+`(?:, `[^`]+`)*(?: and `[^`]+`)?)\s*")
-_NAME = re.compile(r"`([^`]+)`")
-
-
-def _unfenced(text: str) -> Iterator[str]:
-    fence = ""
-    for line in text.splitlines():
-        f = _FENCE.match(line)
-        if fence:
-            if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence) and not f.group(2).strip():
-                fence = ""
-        elif f and not (f.group(1)[0] == "`" and "`" in f.group(2)):    # a backtick fence's info has no backtick
-            fence = f.group(1)
-        else:
-            yield line
-
-
-def version_lines(agents: str) -> list[int]:
-    """The N of every line `Workflow conventions: Scaffold N` outside fenced code."""
-    return [int(m.group(1)) for line in _unfenced(agents) if (m := _VERSION.fullmatch(line))]
-
-
-def conventions_version(agents: str) -> int | None:
-    """The N of the one line `Workflow conventions: Scaffold N`; None if there is none, or more than one."""
-    found = version_lines(agents)
-    return found[0] if len(found) == 1 else None
-
-
-TIER_FORM = ("write the tier's checks as one list of backticked names after the label, with nothing else on the "
-             'line: separate the names with ", " (a last " and " is allowed) and put any explanation in a separate paragraph below the two tier lines')
-
-
-def read_tier(agents: str, tier: str) -> tuple[list[str] | None, str | None]:
-    """(the checks the `tier` line ("task" or "release") names, None), or (None, what is wrong with its line)."""
-    label = f"- **{tier.capitalize()} tier:**"
-    found = [line for line in _unfenced(agents) if line.startswith(label)]
-    if not found:
-        return None, f'no {tier} tier line; add one starting "{label}" and {TIER_FORM}'
-    if len(found) > 1:
-        return None, f"{len(found)} {tier} tier lines; keep exactly one"
-    m = _TIER_LINE.fullmatch(found[0])
-    if m is None:
-        return None, f'the {tier} tier line is malformed: "{found[0]}"; {TIER_FORM}'
-    return _NAME.findall(m.group(1)), None
-
-
-def parse_tiers(agents: str) -> dict[str, list[str]] | None:
-    """{"task": [...], "release": [...]}; None unless each tier has exactly one well-formed line."""
-    task, release = read_tier(agents, "task")[0], read_tier(agents, "release")[0]
-    return {"task": task, "release": release} if task is not None and release is not None else None
-
+from scaffoldcore.agentsmd import unfenced
 
 _REVIEW_MARKER = re.compile(r"<!-- scaffold:review round=([0-9]+) fix-now=([0-9]+) -->\s*")
 _CLOSING = re.compile(
@@ -147,7 +85,7 @@ def audit_rounds(record_text: str) -> list[AuditRound]:
     outside the one table, or a row that cannot be read or cannot be true: a round that is clean with a must-fix
     finding or a finding left out, a count that is not a whole number, or round numbers that do not run 1, 2, 3.
     """
-    lines = list(_unfenced(record_text))
+    lines = [line for _, line in unfenced(record_text.splitlines())]
     starts = [i for i, line in enumerate(lines) if _AUDIT_HEADING.fullmatch(line)]
     if not starts:
         return []
