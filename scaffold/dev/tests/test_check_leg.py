@@ -57,7 +57,10 @@ class Leg(AppliedInstance, unittest.TestCase):
         self.assertIn("run a review round on its head commit 01234567 now", detail)
         self.assertIn("under the current epic", detail)
         self.fake.add_review(12, "<!-- scaffold:review round=2 fix-now=1 -->")
-        self.assertIn("#12's last review leaves 1 finding to fix now", self.res()["L-TASK-REVIEWS"].detail)
+        detail = self.res()["L-TASK-REVIEWS"].detail
+        self.assertIn("#12's last review leaves 1 finding to fix now, and #12 has merged", detail)
+        self.assertIn("run a review round on its head commit 01234567 now", detail)
+        self.assertNotIn("fix it and post a new review", detail)
         self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.FAIL)
 
     def test_a_later_clean_review_replaces_an_earlier_one(self):

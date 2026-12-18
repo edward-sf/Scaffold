@@ -288,8 +288,8 @@ def _task_reviews(leg: _Leg) -> Result:
             continue
         left = latest[1][1]
         if left:
-            f.problems.append(f"#{n}'s last review leaves {_plural(left, 'finding')} to fix now; fix "
-                              f"{'it' if left == 1 else 'them'} and post a new review")
+            f.problems.append(f"#{n}'s last review leaves {_plural(left, 'finding')} to fix now, and #{n} has "
+                              f"merged; {repair}")
             continue
         commit = latest[2].get("commit_id")
         if not (isinstance(commit, str) and _SHA.fullmatch(commit)):
