@@ -136,18 +136,29 @@ class PluginLayout(unittest.TestCase):
             self.assertIn(f"`{gate}`", skill, gate)
         self.assertTrue((foundation / "foundation-task.md").is_file())
         self.assertIn("${CLAUDE_SKILL_DIR}/foundation-task.md", skill)
+        self.assertTrue((foundation / "rebuilds.md").is_file())
+        self.assertIn("${CLAUDE_SKILL_DIR}/rebuilds.md", skill)
+        self.assertNotIn("Rebuild <surface> in the approved design", skill, "the rebuild issues are opened as rebuilds.md says")
+        self.assertNotIn("and do not ask again", " ".join(skill.split()), "a standing pause is raised with the owner again, as in the leg")
         for command in ("init", "shape", "document", "live", "generate", "bolder", "quieter", "colorize", "overdrive"):
             self.assertIn(f"`{command}`", skill, command)
         flat = " ".join(skill.split())
         for phrase in ('`"reports": {"enabled": false}`', "links to the first comment", "its seed mode",
                        "its scan mode", "**Picking it up part-way.**", "never cut it again from the release branch",
-                       "do not run `document`", "that is a pause, posted as `scaffold:leg` posts one"):
+                       "do not run `document`", "that is a pause, posted as `scaffold:leg` posts one",
+                       "dispatch no second implementer", "and do not post the gate's question a second time",
+                       "with the whole direction as you show it", "do not run `init` again"):
             self.assertIn(phrase, flat, phrase)
         task = " ".join((foundation / "foundation-task.md").read_text().split())
         for phrase in ("Never add to or change `.impeccable/critique/ignore.md`", "links to the direction they approved",
                        "into the root `PRODUCT.md`", "## The rebuild, only where the owner chose a new look over pages "
-                       "that already ship", "`DESIGN.md`'s `## Layout` section"):
+                       "that already ship", "`DESIGN.md`'s `## Layout` section", "which this task does not touch",
+                       "do not ask them to confirm it again"):
             self.assertIn(phrase, task, phrase)
+        rebuilds = " ".join((foundation / "rebuilds.md").read_text().split()) if (foundation / "rebuilds.md").is_file() else ""
+        for phrase in ("`Rebuild <surface> in the approved design`", "This rebuild is taken before any other task that "
+                       "changes <surface>.", "open only those that are missing"):
+            self.assertIn(phrase, rebuilds, phrase)
         tests = (ROOT / "scaffold/dev/skill-tests/design-foundation.md").read_text()
         for n in range(1, 7):
             self.assertRegex(tests, rf"(?m)^## D{n}\b")
@@ -158,6 +169,8 @@ class PluginLayout(unittest.TestCase):
         for phrase in ("visual direction", "The design-foundation sub-issue (the five design gates) is not dispatched: "
                        "load `scaffold:design-foundation`."):
             self.assertTrue(phrase in skill, f"SKILL.md: {phrase}")
+        self.assertIn("Any FAIL, and any UNVERIFIED the owner cannot settle, stops the start", skill,
+                      "the start stops on a FAIL, said in SKILL.md itself")
         off = "Where `DESIGN.md` is not there, run no Impeccable command"
         ignore = "`.impeccable/critique/ignore.md`"
         brief = (leg / "implementer-brief.md").read_text()
@@ -165,7 +178,8 @@ class PluginLayout(unittest.TestCase):
         self.assertIn("## Conventions at the start", commands)
         for phrase in ("`DESIGN.md`", "`impeccable`", "`polish`", "`overdrive`", off, ignore,
                        "Do not change `DESIGN.md` unless your issue is about the design system",
-                       "unless your issue quotes the owner's acceptance"):
+                       "unless your issue quotes the owner's acceptance",
+                       "make your change in that look, not in `DESIGN.md`'s"):
             self.assertIn(phrase, brief, f"implementer-brief.md: {phrase}")
         for part in ("reviewer-prompt.md", "auditor-prompt.md"):
             text = " ".join((leg / part).read_text().split())
@@ -175,8 +189,12 @@ class PluginLayout(unittest.TestCase):
         record = " ".join((leg / "release-record.md").read_text().split())
         for phrase in ("11. **Interface:** only where `DESIGN.md` stands at the root of the release branch's head "
                        "commit.", "workflow artifact", "heuristic score", "the previous release record", ignore,
-                       "Impeccable's service", "not yet required"):
+                       "Impeccable's service", "not yet required", "before the audit's clean round",
+                       "a new look over pages that already ship", "names a rebuild issue that is still open"):
             self.assertIn(phrase, record, phrase)
+        review = " ".join((leg / "reviewer-prompt.md").read_text().split())
+        self.assertIn("A change to `DESIGN.md` in a pull request whose issue is not about the design system is a "
+                      "must-fix finding", review)
 
     def test_only_a_skill_file_names_the_paths_claude_code_fills_in(self):
         """Claude Code replaces ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_SKILL_DIR} only in a SKILL.md's body; in any other

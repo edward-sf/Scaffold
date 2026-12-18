@@ -9,7 +9,7 @@ A leg takes one release from cutting `release/vX.Y.Z` to a release pull request 
 
 You are the orchestrator: the only agent in the leg that merges task pull requests, closes issues or marks the release pull request ready. The owner is the maintainer named on the `*` line of `.github/CODEOWNERS`.
 
-**The parts** are in `${CLAUDE_SKILL_DIR}/`, read when a step names them, and given to a subagent as that directory followed by the file's name: `commands.md` (every GitHub command, named below as "`commands.md`: <step>"); `implementer-brief.md`, `reviewer-prompt.md` and `auditor-prompt.md` (what each subagent follows); `release-record.md`; `vulnerabilities.md`. If you no longer have the directory, load `scaffold:leg` again. Every GitHub step is `gh api` on a REST endpoint or plain `git`, except `gh pr ready` (and `--undo`), in the forms `commands.md` gives.
+**The parts** are in `${CLAUDE_SKILL_DIR}/`, read when a step names them, and given to a subagent as that directory followed by the file's name: `commands.md` (every GitHub command, and how to act on the conventions report at the start, named below as "`commands.md`: <step>"); `implementer-brief.md`, `reviewer-prompt.md` and `auditor-prompt.md` (what each subagent follows); `release-record.md`; `vulnerabilities.md`. If you no longer have the directory, load `scaffold:leg` again. Every GitHub step is `gh api` on a REST endpoint or plain `git`, except `gh pr ready` (and `--undo`), in the forms `commands.md` gives.
 
 ## What never happens
 
@@ -53,7 +53,7 @@ Everything else you decide and carry on with: a pause on routine work brings bac
 
 ## Start
 
-1. **Conventions.** Run `"${CLAUDE_PLUGIN_ROOT}/scripts/scaffold-check" conventions`, and act on its report as `commands.md` says (conventions at the start).
+1. **Conventions.** Run `"${CLAUDE_PLUGIN_ROOT}/scripts/scaffold-check" conventions`. Any FAIL, and any UNVERIFIED the owner cannot settle, stops the start; act on the report as `commands.md` says (`commands.md`: conventions at the start).
 2. **The epic.** The next open phase epic in `docs/ROADMAP.md`, or a patch epic, `[vX.Y.Z] <name>`; its title gives the version. Its open sub-issues go in roadmap order, the release preparation last.
 3. **The release preparation.** If the epic has no sub-issue that prepares the release, open one, titled `Prepare vX.Y.Z`, with its metadata and the `area:devops` label: it changes only the version and the README's status.
 4. **The release branch.** Cut `release/vX.Y.Z` from the head of `main` (`commands.md`: cut the release branch). If it exists already, you are resuming.
