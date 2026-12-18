@@ -4,6 +4,8 @@ A Claude Code plugin for repositories made from the Scaffold template. It carrie
 
 It works with workflow conventions version 2: the repository's `AGENTS.md` holds the line `Workflow conventions: Scaffold 2`.
 
+Its skills have been tried on written scenarios, some of which are still to be run with the plugins they depend on, and it has not yet run a release from start to finish. This repository's `scaffold/dev/README.md` lists what is still owed.
+
 ## The script
 
 `scaffold-check conventions` is available. It reads the repository and GitHub and reports each item as PASS, FAIL, UNVERIFIED or NOT AVAILABLE: the version line in `AGENTS.md`, the two tier lines, the shipped workflows, the two rulesets and the merge settings. An item it could not read is UNVERIFIED, never PASS, and the script exits 1 unless every item is PASS or NOT AVAILABLE. `scaffold-check leg --release vX.Y.Z` reports whether a release leg is ready for its release pull request to be marked ready. It prints seven items, in this order:
@@ -16,13 +18,15 @@ It works with workflow conventions version 2: the repository's `AGENTS.md` holds
 - `L-AUDIT`: the last audit round in the release record is clean and ran on the head commit.
 - `L-RELEASE-TIER`: each check the release tier names has completed with `success` on the head commit.
 
-Both subcommands take `--repo OWNER/NAME` (default: the environment variable `GH_REPO`, as `OWNER/NAME` or `HOST/OWNER/NAME`, if it is set, otherwise the `origin` remote of `--root`), `--root PATH` and `--format text|markdown`; `leg` also takes `--release`. Both exit the same way. Run them from the repository's root; if one says it cannot tell the repository, pass `--repo OWNER/NAME`.
+Both subcommands take `--repo OWNER/NAME` (default: the environment variable `GH_REPO`, as `OWNER/NAME` or `HOST/OWNER/NAME`, if it is set, otherwise the `origin` remote of `--root`), `--root PATH` and `--format text|markdown`; `leg` also takes `--release`. Both exit the same way. Run them from the repository's root; if one says it cannot tell the repository, pass `--repo OWNER/NAME`. The script needs Python 3.11 or later, and uses only its standard library. It reads GitHub only through `gh api` on REST endpoints, with GET requests, so `gh` must be installed and signed in; it changes nothing.
 
 ## Skills
 
 - `scaffold:leg`: start, resume or carry on one leg of a release, from cutting the release branch to a release pull request marked ready for the owner to merge.
 - `scaffold:release`: after the owner has merged a release pull request, tag the release, publish its security advisories and its GitHub Release, and bring `main` into another open release branch, each on the owner's approval; also a release candidate, when the owner asks for one.
 - `scaffold:design-foundation`: once per product with a user interface, lay its design foundation with Impeccable: derive `PRODUCT.md`, shape the visual direction, have the owner approve it in their own words, and record it in `DESIGN.md`, which turns on the interface loop in `scaffold:leg`.
+
+`scaffold:adopt`, which will bring a repository made from an earlier template to conventions version 2, is still to come.
 
 ## Other plugins it needs
 

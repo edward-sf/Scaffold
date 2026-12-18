@@ -143,10 +143,25 @@ class Readmes(unittest.TestCase):
         limits = " ".join(text.split("## Known limitations\n")[1].split("\n## ")[0].split())
         for phrase in ["Organisation-owned repositories", "`record --by`", "`/security/advisories/new`",
                        "private repository", "Dependabot", "until the docs pull request is merged",
-                       "`scaffold/templates/shipped.sha256`",
-                       "must not reach the template's `main` before the `scaffold` plugin exists in `plugin/`",
-                       "`handle_shortcode`"]:
+                       "`scaffold/templates/shipped.sha256`", "`handle_shortcode`"]:
             self.assertIn(phrase, limits)
+
+    def test_the_documents_say_how_to_get_and_work_on_the_plugin(self):
+        readme, dev = (PB.parents[1] / "README.md").read_text(), (PB.parent / "dev/README.md").read_text()
+        for phrase in ["`scaffold:leg`", "`scaffold:release`", "`scaffold:design-foundation`", "marketplace"]:
+            self.assertIn(phrase, readme, phrase)
+        for phrase in ["plugin/scripts", "skill-tests", "rehearse-leg", "scaffold-check"]:
+            self.assertIn(phrase, dev, phrase)
+        for unverified in ["a session merging a task pull request", "marking a pull request ready",
+                           "publishing an advisory", "Dependabot", "a private repository's rulesets when read"]:
+            self.assertIn(unverified, dev, unverified)
+
+    def test_the_dev_readme_lists_what_is_owed_before_the_branch_reaches_main(self):
+        dev = (PB.parent / "dev/README.md").read_text()
+        owed = " ".join(dev.split("## Owed before this branch reaches `main`\n")[1].split("\n## ")[0].split())
+        for phrase in ["`plans/2026-12-17-scaffold-plugin-handoff/`", "L1", "L9", "D1", "D6", "`ponytail`",
+                       "`impeccable`", "rehearsal", "final review"]:
+            self.assertIn(phrase, owed, phrase)
 
     def test_rehearsal_notes_record_their_re_runs(self):
         notes = {"2026-12-09-baas-seed.md": ["rerun-baas", "#33", "Convoy, Formance Payments, Svix and Hyperswitch"],

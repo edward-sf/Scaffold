@@ -13,3 +13,8 @@ They were written for one session's machine, so three things need changing befor
 3. **Each scenario file names the scratch repository's path** in the opening that every prompt shares; that session's was under `/tmp/claude-0/`. Change it there to where you built the repository, then write the prompts again.
 
 Run the scripts with `python3 -B`. How a scenario is run is described at the top of each scenario file.
+
+Two more things a later run will meet:
+
+- **A rebuilt repository has a new first commit.** `leg/build_repo.py` now writes the newer sentence on who may merge into the scratch repository's first commit, so after a rebuild that commit's SHA differs from `73d0fbc8b10a1bc4ac14cae7da8fc338bae22cde`, which the situations in `../release.md` cite as `main`'s head before the merge and as the commit of `v0.2.0`. Replace it there with the new SHA wherever it appears, then write the prompts again.
+- **A scenario agent writes its result with its file tool.** When a run's answer is to be saved to a file, tell the agent, beside its prompt, to write it with its file-writing tool, never through a shell command. In one run an agent wrote its answer through a heredoc that broke, and the shell ran part of the answer as commands in the template's checkout.
