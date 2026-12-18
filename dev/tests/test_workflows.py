@@ -17,11 +17,24 @@ class Workflows(unittest.TestCase):
                          "    runs-on: ubuntu-latest\n")
         return runs_on_release_pull_requests(self.root, "Secret scan")
 
-    def test_job_names_are_every_name_line_at_any_depth_without_quotes(self):
-        self.write("a.yml", "name: One\njobs:\n  a:\n    name: \"Two\"\n    steps:\n      - name: 'Three'\n")
-        self.write("b.yaml", "name: Four  # a comment\n")
-        self.write("c.txt", "name: Ignored\n")
-        self.assertEqual(job_names(self.root), {"One", "Two", "Three", "Four"})
+    def test_job_names_are_the_jobs_own_names_or_their_keys_and_nothing_else(self):
+        self.write("a.yml", "name: One\njobs:\n  a:\n    name: \"Two\"\n    runs-on: x\n    steps:\n"
+                            "      - name: 'Three'\n        run: x\n  b:\n    runs-on: x\n    steps:\n      - name: Five\n"
+                            "  c:\n    name: Six  # a comment\n")
+        self.write("b.yaml", "name: Four\njobs:\n  d:\n    name: Seven\n")
+        self.write("c.txt", "name: Ignored\njobs:\n  e:\n    name: Ignored\n")
+        self.write("d.yml", "name: Eight\n")
+        self.assertEqual(job_names(self.root), {"Two", "b", "Six", "Seven"})
+
+    def test_a_jobs_block_it_cannot_read_adds_nothing(self):
+        self.write("a.yml", "jobs: {a: {name: Nine}}\n")
+        self.assertEqual(job_names(self.root), set())
+
+    def test_a_step_or_workflow_named_like_the_job_is_not_the_job(self):
+        self.write("a.yml", "name: Secret scan\non: pull_request\njobs:\n  scan:\n    name: Gitleaks\n"
+                            "    steps:\n      - name: Secret scan\n")
+        self.assertNotIn("Secret scan", job_names(self.root))
+        self.assertEqual(runs_on_release_pull_requests(self.root, "Secret scan"), (None, None))
 
     def test_there_may_be_no_workflows(self):
         (self.root / ".github/workflows").rmdir()
@@ -34,7 +47,8 @@ class Workflows(unittest.TestCase):
     def test_forms_with_no_branches_filter_run_on_every_pull_request(self):
         for block in ("on: pull_request\n", "on: [push, pull_request]\n", 'on: ["pull_request"]\n',
                       "on:\n  - push\n  - pull_request\n",
-                      "on:\n  pull_request:\n", "on:\n  push:\n  pull_request:\n    types: [opened]\n",
+                      "on:\n  pull_request:\n", "on:\n  push:\n  pull_request:\n    types: [opened, synchronize, reopened]\n",
+                      "on:\n  pull_request:\n    types:\n      - opened\n      - synchronize\n",
                       "on:\n  pull_request: # always\n"):
             with self.subTest(block):
                 self.assertEqual(self.on(block)[0], True)
@@ -78,9 +92,20 @@ class Workflows(unittest.TestCase):
         self.write("b.yml", "on: pull_request\njobs:\n  s:\n    name: Secret scan\n")
         self.assertEqual(runs_on_release_pull_requests(self.root, "Secret scan"), (True, ".github/workflows/b.yml"))
 
-    def test_the_workflow_name_alone_does_not_hold_the_job_in_another_file(self):
-        self.write("a.yml", "name: Secret scan\non: push\n")
-        self.assertEqual(runs_on_release_pull_requests(self.root, "Secret scan"), (False, ".github/workflows/a.yml"))
+    def test_a_types_filter_must_hold_opened_and_synchronize(self):
+        for types in ("[closed]", "[opened]", "[synchronize]", "[opened, closed]", "[opened, synchronize", "closed"):
+            with self.subTest(types):
+                self.assertEqual(self.on(f"on:\n  pull_request:\n    types: {types}\n")[0], None)
+        self.assertEqual(self.on('on:\n  pull_request:\n    types: [synchronize, "opened", closed]\n')[0], True)
+
+    def test_a_body_under_pull_request_that_was_not_read_is_none(self):
+        for body in ("    - foo\n", "    branches: [main]\n    branches: ['release/**']\n", "    colour: red\n",
+                     "    branches: ['**']\n    - stray\n", "    branches: ['**']\n    types:\n      nested: x\n"):
+            with self.subTest(body):
+                self.assertEqual(self.on(f"on:\n  pull_request:\n{body}")[0], None)
+
+    def test_a_repeated_pull_request_key_is_none(self):
+        self.assertEqual(self.on("on:\n  pull_request:\n  pull_request:\n    branches: ['**']\n")[0], None)
 
 
 if __name__ == "__main__":

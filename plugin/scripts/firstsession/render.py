@@ -1,7 +1,8 @@
 """Rendering: `docs/ROADMAP.md` from the manifest and lock, and the project files from the plugin's `templates/`.
 
 DERIVED files are always overwritten. LIFECYCLE files are the plugin's: always written from `templates/lifecycle/`.
-BASELINE files are the project's: written from `templates/baseline/` only where the working tree has none.
+BASELINE files are the project's: written only where the working tree has none, as the session's branch found
+them or, where the default branch had none, from `templates/baseline/`.
 INSTALL_ONCE files are written only when they do not exist yet, or are still what the default branch holds, because
 the agent completes their marked sections in place.
 """
@@ -111,6 +112,16 @@ def _equals_default_branch(paths: Paths, rel: str, default_branch: str) -> bool:
     return held is not None and (paths.root / rel).read_bytes() == held
 
 
+def _baseline_bytes(paths: Paths, rel: str, default_branch: str) -> bytes:
+    """A missing baseline file as the session's branch found it, where the default branch had it; otherwise the
+    plugin's copy."""
+    try:
+        found = Git(paths.root).start_file(default_branch, rel)
+    except GitError:
+        found = None
+    return found if found is not None else (paths.templates / "baseline" / rel).read_bytes()
+
+
 def render_all(m: Manifest, repo: RepoIdentity, lock: Lock, paths: Paths) -> list[str]:
     """Write every DERIVED and LIFECYCLE file, each BASELINE file the working tree lacks (not `codeql.yml` where
     code scanning is recorded as not available), and each INSTALL_ONCE file that is missing or still equals the
@@ -131,7 +142,7 @@ def render_all(m: Manifest, repo: RepoIdentity, lock: Lock, paths: Paths) -> lis
     for dest in BASELINE:
         if (paths.root / dest).exists() or (dest.endswith("codeql.yml") and "F-CODEQL" in unavailable):
             continue
-        pending.append((dest, (paths.templates / "baseline" / dest).read_bytes()))
+        pending.append((dest, _baseline_bytes(paths, dest, repo.default_branch)))
     for dest, text in pending:
         target = paths.root / dest
         target.parent.mkdir(parents=True, exist_ok=True)

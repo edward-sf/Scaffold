@@ -1,6 +1,6 @@
 """What the tools ask of a project's workflow files, read without a YAML parser (the standard library has none).
 
-`job_names` lists the names the workflows define. `runs_on_release_pull_requests` tells whether the workflow that
+`job_names` lists the names of the checks the workflows define: the jobs'. `runs_on_release_pull_requests` tells whether the workflow that
 holds a named job runs on a pull request into a release branch. It reads only the forms the conventions use and
 answers None for anything else, so it never guesses that a check runs.
 """
@@ -12,7 +12,6 @@ from pathlib import Path
 
 WORKFLOWS = ".github/workflows"
 RELEASE_BRANCH = "release/v0.0.0"      # a branch a release pull request targets: the pattern "release/**" matches it
-_NAME = re.compile(r"^\s*(?:-\s+)?name:\s*(.*?)\s*$")
 _KEY = re.compile(r"^(\s*)([\w-]+|\"[\w-]+\"|'[\w-]+'):(?:\s+(.*?))?\s*$")
 _INDICATORS = "&*|>!%@`{"          # an unquoted value that starts with one of these is an alias, a block scalar, ... : not read
 _GLOB_SPECIAL = frozenset("!?+[]{}")   # a branch pattern that holds one of these is not read: its meaning is not plain
@@ -36,26 +35,50 @@ def _unquote(value: str) -> str:
     return re.sub(r"(^|\s)#.*$", "", value).strip()
 
 
-def job_names(root: Path) -> set[str]:
-    """The value of every `name:` line, at any depth, in `.github/workflows/*.yml` and `*.yaml`, without quotes."""
-    names = set()
-    for path in _files(root):
-        for line in _text(path).splitlines():
-            found = _NAME.match(line)
-            if found:
-                names.add(_unquote(found.group(1)))
+def _job_names(text: str) -> set[str]:
+    """The check names of the jobs under the top-level `jobs:` of one workflow: each job's own `name:` (one level
+    inside the job), or its key where it has none. A workflow's name, a step's name or any other `name:` does not
+    count. A `jobs:` block that is not a plain mapping of jobs adds nothing."""
+    lines = _lines(text)
+    start = next((n for n, line in enumerate(lines) if re.match(r"^jobs:\s*(#.*)?$", line)), None)
+    if start is None:
+        return set()
+    block = []
+    for line in lines[start + 1:]:
+        if _indent(line) == 0:
+            break
+        block.append(line)
+    if not block:
+        return set()
+    level, names, n = _indent(block[0]), set(), 0
+    while n < len(block):
+        key = _KEY.match(block[n]) if _indent(block[n]) == level else None
+        end = next((m for m in range(n + 1, len(block)) if _indent(block[m]) <= level), len(block))
+        body = block[n + 1:end]
+        if key is not None and not _scalar(key.group(3)) and body:
+            inner = _indent(body[0])
+            own = [m.group(1) for line in body if _indent(line) == inner and (m := re.match(r"\s*name:\s*(.*?)\s*$", line))]
+            name = _scalar(own[0]) if own else _scalar(key.group(2))
+            if name:
+                names.add(name)
+        n = end
     return names
 
 
+def job_names(root: Path) -> set[str]:
+    """The check names of the jobs of every file `.github/workflows/*.yml` and `*.yaml`, without quotes."""
+    return {name for path in _files(root) for name in _job_names(_text(path))}
+
+
 def runs_on_release_pull_requests(root: Path, job: str) -> tuple[bool | None, str | None]:
-    """Whether the workflow file that holds the line `name: <job>` runs on pull requests into `release/v0.0.0`,
+    """Whether the workflow file that holds a job whose check name is `<job>` runs on pull requests into `release/v0.0.0`,
     and that file's path relative to `root`. True where its `on:` has `pull_request` with no `branches` filter, or
     a `branches:` list one of whose patterns matches (`**` matches anything, `*` anything but `/`). False where it
     has no `pull_request` trigger or a list that does not match. None where it cannot tell, and (None, None) where
     no file holds the job."""
     for path in _files(root):
         text = _text(path)
-        if any((m := _NAME.match(line)) and _unquote(m.group(1)) == job for line in text.splitlines()):
+        if job in _job_names(text):
             return _on_pull_request(text), path.relative_to(root).as_posix()
     return None, None
 
@@ -127,6 +150,8 @@ def _on_pull_request(text: str) -> bool | None:
             found = _KEY.match(line)
             if found is None:
                 return None
+            if _scalar(found.group(2)) in keys:
+                return None
             keys[_scalar(found.group(2))] = n
     if "pull_request" not in keys:
         return False
@@ -137,39 +162,37 @@ def _on_pull_request(text: str) -> bool | None:
     return _filters(block[first + 1:end])
 
 
+_FILTERS = ("branches", "branches-ignore", "paths", "paths-ignore", "types")
+
+
 def _filters(lines: list[str]) -> bool | None:
-    """Whether the filters under `pull_request:` let a pull request into `release/v0.0.0` through."""
+    """Whether the filters under `pull_request:` let a pull request into `release/v0.0.0` through, on its opening
+    and on each push. Anything it does not read, such as a key it does not know, gives None."""
     if not lines:
         return True
     level = _indent(lines[0])
-    keys = {}
-    for n, line in enumerate(lines):
-        if _indent(line) == level and not line.lstrip().startswith("- "):
-            found = _KEY.match(line)
-            if found is None:
-                return None
-            keys[_scalar(found.group(2))] = n
-    if keys.keys() & {"branches-ignore", "paths", "paths-ignore"}:
-        return None
-    if "branches" not in keys:
-        return True
-    n = keys["branches"]
-    value = _KEY.match(lines[n]).group(3) or ""
-    if _scalar(value):
-        raw = _flow_list(value) if _scalar(value).startswith("[") else [value]
+    values: dict[str, list[str]] = {}
+    n = 0
+    while n < len(lines):
+        key = _KEY.match(lines[n]) if _indent(lines[n]) == level and not lines[n].lstrip().startswith("- ") else None
+        if key is None or _scalar(key.group(2)) not in _FILTERS or _scalar(key.group(2)) in values:
+            return None
+        end = n + 1
+        while end < len(lines) and (_indent(lines[end]) > level or lines[end].lstrip().startswith("- ")):
+            end += 1
+        raw = _items(key.group(3) or "", lines[n + 1:end])        # a list may sit at its key's indent
         if raw is None:
             return None
-    else:
-        raw = []
-        for line in lines[n + 1:]:
-            if line.lstrip().startswith("- "):                       # a list may sit at its key's indent
-                raw.append(line.lstrip()[2:])
-            elif _indent(line) <= level:
-                break
-            else:
-                return None
+        values[_scalar(key.group(2))] = raw
+        n = end
+    if values.keys() & {"branches-ignore", "paths", "paths-ignore"}:
+        return None
+    if "types" in values and not {"opened", "synchronize"} <= set(map(_scalar, values["types"])):
+        return None
+    if "branches" not in values:
+        return True
     patterns = []
-    for item in raw:
+    for item in values["branches"]:
         item = item.strip()
         pattern = _scalar(item)
         if not pattern or (item[0] not in "\"'" and item[0] in _INDICATORS) or _GLOB_SPECIAL & set(pattern):
@@ -178,6 +201,18 @@ def _filters(lines: list[str]) -> bool | None:
     if not patterns:
         return None
     return any(re.fullmatch(_glob(p), RELEASE_BRANCH) for p in patterns)
+
+
+def _items(value: str, body: list[str]) -> list[str] | None:
+    """The raw items of one filter: a flow list or a single scalar on its line, or the `- item` lines under it;
+    None where it is anything else."""
+    if _scalar(value):
+        if body:
+            return None
+        return _flow_list(value) if _scalar(value).startswith("[") else [value]
+    if not all(line.lstrip().startswith("- ") for line in body):
+        return None
+    return [line.lstrip()[2:] for line in body]
 
 
 def _glob(pattern: str) -> str:

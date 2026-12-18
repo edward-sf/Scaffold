@@ -61,9 +61,10 @@ def make_instance(tmp: Path, template: bool = True) -> Paths:
     return p
 
 
-def commit_on_main(p: Paths, *rels: str) -> None:
+def commit_on_main(p: Paths, *rels: str, merge: bool = False) -> None:
     """Commit the working-tree content of `rels` to the local `main`, leaving the checked-out branch, its index and
-    its working tree as they are. With no `origin`, `main` is what the tool reads as the default branch."""
+    its working tree as they are. With no `origin`, `main` is what the tool reads as the default branch. With
+    `merge`, the session's branch then takes `main` in, so that the files are what the branch started from."""
     root, index = p.root, p.root / ".git" / "scratch-index"
     env = {**os.environ, "GIT_INDEX_FILE": str(index)}
     def run(*args: str, **kw) -> str:
@@ -75,6 +76,9 @@ def commit_on_main(p: Paths, *rels: str) -> None:
     commit = run("commit-tree", "-p", "main", "-m", "On main", run("write-tree"))
     run("update-ref", "refs/heads/main", commit)
     index.unlink()
+    if merge:
+        subprocess.run(["git", "checkout", "-q", "HEAD", "--", *rels], cwd=root, check=True, capture_output=True)
+        subprocess.run(["git", "merge", "-q", "--no-edit", "main"], cwd=root, check=True, capture_output=True)
 
 
 def client(fake: FakeGitHub) -> GitHub:

@@ -195,13 +195,20 @@ class Conventions(AppliedInstance, unittest.TestCase):
 
     def scan_becomes(self, text):
         """The secret scan as the project's own: written, and committed on main, so that only the job is judged."""
-        (self.p.root / self.SCAN).write_text(text); commit_on_main(self.p, self.SCAN)
+        (self.p.root / self.SCAN).write_text(text); commit_on_main(self.p, self.SCAN, merge=True)
 
     def scan_text(self):
         return (self.p.root / self.SCAN).read_text()
 
     def test_no_job_named_secret_scan_fails_both_checks(self):
         self.scan_becomes(self.scan_text().replace("name: Secret scan", "name: Scan"))
+        for r in self.both():
+            self.assertEqual(r.status.name, "FAIL")
+            self.assertIn('no workflow defines a job named "Secret scan"', r.detail)
+
+    def test_a_workflow_named_secret_scan_whose_job_was_renamed_fails_both_checks(self):
+        self.scan_becomes(self.scan_text().replace("    name: Secret scan", "    name: Gitleaks"))
+        self.assertIn("name: Secret scan", self.scan_text())               # the workflow's own name is still there
         for r in self.both():
             self.assertEqual(r.status.name, "FAIL")
             self.assertIn('no workflow defines a job named "Secret scan"', r.detail)
@@ -221,7 +228,7 @@ class Conventions(AppliedInstance, unittest.TestCase):
 
     def test_a_secret_scan_on_every_pull_request_passes(self):
         for on in ("on: pull_request\n", "on: [push, pull_request]\n",
-                   "on:\n  push:\n    branches: [main]\n  pull_request:\n    types: [opened]\n"):
+                   "on:\n  push:\n    branches: [main]\n  pull_request:\n    types: [opened, synchronize]\n"):
             with self.subTest(on):
                 text = self.scan_text()
                 self.scan_becomes(re.sub(r"(?s)^on:.*?\n\n", on + "\n", text, count=1))

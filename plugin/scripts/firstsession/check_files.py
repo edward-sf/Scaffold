@@ -181,10 +181,10 @@ class _Checker:
         return []
 
     def differs_from_baseline(self, rel: str) -> list[str]:
-        """A baseline file is the project's. Where the default branch has it, the file must be that one; otherwise it
+        """A baseline file is the project's. Where the branch found it, the file must still be that one; otherwise it
         must be the plugin's copy, which `render` installs. Raises GitError where the default branch cannot be read."""
         path = self.p.root / rel
-        held = self.git.branch_file(self.branch, rel)
+        held = self.git.start_file(self.branch, rel)
         if held is not None:
             if not path.is_file() or path.read_bytes() != held:
                 return [f"{rel} was changed on this branch; restore it from {self.branch}"]
@@ -346,14 +346,15 @@ class _Checker:
         lost, unread = [], []
         for rel in rels:
             try:
-                base = self.git.branch_file(self.branch, rel)
+                base = self.git.start_file(self.branch, rel)
             except GitError:
                 unread = [self.unread_branch()]
                 continue
+            of = f"on {self.branch}"
             if base is None:
-                base = self.plugin_copy("baseline", rel)
+                base, of = self.plugin_copy("baseline", rel), "in the plugin's copy"
             if _lost_lines(base, (self.p.root / rel).read_bytes()):
-                lost.append(f"{rel} lost lines it had on {self.branch}")
+                lost.append(f"{rel} lost lines it had {of}")
         return _verdict(lost, unread)
 
     def markers(self) -> _Verdict:

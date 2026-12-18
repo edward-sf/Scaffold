@@ -48,7 +48,7 @@ jobs:
           )
           if not allowed.match(branch):
               print(f"::error::Branch name does not match convention: '{branch}'")
-              print("Expected format: <type>/<issue-number>-<short-kebab-summary>, or <type>/<short-kebab-summary>")
+              print("Expected format: <type>/<issue-number>-<short-kebab-summary> or <type>/<short-kebab-summary>")
               print("Task prefixes: feat/, fix/, docs/, chore/, refactor/, test/, ci/, perf/, security/")
               sys.exit(1)
           print(f"Branch name valid: {branch}")

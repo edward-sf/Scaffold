@@ -74,23 +74,39 @@ class Git:
             raise RuntimeError(f"git ls-tree failed: {result.stderr.strip()}")
         return [path for path in result.stdout.split("\0") if path]
 
-    def branch_file(self, branch: str, rel: str) -> bytes | None:
-        """The bytes of `rel` on `origin/<branch>` as last fetched, or on the local `<branch>` where the repository
-        has no `origin`; None if that branch has no such file. Nothing is fetched. Raises GitError where the branch
-        cannot be read, for example because it was never fetched."""
+    def _default_ref(self, branch: str) -> str:
+        """The ref `branch` is read from: `origin/<branch>` as last fetched, or the local branch with no `origin`.
+        Raises GitError where it is not there."""
         origin = self.run("remote", "get-url", "origin").returncode == 0
         ref = f"refs/remotes/origin/{branch}" if origin else f"refs/heads/{branch}"
         if self.run("rev-parse", "--verify", "-q", f"{ref}^{{commit}}").returncode != 0:
             raise GitError(f"{'origin/' if origin else ''}{branch} is not there")
+        return ref
+
+    def _file_at(self, ref: str, rel: str) -> bytes | None:
         tree = subprocess.run(["git", "ls-tree", "-z", ref, "--", rel], cwd=self.root, capture_output=True)
         if tree.returncode != 0:
             raise GitError(tree.stderr.decode(errors="replace").strip() or "git ls-tree failed")
         if not tree.stdout:
             return None
         shown = subprocess.run(["git", "cat-file", "blob", f"{ref}:{rel}"], cwd=self.root, capture_output=True)
-        if shown.returncode != 0:                                   # the path is a folder, not a file
-            return None
-        return shown.stdout
+        return shown.stdout if shown.returncode == 0 else None          # a folder is not a file
+
+    def branch_file(self, branch: str, rel: str) -> bytes | None:
+        """The bytes of `rel` on `origin/<branch>` as last fetched, or on the local `<branch>` where the repository
+        has no `origin`; None if that branch has no such file. Nothing is fetched. Raises GitError where the branch
+        cannot be read, for example because it was never fetched."""
+        return self._file_at(self._default_ref(branch), rel)
+
+    def start_file(self, branch: str, rel: str) -> bytes | None:
+        """The bytes of `rel` as the checked-out branch found it: at the merge base of `HEAD` and `<branch>` (read as
+        `branch_file` reads it); None if the file was not there. Raises GitError where `<branch>` cannot be read or
+        shares no history with `HEAD`."""
+        ref = self._default_ref(branch)
+        base = self.run("merge-base", "HEAD", ref)
+        if base.returncode != 0 or not base.stdout.strip():
+            raise GitError(f"HEAD and {branch} have no commit in common")
+        return self._file_at(base.stdout.strip(), rel)
 
     def current_branch(self) -> str | None:
         """The checked-out branch, or None where HEAD is detached."""

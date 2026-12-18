@@ -85,5 +85,25 @@ class PushCheck(unittest.TestCase):
         self.assertTrue("the push check timed out after 0.5 seconds".startswith(PUSH_CHECK_TIMED_OUT))
 
 
+class BranchFileFromOrigin(unittest.TestCase):
+    def test_the_file_is_read_from_the_origin_as_last_fetched_not_from_the_working_tree(self):
+        import subprocess
+        from firstsession.git import GitError
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); bare = root / "origin.git"
+            subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+            g = new_repo(root / "work"); g.run("switch", "-q", "-c", "main")
+            (root / "work/a").mkdir(); (root / "work/a/f").write_bytes(b"one\n")
+            g.run("add", "-A"); g.run("commit", "-qm", "first")
+            g.run("remote", "add", "origin", str(bare)); self.assertEqual(g.run("push", "-q", "origin", "main").returncode, 0)
+            self.assertEqual(g.run("fetch", "-q", "origin").returncode, 0)
+            (root / "work/a/f").write_bytes(b"two\n")                               # the working tree moves on
+            self.assertEqual(g.branch_file("main", "a/f"), b"one\n")
+            self.assertIsNone(g.branch_file("main", "a/missing"))
+            self.assertIsNone(g.branch_file("main", "a"))                            # a folder is not a file
+            with self.assertRaises(GitError):
+                g.branch_file("dev", "a/f")                                          # never fetched
+
+
 if __name__ == "__main__":
     unittest.main()

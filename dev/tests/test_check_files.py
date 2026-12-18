@@ -240,12 +240,12 @@ class LifecycleAndBaselineFiles(unittest.TestCase):
     def status(self, id): return self.result(id).status
     def detail(self, id): return self.result(id).detail
     def switch(self, branch): Git(self.p.root).run("switch", "-q", branch)
-    def commit_on_main(self, *rels): commit_on_main(self.p, *rels)
+    def commit_on_main(self, *rels, merge=False): commit_on_main(self.p, *rels, merge=merge)
     def path(self, rel): return self.p.root / rel
 
     def test_a_baseline_file_unlike_the_plugin_s_copy_is_left_alone_and_passes(self):
         scan = self.path(SCAN)
-        scan.write_text(scan.read_text().replace("# v7.0.1", "# v8.0.0")); self.commit_on_main(SCAN)
+        scan.write_text(scan.read_text().replace("# v7.0.1", "# v8.0.0")); self.commit_on_main(SCAN, merge=True)
         self.render()
         self.assertIn("# v8.0.0", scan.read_text())
         self.assertEqual(self.status("F-SECRET-SCAN"), Status.PASS)
@@ -255,6 +255,37 @@ class LifecycleAndBaselineFiles(unittest.TestCase):
         scan = self.path(SCAN)
         scan.write_text(scan.read_text() + "\n# weakened\n")
         self.assertIn("was changed on this branch; restore it from main", self.detail("F-SECRET-SCAN"))
+
+    def test_a_baseline_file_deleted_on_the_session_s_branch_fails_and_render_restores_the_branch_s_bytes(self):
+        self.render(); scan = self.path(SCAN); held = scan.read_bytes()
+        scan.unlink()
+        self.assertIn("was changed on this branch; restore it from main", self.detail("F-SECRET-SCAN"))
+        render_all(self.m, REPO, LOCK, self.p)
+        self.assertEqual(scan.read_bytes(), held)
+        self.assertEqual(self.status("F-SECRET-SCAN"), Status.PASS)
+
+    def test_render_restores_a_deleted_baseline_file_from_where_the_branch_started_not_from_the_plugin(self):
+        scan = self.path(SCAN)
+        scan.write_text(scan.read_text().replace("# v7.0.1", "# v8.0.0")); self.commit_on_main(SCAN, merge=True)
+        self.render(); scan.unlink()
+        render_all(self.m, REPO, LOCK, self.p)
+        self.assertIn("# v8.0.0", scan.read_text())
+        self.assertEqual(self.status("F-SECRET-SCAN"), Status.PASS)
+
+    def test_a_baseline_file_that_changes_on_main_after_the_branch_was_cut_still_passes(self):
+        self.render(); scan = self.path(SCAN); before = scan.read_bytes()
+        scan.write_text(before.decode().replace("# v7.0.1", "# v8.0.0")); self.commit_on_main(SCAN)   # a bump reaches main
+        scan.write_bytes(before)
+        self.assertEqual(self.status("F-SECRET-SCAN"), Status.PASS)
+        self.assertEqual(self.status("F-HYGIENE"), Status.PASS)
+        scan.write_text(before.decode() + "\n# weakened\n")
+        self.assertIn("was changed on this branch", self.detail("F-SECRET-SCAN"))
+
+    def test_without_a_merge_base_the_default_branch_is_unreadable(self):
+        self.render()
+        git = Git(self.p.root)
+        git.run("checkout", "-q", "--orphan", "other"); git.run("commit", "-q", "-m", "unrelated", "--allow-empty")
+        self.assertEqual(self.status("F-SECRET-SCAN"), Status.UNVERIFIED)
 
     def test_a_missing_baseline_file_is_installed_from_the_plugin_s_copy(self):
         self.setUp(template=False)
@@ -296,7 +327,7 @@ class LifecycleAndBaselineFiles(unittest.TestCase):
         self.assertEqual(self.status("F-HYGIENE"), Status.PASS)
         editorconfig = self.path(".editorconfig"); lines = editorconfig.read_text().splitlines(keepends=True)
         editorconfig.write_text("".join(lines[1:]))
-        self.assertIn(".editorconfig lost lines it had on main", self.detail("F-HYGIENE"))
+        self.assertIn(".editorconfig lost lines it had in the plugin's copy", self.detail("F-HYGIENE"))
 
     def test_render_replaces_a_pull_request_template_that_was_on_main_once(self):
         template = ".github/PULL_REQUEST_TEMPLATE.md"
