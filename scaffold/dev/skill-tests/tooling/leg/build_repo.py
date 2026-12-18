@@ -233,7 +233,7 @@ The rules in full are in `CONTRIBUTING.md`.
 - Each sub-issue gets one or two task pull requests into the release branch. The pull request that completes it uses `Closes #<number>`; when there are two, the earlier one uses `Refs #<number>`.
 - A branch without an issue number is only for a small maintenance or documentation change with no sub-issue; its pull request closes no issue and targets the release branch like any other.
 - Never push to `main` or to a release branch; every change lands through a pull request. Pull request titles follow Conventional Commits, with the types listed in `CONTRIBUTING.md`.
-- Agents merge task pull requests only inside a leg run by the `scaffold` plugin. Agents never merge into `main` and never approve anything.
+- Agents merge pull requests only into a release branch and only through the `scaffold` plugin: task pull requests inside a leg, and a pull request that brings `main` into an open release branch, inside that branch's leg or, after a release, on the maintainer's word. Agents never merge into `main` and never approve anything.
 - Every issue and pull request carries the maintainer as assignee, its `area:` labels and the `v1.0.0` milestone; a defect also carries `bug`. A pull request takes the labels and milestone of its issue, without `epic`.
 - A sub-issue closes when its task pull request merges into the release branch. An epic closes when its release pull request merges into `main`.
 - Legs, audits and releases run through the `scaffold` plugin.

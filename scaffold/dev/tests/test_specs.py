@@ -181,6 +181,16 @@ class Specs(unittest.TestCase):
             self.assertIn(phrase, text, phrase)
         self.assertNotIn("`release/`", section("agents.md", "Example"))
 
+    def test_agents_spec_lets_an_agent_merge_main_into_an_open_release_branch(self):
+        """`scaffold:release` merges the pull request that brings `main` into another open release branch; a rule
+        that let agents merge task pull requests only would forbid it."""
+        rule = "a pull request that brings `main` into an open release branch, inside that branch's leg or, after a release, on the maintainer's word"
+        for part in ("Required content", "4. Git, Branch and Pull Request Workflow"):    # the second is the example's
+            text = " ".join(section("agents.md", part).split())
+            self.assertIn("Agents merge pull requests only into a release branch and only through the `scaffold` plugin", text, part)
+            self.assertIn(rule, text, part)
+            self.assertNotIn("Agents merge task pull requests only inside a leg", text, part)
+
     def test_roadmap_spec_names_the_new_keys_and_sub_issues(self):
         text = (SPECS / "roadmap.md").read_text()
         for name in ("`maintainer`", "`ui`", "`prepare-v0-1-0`", "`design-foundation`", *(f"`{g}`" for g in DESIGN_GATES)):

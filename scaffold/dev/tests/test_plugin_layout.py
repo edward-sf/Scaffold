@@ -107,10 +107,17 @@ class PluginLayout(unittest.TestCase):
         at = [skill.find(step) for step in steps]
         self.assertNotIn(-1, at, "a step's heading is missing")
         self.assertEqual(at, sorted(at), "the steps are out of order")
-        self.assertIn("Each step needs the owner's approval in this session, asked for on its own, after the merge.",
-                      " ".join(skill.split()))
+        flat = " ".join(skill.split())
+        self.assertIn("Each step needs the owner's approval in this session, asked for on its own, after the merge.", flat)
+        self.assertIn("**No draft release ahead of the GitHub Release's approval.**", flat)
+        self.assertRegex(skill, r"(?m)^## A release candidate$")
+        self.assertIn("A release candidate merges nothing, closes nothing and publishes no advisory.", flat)
+        commands = (release / "commands.md").read_text()
+        self.assertIn("`git ls-remote --tags origin refs/tags/vX.Y.Z`", commands, "the exact name, not a glob")
+        self.assertNotIn("'refs/tags/vX.Y.Z*'", commands, "a glob that also matches release candidates")
+        self.assertIn("'refs/tags/vX.Y.Z^{}'", commands, "the tag on GitHub is read before a release is made")
         tests = (ROOT / "scaffold/dev/skill-tests/release.md").read_text()
-        for n in range(1, 6):
+        for n in range(1, 7):
             self.assertRegex(tests, rf"(?m)^## R{n}\b")
 
     def test_only_a_skill_file_names_the_paths_claude_code_fills_in(self):

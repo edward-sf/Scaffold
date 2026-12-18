@@ -33,7 +33,7 @@ Workflow conventions: Scaffold 2
 - **Release tier:** `PR Conventions`, `Secret scan`
 
 - `main` is always the latest release. Nobody pushes to `main` or to a release branch: every change arrives through a pull request, and only the owner merges into `main`.
-- A release is one leg: the branch `release/vX.Y.Z` is cut from `main`, each task is a pull request into it, and one release pull request brings it into `main`. Agents merge task pull requests only inside a leg, after a review, and never merge into `main` or approve anything.
+- A release is one leg: the branch `release/vX.Y.Z` is cut from `main`, each task is a pull request into it, and one release pull request brings it into `main`. Agents merge pull requests only into a release branch and only through the `scaffold` plugin: task pull requests inside a leg, after a review, and a pull request that brings `main` into an open release branch, inside that branch's leg or, after a release, on the maintainer's word. Agents never merge into `main` and never approve anything.
 - Each sub-issue owns one branch named `<type>/<issue-number>-<short-kebab-summary>`, cut from the release branch. The pull request that completes a sub-issue uses `Closes #<number>`; an earlier one uses `Refs #<number>`.
 - A pull request has an assignee (the maintainer), the labels of its issue without `epic`, and the milestone of its issue.
 - A sub-issue closes when its pull request merges into the release branch; the epic closes when the owner merges the release pull request.
