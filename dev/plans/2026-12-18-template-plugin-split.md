@@ -277,6 +277,7 @@ git commit -m "feat(plugin): start and end a first session without touching anyt
 - Produces in `render.py`: `LIFECYCLE = (".github/workflows/pr-conventions.yml",)`, `BASELINE = (".github/workflows/secret-scan.yml", ".github/workflows/codeql.yml", ".github/dependabot.yml", ".github/ISSUE_TEMPLATE/feature_request.yml", ".editorconfig", ".gitattributes", ".gitignore")`, `HYGIENE = (".editorconfig", ".gitattributes", ".gitignore")`. `render` writes each lifecycle file from `templates/lifecycle/`, always, and each baseline file from `templates/baseline/` only where the working tree has none. It does not install `codeql.yml` where `F-CODEQL` is recorded as not available. The three files it installs once (`CONTRIBUTING.md`, `SECURITY.md`, `.github/PULL_REQUEST_TEMPLATE.md`) are also written where the file is there but still equals the default branch's, so that a pull request template the repository was created with is replaced, and one the agent has begun to complete is not.
 - Produces: `Git.branch_file(branch: str, rel: str) -> bytes | None`, the file's bytes on `origin/<branch>` as last fetched (the local branch where there is no `origin`), or `None` if that branch has no such file. It raises `GitError`, a new exception in `git.py`, where the branch cannot be read.
 - Produces: `scaffoldcore.workflows.job_names(root: Path) -> set[str]`: the value of every `name:` line, at any depth, in the files `.github/workflows/*.yml` and `*.yaml`, with surrounding quotes removed.
+- Produces: `scaffoldcore.workflows.runs_on_release_pull_requests(root: Path, job: str) -> tuple[bool | None, str | None]`: whether the workflow file that holds the line `name: <job>` runs on pull requests into a branch named `release/v0.0.0`, and that file's path. `True` where its `on:` has `pull_request` with no `branches` filter (the forms `on: pull_request`, `on: [push, pull_request]` and a `pull_request:` key with no `branches:` under it), or with a `branches:` list, written on one line or one item per line, of which one pattern matches `release/v0.0.0` (`**` matches anything, `*` anything but `/`). `False` where it has no `pull_request` trigger or a list that does not match. `None` where it cannot tell: a `branches-ignore:` filter, or an `on:` block it cannot read.
 - `Paths` loses `shipped` and `workflow`. `finish` no longer mentions a workflow, and the allowed workflow files of `F-PATHS` lose `first-session.yml`. The test helpers that stand for a rendered repository install the lifecycle file as `render` does.
 
 The rules, as the check's messages state them:
@@ -288,6 +289,7 @@ The rules, as the check's messages state them:
 | A baseline file that is not on the default branch | It equals the plugin's copy | `<path> is missing; run render`, or `<path> differs from the plugin's copy; remove it and run render again` |
 | A hygiene file | Every line of its base (the default branch's file, or the plugin's copy where the branch has none) is still there, in order | `<path> lost lines it had on <branch>` |
 | `F-SECRET-SCAN`, and `C-WORKFLOWS` in `scaffold-check` | Also: `"Secret scan" in job_names(root)` | `no workflow defines a job named "Secret scan"` |
+| The same two items | Also: `runs_on_release_pull_requests(root, "Secret scan")` is true, because the task tier and `Protect release branches` require that check on every task pull request | False: `"Secret scan" does not run on pull requests into release branches; add "release/**" to the pull_request branches of <file>`. Cannot tell: UNVERIFIED, `could not tell whether "Secret scan" runs on pull requests into release branches; read the "on:" block of <file>` |
 | Any of these, where the default branch cannot be read | | UNVERIFIED: `could not read <branch>; run git fetch origin and check again` |
 | `F-CODEQL`, where code scanning is recorded as not available | The file is absent | As today: `remove it, code scanning cannot run here` |
 
@@ -327,6 +329,10 @@ def test_a_hygiene_file_may_gain_lines_but_not_lose_them(self):               # 
 def test_render_replaces_a_pull_request_template_that_was_on_main_once(self):  # replaced; a second render keeps the agent's text
 def test_without_the_default_branch_the_baseline_items_are_unverified(self):  # delete the ref: Status.UNVERIFIED
 def test_no_job_named_secret_scan_fails_both_checks(self):                    # F-SECRET-SCAN and C-WORKFLOWS
+def test_a_secret_scan_that_runs_only_on_pull_requests_into_main_fails_both_checks(self):   # branches: [main]
+def test_a_secret_scan_on_every_pull_request_passes(self):                    # no branches filter; also `on: pull_request`
+def test_the_branches_may_be_listed_one_per_line(self):                       # - main / - "release/**": passes
+def test_a_branches_ignore_filter_is_unverified(self):
 def test_codeql_is_not_installed_where_code_scanning_is_not_available(self):
 def test_a_bumped_action_pin_in_secret_scan_does_not_fail_the_conventions_check(self):
     # the fault found in review: C-WORKFLOWS passes after `uses: actions/checkout@<another sha> # v9.9.9`
@@ -557,6 +563,7 @@ This task needs the owner, and nothing above depends on it. It can be done at an
 - [ ] **Step 2: Write the files on a branch `feat/baseline`,** starting from this repository's files of the same paths:
 
 - `pr-conventions.yml` in its general form: the title step and the head-branch step, with no `release/` alternative and no base-branch step.
+- `secret-scan.yml` runs on every pull request: its `pull_request` trigger has no `branches` filter. A general template scans every pull request, and a project that later uses the plugin then needs no change to it.
 - `dependabot.yml` without the `area:devops` label.
 - `README.md`: what the repository gives a new project, file by file; how to use it ("Use this template", then replace this README); and one paragraph naming the `scaffold` plugin at `edward-sf/Scaffold` as one way to run the project from there, whose first session becomes installable when the plugin is released.
 - `AGENTS.md`: that the project has not been set up yet and that an agent should ask the owner how to proceed. `CLAUDE.md`: the line `@AGENTS.md`.

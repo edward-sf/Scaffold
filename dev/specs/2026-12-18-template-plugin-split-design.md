@@ -201,3 +201,9 @@ The plugin owns the conventions and states their version in the line it writes i
 8. A repository needs one commit on `main` before the first session; one with none is refused, because agents never push to `main` (6.1).
 9. Until pull request 4 is merged the plugin is run from a clone of its branch, and cannot be installed from the marketplace (8).
 10. The template's files are written in the template's own repository, once the owner has created it (9).
+
+## 14. Refined while building
+
+Decisions made while the plan was carried out, where this document was silent or wrong. Each is the owner's to confirm or change.
+
+- **The secret scan must run on pull requests into release branches.** Section 5.3 said the plugin needs only that a job named `Secret scan` exists. That is not enough: the task tier and the ruleset `Protect release branches` require that check on every task pull request, and a workflow that runs only on pull requests into `main` never reports there, so no task could merge. No baseline file is overwritten for this. Instead the template's `secret-scan.yml` runs on every pull request, as the plugin's copy already does for release branches; and the first-session check and `scaffold-check conventions` also verify that the project's `Secret scan` runs on pull requests into release branches. Where it does not, they fail and say which line to change; where they cannot tell, the item is unverified. In a first session the agent does not make that change to a file that was already on `main`; it tells the owner.
