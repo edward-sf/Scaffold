@@ -31,6 +31,7 @@ You pause for the owner only when:
 
 - at the start, once, a question the conventions check cannot settle (see Start);
 - a review or an audit round found a vulnerability in a published version (`vulnerabilities.md`);
+- the visual direction needs the owner's approval (its sub-issue runs by `scaffold:design-foundation`);
 - the audit threshold is reached, or a task's fix loop reaches its cap of five rounds;
 - bringing `main` in stops on a conflict;
 - at Ready, the check reports an item that cannot be fixed at its cause;

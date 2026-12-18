@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from dev.tests.helpers import make_instance
+from firstsession.manifest import DESIGN_GATES
 
 ROOT = Path(__file__).resolve().parents[3]
 DEPENDENCIES = {"superpowers": "claude-plugins-official", "ponytail": "ponytail", "impeccable": "impeccable"}
@@ -70,6 +71,9 @@ class PluginLayout(unittest.TestCase):
         self.assertIn("- `scaffold:release`: after the owner has merged a release pull request, tag the release", text)
         self.assertNotIn("- `scaffold:release`: the steps after the owner's merge.", text)
         self.assertNotIn("The three skills are still to come.", text)
+        self.assertIn("- `scaffold:design-foundation`: once per product with a user interface, lay its design foundation"
+                      " with Impeccable", text)
+        self.assertNotIn("Still to come", text)
         self.assertNotRegex(text, r"`leg` subcommand .{0,40}still to come")
         self.assertNotIn("neither is `scaffold-check`", text)
 
@@ -119,6 +123,37 @@ class PluginLayout(unittest.TestCase):
         tests = (ROOT / "scaffold/dev/skill-tests/release.md").read_text()
         for n in range(1, 7):
             self.assertRegex(tests, rf"(?m)^## R{n}\b")
+
+    def test_the_design_foundation_skill_and_its_scenarios(self):
+        foundation = ROOT / "plugin/skills/design-foundation"
+        skill = (foundation / "SKILL.md").read_text()
+        self.assertRegex(skill, r"(?m)^name: design-foundation$")
+        for gate in DESIGN_GATES:
+            self.assertIn(f"`{gate}`", skill, gate)
+        self.assertTrue((foundation / "foundation-task.md").is_file())
+        self.assertIn("${CLAUDE_SKILL_DIR}/foundation-task.md", skill)
+        for command in ("init", "shape", "document", "live", "generate", "bolder", "quieter", "colorize", "overdrive"):
+            self.assertIn(f"`{command}`", skill, command)
+        tests = (ROOT / "scaffold/dev/skill-tests/design-foundation.md").read_text()
+        for n in range(1, 7):
+            self.assertRegex(tests, rf"(?m)^## D{n}\b")
+
+    def test_the_leg_runs_the_interface_loop_where_design_md_stands(self):
+        leg = ROOT / "plugin/skills/leg"
+        skill = (leg / "SKILL.md").read_text()
+        for phrase in ("the visual direction", "`scaffold:design-foundation`"):
+            self.assertTrue(phrase in skill, f"SKILL.md: {phrase}")
+        brief = (leg / "implementer-brief.md").read_text()
+        for phrase in ("`DESIGN.md`", "`impeccable`", "`polish`", "`overdrive`"):
+            self.assertIn(phrase, brief, f"implementer-brief.md: {phrase}")
+        for part in ("reviewer-prompt.md", "auditor-prompt.md"):
+            text = (leg / part).read_text()
+            for phrase in ("`DESIGN.md`", "`critique`", "`audit`", "P0", "P1", "single-context"):
+                self.assertIn(phrase, text, f"{part}: {phrase}")
+        record = " ".join((leg / "release-record.md").read_text().split())
+        for phrase in ("11. **Interface:**", "`DESIGN.md`", "workflow artifact", "heuristic score",
+                       "the previous release record"):
+            self.assertIn(phrase, record, phrase)
 
     def test_only_a_skill_file_names_the_paths_claude_code_fills_in(self):
         """Claude Code replaces ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_SKILL_DIR} only in a SKILL.md's body; in any other

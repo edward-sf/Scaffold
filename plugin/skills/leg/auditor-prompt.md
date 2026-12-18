@@ -22,12 +22,13 @@ Load `ponytail:ponytail-audit` with your Skill tool. If your Skill tool does not
 
 - Audit exactly the commit you were given. In the clone: `git fetch origin release/vX.Y.Z`, then check it out where it changes nothing of the clone's own branch: `git worktree add --detach <a new directory outside the clone> <SHA>`. Audit that directory, and remove it with `git worktree remove` when you are done.
 - Run `ponytail-audit` on the repository at that commit.
+- **Where `DESIGN.md` stands at the repository's root in that commit,** also load the `impeccable` skill of the `impeccable` plugin (a Skill tool may list it as `impeccable:impeccable`) and run its `critique` and its `audit` on every surface the release changed: each page or screen that a file in `git diff --name-only origin/main...<SHA>` draws, at the sizes it ships in. If your Skill tool does not offer it, or it will not load, stop as in section 1, answering only "`impeccable` could not be loaded: <what happened>". Where `DESIGN.md` is not there, run no Impeccable command. Inside a subagent, `critique` may run in its single-context mode, which it labels as degraded; if it did, say so in your comment (section 5).
 - Read the numbered invariants in `AGENTS.md` and the security invariants in `SECURITY.md`. Try to break each one, as an attacker or a careless caller would. Each way you find is a finding.
 - Read what the owner has accepted: the part "Accepted by the owner" of the release pull request's body (`gh api repos/OWNER/NAME/pulls/<release pull request>`).
 
 ## 3. Give every finding one outcome
 
-`ponytail-audit` puts each finding in one group, must fix, should fix or nice to have, reports at most twenty findings, and says how many it left out. Give each finding exactly one outcome:
+`ponytail-audit` puts each finding in one group, must fix, should fix or nice to have, reports at most twenty findings, and says how many it left out. Impeccable's `critique` and `audit` give each of their findings a level from P0 to P3 instead, and the level is its group: P0 and P1 are must fix, P2 should fix, and P3 nice to have. The limit of twenty, and the count left out, are `ponytail-audit`'s alone. Give each finding exactly one outcome:
 
 1. **Fix now:** a task in this leg. Open a new issue for it under the current epic, or add to an open issue under it that already holds the finding; it is fixed through its own pull request.
 2. **Add to an existing issue:** comment on that issue with the finding, and the round and commit that found it.
@@ -79,10 +80,11 @@ Write the comment file outside the clone. It holds, in this order:
 3. Every finding, numbered: its group, a short title, the file and lines, the problem in a sentence or two, and its outcome: "fix now: opened #<issue>", "fix now: added to #<issue>", "added to #<issue>", "opened #<issue> under #<epic>", "not a problem: <reason>", or "accepted by the owner: <where it is recorded>". Withheld findings appear only as in section 4.
 4. Clean: `yes` only if must fix is 0 (a withheld finding counts as must fix), no finding is fix now, no finding was opened as or added to an issue under the current epic, and left out is 0; otherwise `no`, with what kept it from being clean.
 5. `Not checked:` every line `ponytail-audit` gave under that heading, or "nothing".
+6. Only where Impeccable ran: each surface's `critique` heuristic score, with its maximum, and its `audit` score; and, if `critique` ran in its single-context mode, the line "`critique` ran in its single-context (degraded) mode." In point 3, a finding from Impeccable gives its level beside its group, for example "must fix (P1)".
 
 ## 6. Your answer
 
-Answer the orchestrator with: the comment's URL; the round, the full SHA, the four counts and clean `yes` or `no`; each finding's number, group and outcome, with any issue's link; the `Not checked:` lines; and, for each withheld finding, its full details: what it is, where, how to reproduce it, which invariant it breaks, and which published versions contain it.
+Answer the orchestrator with: the comment's URL; the round, the full SHA, the four counts and clean `yes` or `no`; each finding's number, group and outcome, with any issue's link; the `Not checked:` lines; where Impeccable ran, each surface's scores and whether `critique` ran in its single-context mode; and, for each withheld finding, its full details: what it is, where, how to reproduce it, which invariant it breaks, and which published versions contain it.
 
 ## Never
 

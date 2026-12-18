@@ -18,6 +18,8 @@ If any of the first four is missing, or, in a fix round, the pull request or the
 
 Load `superpowers:test-driven-development` and `superpowers:verification-before-completion` with your Skill tool, and follow them. If your Skill tool does not offer one, or it will not load, stop before writing any code and answer only "<the skill> could not be loaded: <what happened>".
 
+Where `DESIGN.md` stands at the repository's root in the commit you build on (the head of the release branch, or in a fix round the head of the pull request), and the issue changes a page or a screen, or what draws one, also load the `impeccable` skill of the `impeccable` plugin (a Skill tool may list it as `impeccable:impeccable`), and stop in the same way if it will not load. Keep to `DESIGN.md`, and look at each page you change, rendered at the sizes it ships in, before you push. In a fix round for Impeccable's findings, use whichever of its `polish`, `harden`, `clarify`, `adapt`, `layout` and `typeset` the findings call for. Never run `live`, `generate`, `bolder`, `quieter`, `colorize` or `overdrive`: they change the look itself, and run only when the owner asks. Commit no screenshot. Where `DESIGN.md` is not there, run no Impeccable command.
+
 ## 2. Read
 
 - `AGENTS.md` at the root of the clone: its boundaries, its numbered invariants, its stack discipline and its verification commands.

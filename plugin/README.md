@@ -22,10 +22,7 @@ Both subcommands take `--repo OWNER/NAME` (default: the environment variable `GH
 
 - `scaffold:leg`: start, resume or carry on one leg of a release, from cutting the release branch to a release pull request marked ready for the owner to merge.
 - `scaffold:release`: after the owner has merged a release pull request, tag the release, publish its security advisories and its GitHub Release, and bring `main` into another open release branch, each on the owner's approval; also a release candidate, when the owner asks for one.
-
-Still to come, in later releases of the plugin:
-
-- `scaffold:design-foundation`: set the design foundation.
+- `scaffold:design-foundation`: once per product with a user interface, lay its design foundation with Impeccable: derive `PRODUCT.md`, shape the visual direction, have the owner approve it in their own words, and record it in `DESIGN.md`, which turns on the interface loop in `scaffold:leg`.
 
 ## Other plugins it needs
 

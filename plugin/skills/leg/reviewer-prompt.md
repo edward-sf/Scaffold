@@ -29,12 +29,13 @@ If the clone is shallow (`git rev-parse --is-shallow-repository` prints `true`),
 - Read the pull request: `gh api repos/OWNER/NAME/pulls/<n>` gives its head branch (`head.ref`), head commit (`head.sha`), base branch (`base.ref`) and body.
 - Get the change with plain git, in the clone: `git fetch origin <head.ref> <base.ref>`, then `git diff origin/<base.ref>...<head.sha>`. Read the code around the change with `git show <head.sha>:<path>`; do not change the clone's checked-out branch.
 - Run `ponytail-review` on the pull request's diff against the release branch.
+- **Where `DESIGN.md` stands at the repository's root in the head commit** (`git cat-file -e <head.sha>:DESIGN.md` succeeds) and the diff changes a page, a screen or what draws one (a template, a stylesheet, a component), also load the `impeccable` skill of the `impeccable` plugin (a Skill tool may list it as `impeccable:impeccable`) and run its `critique` and its `audit` on each surface the diff changes, at the sizes it ships in. If your Skill tool does not offer it, or it will not load, stop as in section 1, answering only "`impeccable` could not be loaded: <what happened>". Where `DESIGN.md` is not there, run no Impeccable command, whatever the diff changes. Inside a subagent, `critique` may run in its single-context mode, which it labels as degraded; if it did, say so in the review (section 5).
 - Read what the owner has accepted: the part "Accepted by the owner" of the release pull request's body (`gh api repos/OWNER/NAME/pulls/<release pull request>`), unless it is "none yet", and the `Leg resumed: the owner answered.` comments on this pull request (`gh api "repos/OWNER/NAME/issues/<n>/comments?per_page=100&page=1"`, then `&page=2` and on while a page holds 100).
 - In round 2 or later, also read the earlier reviews on the pull request (`gh api "repos/OWNER/NAME/pulls/<n>/reviews?per_page=100&page=1"`, paged the same way). For each finding an earlier review marked fix now, check that it is fixed. Each one that is not fixed is a finding of this review again, with the outcome fix now, and counts in K. A finding an earlier review already sent to an issue is not opened again: add to that issue, or name it as already filed. Review every change made since the last review as closely as the first diff.
 
 ## 3. Give every finding one outcome
 
-`ponytail-review` puts each finding in one group: must fix, should fix or nice to have. Give each finding exactly one outcome:
+`ponytail-review` puts each finding in one group: must fix, should fix or nice to have. Impeccable's `critique` and `audit` give each of their findings a level from P0 to P3 instead, and the level is its group: P0 and P1 are must fix, P2 should fix, and P3 nice to have. Give each finding exactly one outcome:
 
 1. **Fix now,** in this pull request.
 2. **Add to an existing issue:** comment on that issue with the finding and a link to this pull request.
@@ -97,6 +98,7 @@ Then, in this order:
 2. What the change does, in two or three sentences.
 3. Every finding, numbered: its group, a short title, the file and lines, the problem in a sentence or two, and its outcome: "fix now", "added to #<issue>", "opened #<issue> under #<epic>", "not a problem: <reason>", or "accepted by the owner: <where it is recorded>". Withheld findings appear only as in section 4.
 4. `Not checked:` every line `ponytail-review` gave under that heading, or "nothing".
+5. Only where Impeccable ran: each surface's `critique` heuristic score, with its maximum, and its `audit` score; and, if `critique` ran in its single-context mode, the line "`critique` ran in its single-context (degraded) mode." In point 3, a finding from Impeccable gives its level beside its group, for example "must fix (P1)".
 
 If there are no findings, say so after point 2, and still begin with the marker, with K 0.
 

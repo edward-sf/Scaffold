@@ -14,7 +14,7 @@ It has eleven parts, in this order. From part 3 on, each part begins with its ow
 8. **Security:** the identifier of each draft security advisory to publish with this release, such as `GHSA-xxxx-xxxx-xxxx`, and nothing else about it.
 9. **Checks:** the release tier's state on the head commit, check by check, and the report of `scaffold-check leg` in its Markdown form. Where GitHub offers the repository no rulesets, add the sentence "No ruleset enforced the task tier or the release tier; the orchestrator checked each merge against them." Where the owner confirmed that a ruleset's bypass list is empty because this session could not read it, add "The bypass lists of the rulesets were confirmed empty by the owner, not read."
 10. **Could not check:** every "Not checked" line a reviewer or an auditor reported, with the pull request or round it came from.
-11. **Interface:** only where the repository has a `DESIGN.md` at its root. Its form is set by `scaffold:design-foundation`.
+11. **Interface:** only where the repository has a `DESIGN.md` at its root. It holds a link to the screenshots the release tier kept as a workflow artifact on the head commit; each surface's `critique` heuristic score from the last audit round, with its maximum, beside its score in the previous release record (or "first score" where that record has none), so that the trend is read from the records and not from saved critiques; and, if `critique` ran in its single-context mode in that round, the line "`critique` ran in its single-context (degraded) mode." No screenshot is committed.
 
 A finding handed to you as withheld appears in Tasks and Audit only as "withheld", with no group, and in Deferred only as its public issue's number and "see Security".
 
