@@ -288,8 +288,7 @@ def _task_reviews(leg: _Leg) -> Result:
             continue
         left = latest[1][1]
         if left:
-            f.problems.append(f"#{n}'s last review leaves {_plural(left, 'finding')} to fix now, and #{n} has "
-                              f"merged; {repair}")
+            f.problems.append(f"#{n}'s last review leaves {_plural(left, 'finding')} to fix now; {repair}")
             continue
         commit = latest[2].get("commit_id")
         if not (isinstance(commit, str) and _SHA.fullmatch(commit)):
@@ -349,8 +348,8 @@ def _issues_closed(leg: _Leg) -> Result:
         else:
             if open_:
                 f.problems.append(f"epic #{epic} has an open sub-issue{'' if len(open_) == 1 else 's'}: "
-                                  f"{', '.join(f'#{n}' for n in open_)}; merge its task into {leg.branch} and close "
-                                  "it, or take it out of the epic")
+                                  f"{', '.join(f'#{n}' for n in open_)}; do it as a task in this leg and close it; "
+                                  "only the owner moves an issue out of the epic")
     return f.result("L-ISSUES-CLOSED")
 
 

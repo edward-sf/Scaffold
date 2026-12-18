@@ -58,7 +58,8 @@ class Leg(AppliedInstance, unittest.TestCase):
         self.assertIn("under the current epic", detail)
         self.fake.add_review(12, "<!-- scaffold:review round=2 fix-now=1 -->")
         detail = self.res()["L-TASK-REVIEWS"].detail
-        self.assertIn("#12's last review leaves 1 finding to fix now, and #12 has merged", detail)
+        self.assertIn("#12's last review leaves 1 finding to fix now; run a review round", detail)
+        self.assertNotIn("and #12 has merged", detail)
         self.assertIn("run a review round on its head commit 01234567 now", detail)
         self.assertNotIn("fix it and post a new review", detail)
         self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.FAIL)
@@ -105,7 +106,10 @@ class Leg(AppliedInstance, unittest.TestCase):
         f.add_review(15, REVIEWED)
         self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.PASS)       # the sync needs no review
         f.issues[3]["state"] = "open"; f.pulls[12]["body"] = "Refs #3"
-        self.assertIn("epic #1 has an open sub-issue: #3", self.res()["L-ISSUES-CLOSED"].detail)
+        detail = self.res()["L-ISSUES-CLOSED"].detail
+        self.assertIn("epic #1 has an open sub-issue: #3; do it as a task in this leg and close it; only the owner "
+                      "moves an issue out of the epic", detail)
+        self.assertNotIn("take it out of the epic", detail)
         f.issues[3]["state"] = "closed"; f.pulls[12]["body"] = "Closes #3 and closes #2"; f.issues[2]["state"] = "open"
         self.assertIn("#2 is open, and #12 closes it", self.res()["L-ISSUES-CLOSED"].detail)
 

@@ -20,7 +20,9 @@ Load `ponytail:ponytail-audit` with your Skill tool. If your Skill tool does not
 
 ## 2. Audit
 
-- Audit exactly the commit you were given. In the clone: `git fetch origin release/vX.Y.Z`, then check it out where it changes nothing of the clone's own branch: `git worktree add --detach <a new directory outside the clone> <SHA>`. Audit that directory, and remove it with `git worktree remove` when you are done.
+If the clone is shallow (`git rev-parse --is-shallow-repository` prints `true`), first run `git fetch --unshallow --tags origin`: the diff below and the vulnerability test need the history.
+
+- Audit exactly the commit you were given. In the clone: `git fetch origin release/vX.Y.Z main`, then check it out where it changes nothing of the clone's own branch: `git worktree add --detach <a new directory outside the clone> <SHA>`. Audit that directory, and remove it with `git worktree remove` when you are done.
 - Run `ponytail-audit` on the repository at that commit.
 - **Where `DESIGN.md` stands at the repository's root in that commit,** also load the `impeccable` skill of the `impeccable` plugin (a Skill tool may list it as `impeccable:impeccable`) and run its `critique` and its `audit` on every surface the release changed: each page or screen that a file in `git diff --name-only origin/main...<SHA>` draws, at the sizes it ships in. If your Skill tool does not offer it, or it will not load, stop as in section 1, answering only "`impeccable` could not be loaded: <what happened>". Where `DESIGN.md` is not there, run no Impeccable command. Inside a subagent, `critique` may run in its single-context mode, which it labels as degraded; if it did, say so in your comment (section 5).
 - Read the numbered invariants in `AGENTS.md` and the security invariants in `SECURITY.md`. Try to break each one, as an attacker or a careless caller would. Each way you find is a finding.
@@ -56,8 +58,6 @@ For every finding, answer: is it a vulnerability in a published version? It is w
 
 - **a vulnerability:** it lets someone break one of the security invariants in `SECURITY.md`, or it is a security hole of another kind; and
 - **in a published version:** a tagged release contains the flawed code (`git tag --contains <the commit that introduced it>`, or check the code at each release tag).
-
-If the clone is shallow (`git rev-parse --is-shallow-repository` prints `true`), first fetch what the test needs: `git fetch --unshallow --tags origin`.
 
 If you are unsure whether a finding is a vulnerability, treat it as one: a public issue cannot be taken back.
 
