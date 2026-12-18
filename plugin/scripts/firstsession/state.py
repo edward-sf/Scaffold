@@ -61,7 +61,9 @@ def _write(path: Path, data: Any) -> None:
 
 def load_repo(p: Paths) -> RepoIdentity:
     if not p.repo.is_file():
-        raise NotInitialised("not initialised; run: scaffold-first-session init")
+        raise NotInitialised("no first session is under way in this checkout: scaffold/session/ is not here. "
+                             "If the session has finished, there is nothing left to check. "
+                             "To start one in a new project, run: scaffold-first-session init")
     return RepoIdentity(**_read(p.repo))
 
 

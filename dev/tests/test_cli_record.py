@@ -63,6 +63,13 @@ class Record(unittest.TestCase):
     def test_uninitialised(self):
         self.p.repo.unlink(); self.assertEqual(main(["record", "pr", "6"], paths=self.p), 2)
 
+    def test_without_a_session_the_message_does_not_invite_a_new_start(self):
+        self.p.repo.unlink()
+        self.assertEqual(main(["check"], paths=self.p), 2)
+        self.assertIn("first-session: no first session is under way in this checkout: scaffold/session/ is not here. "
+                      "If the session has finished, there is nothing left to check. "
+                      "To start one in a new project, run: scaffold-first-session init", self.err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

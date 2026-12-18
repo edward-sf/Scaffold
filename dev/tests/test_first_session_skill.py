@@ -97,6 +97,17 @@ class FirstSessionSkill(unittest.TestCase):
                        "uncommitted changes", "Replaced:"]:
             self.assertIn(phrase, stage_0, phrase)
 
+    def test_stage_0_prints_replaced_only_for_a_file_that_was_there_with_other_text(self):
+        stage_0 = " ".join(self.cards()["Stage 0: Start"].split())
+        self.assertIn("for each of them that was already there with other text prints `Replaced:`", stage_0)
+
+    def test_the_baseline_rule_says_the_pull_request_conventions_workflow_is_not_a_baseline_file(self):
+        rule = next(" ".join(l.split()) for l in self.skill.splitlines()
+                    if l.startswith("- **Change no baseline file that was already on `main`.**"))
+        self.assertIn("The pull request conventions workflow, `.github/workflows/pr-conventions.yml`, is not a baseline "
+                      "file: `render` writes the plugin's copy of it at Stage 4, and until then `F-PR-CONVENTIONS` fails "
+                      "on any other copy, which is expected.", rule)
+
     def test_the_brief_has_no_marker_and_an_existing_licence_is_put_to_the_owner(self):
         stage_1 = " ".join(self.cards()["Stage 1: Brief"].split())
         self.assertNotIn("template-readme", stage_1)

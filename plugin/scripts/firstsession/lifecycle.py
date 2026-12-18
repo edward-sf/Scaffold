@@ -132,11 +132,11 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
 
 
 def install_skeletons(paths: Paths) -> list[str]:
-    """Write the three skeletons into the project, replacing what is there; the paths that were already there."""
+    """Write the three skeletons into the project, replacing what is there; the paths that were there with other text."""
     replaced = []
     for path, template in SKELETONS.items():
         target = paths.root / path
-        if target.exists():
+        if target.exists() and target.read_bytes() != (paths.templates / template).read_bytes():
             replaced.append(path)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(paths.templates / template, target)

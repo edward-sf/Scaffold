@@ -78,6 +78,13 @@ class Init(unittest.TestCase):
         self.assertIn("Installed: AGENTS.md, CLAUDE.md, .github/copilot-instructions.md", self.out())
         self.assertNotIn("Replaced: .github/copilot-instructions.md", self.out())
 
+    def test_a_file_whose_text_is_the_same_is_installed_without_a_replaced_line(self):
+        self.assertEqual((self.p.root / "CLAUDE.md").read_text(), (self.p.templates / "project/CLAUDE.md").read_text())
+        self.assertEqual(self.init(), 0)
+        self.assertIn("Installed: AGENTS.md, CLAUDE.md, .github/copilot-instructions.md", self.out())
+        self.assertNotIn("Replaced: CLAUDE.md", self.out())
+        self.assertIn("Replaced: AGENTS.md (the earlier text is on main)", self.out())
+
     def test_the_banner_is_the_one_the_brief_gives(self):
         self.init()
         agents = (self.p.root / "AGENTS.md").read_text()
