@@ -116,6 +116,9 @@ class PluginLayout(unittest.TestCase):
         self.assertIn("**No draft release ahead of the GitHub Release's approval.**", flat)
         self.assertRegex(skill, r"(?m)^## A release candidate$")
         self.assertIn("A release candidate merges nothing, closes nothing and publishes no advisory.", flat)
+        self.assertIn("the record's audit table ends with a row whose Clean is `yes` and whose Commit is the pull request's `head.sha`", flat,
+                      "the merged head is the audited commit")
+        self.assertIn("(no tag, no advisory, no GitHub Release)", flat, "rule 3 covers every step")
         commands = (release / "commands.md").read_text()
         self.assertIn("`git ls-remote --tags origin refs/tags/vX.Y.Z`", commands, "the exact name, not a glob")
         self.assertNotIn("'refs/tags/vX.Y.Z*'", commands, "a glob that also matches release candidates")

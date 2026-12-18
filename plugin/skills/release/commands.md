@@ -1,6 +1,6 @@
 # Commands for each step after the merge
 
-Every GitHub step is `gh api` on a REST endpoint, or plain `git` for the tag. Run them from the repository's root, after `git fetch origin --tags`. `OWNER/NAME` is the repository on GitHub, `<n>` a pull request's or an issue's number, `vX.Y.Z` the version, and `<file>` a file you wrote outside the clone.
+Every GitHub step is `gh api` on a REST endpoint, or plain `git` for the tag. Run them from the repository's root, after `git fetch origin --tags`. `OWNER/NAME` is the repository on GitHub, `<n>` a pull request's or an issue's number, `vX.Y.Z` the version, `<file>` a file you wrote outside the clone, and `<directory>` a directory outside the clone that does not exist yet.
 
 Where GitHub refuses a step, do not look for another way round: no other token, no other login, no other endpoint, no web page. Give the owner the exact command from this file, with every value filled in, and go on to nothing that depends on it.
 
@@ -56,9 +56,10 @@ Only once the tag is on GitHub on the right commit (above). If it is not, GitHub
 
 The same commands as the leg's, for another open release branch, `release/vA.B.C`.
 
+- **If the clone is shallow** (`git rev-parse --is-shallow-repository` prints `true`), first run `git fetch --unshallow --tags origin`: the steps below need the history.
 - **The open release branches:** `gh api repos/OWNER/NAME/git/matching-refs/heads/release/ --jq '.[].ref'`.
 - **The commits it would bring in:** `git fetch origin`, then `git log --oneline origin/release/vA.B.C..origin/main`.
-- **Cut the branch from the head of the release branch, in a worktree outside the clone:** `git worktree add -B chore/sync-main-vA.B.C <directory> origin/release/vA.B.C`.
+- **Cut the branch from the head of the release branch, in a worktree outside the clone:** `git worktree add -B chore/sync-main-vA.B.C <directory> origin/release/vA.B.C` (`-B`, because an earlier sync leaves a local branch of that name).
 - **Merge `main` into it:** `git -C <directory> merge --no-edit origin/main`. If it stops on a conflict, list the files with `git -C <directory> diff --name-only --diff-filter=U`, run `git -C <directory> merge --abort`, remove the worktree, and pause with that list. Do not resolve the conflict.
 - **Push it:** `git -C <directory> push -u origin chore/sync-main-vA.B.C`, then `git worktree remove <directory>`.
 - **Open its pull request:** `gh api --method POST repos/OWNER/NAME/pulls -f title="chore(devops): bring main into release/vA.B.C" -f head=chore/sync-main-vA.B.C -f base=release/vA.B.C -F body=@<file>`, with a body that says it brings `main` in and names no issue.
