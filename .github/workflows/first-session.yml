@@ -46,4 +46,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Run the tool's tests
-        run: scaffold/dev/run-tests
+        run: dev/run-tests

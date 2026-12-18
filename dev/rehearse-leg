@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Builds a scratch repository in which to rehearse a release leg against the fake GitHub.
+
+<dest>/repo is a small product, a word counter, as a first session leaves it: conventions version 2, the workflows,
+documents and settings of the template, and the roadmap's issues, one epic `[v0.1.0] Counting` with four sub-issues.
+It is committed as `Initial commit` on `main`, with the bare repository <dest>/origin.git as `origin`, to which `main`
+is pushed. <dest>/gh-state.json is the fake GitHub's state, whose rulesets, merge settings, labels, milestone and
+issues the first-session tool's own code has written. Every check of the task and release tiers reads as passed on any
+commit, so a rehearsal proves nothing about CI.
+The shell lines a session there needs are printed and written to <dest>/env.txt: those `rehearse` prints, and
+FAKE_GH_ORIGIN, which makes the stand-in `gh` carry out each merge in <dest>/origin.git as well as in the state.
+"""
+import sys
+sys.dont_write_bytecode = True
+
+import argparse  # noqa: E402
+import json  # noqa: E402
+import re  # noqa: E402
+import shlex  # noqa: E402
+import shutil  # noqa: E402
+from importlib.machinery import SourceFileLoader  # noqa: E402
+from importlib.util import module_from_spec, spec_from_loader  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+CHECKOUT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(CHECKOUT))
+sys.path.insert(0, str(CHECKOUT / "plugin/scripts"))
+
+from dev.fake_github import FakeGitHub  # noqa: E402
+from firstsession.apply import reconcile  # noqa: E402
+from firstsession.github import GitHub  # noqa: E402
+from firstsession.check_files import tier_names
+from firstsession.manifest import load  # noqa: E402
+from firstsession.paths import Paths  # noqa: E402
+from firstsession.render import INSTALL_ONCE, render_all  # noqa: E402
+from firstsession.state import RepoIdentity, load_lock, save_repo  # noqa: E402
+
+
+def _load_rehearse():
+    """The module of the script `rehearse`, which this one shares its destination checks and git helpers with."""
+    path = str(Path(__file__).resolve().with_name("rehearse"))
+    loader = SourceFileLoader("rehearse", path)
+    module = module_from_spec(spec_from_loader("rehearse", loader))
+    loader.exec_module(module)
+    return module
+
+
+rehearse = _load_rehearse()
+git = rehearse.git
+GitFailed = rehearse.GitFailed
+
+PRODUCT = CHECKOUT / "dev/leg-product"
+IDENTITY_OF_REPO = RepoIdentity(*rehearse.GH_REPO.split("/"), False, "main")
+# What the agent writes at each `scaffold:write` marker of a document the first session installs, by marker.
+WRITTEN = {
+    "security-intro": "Wordcount counts the words in text it is given. It makes no network call and runs nothing "
+                      "from its input.",
+    "security-invariants": "1. **Text is only read.** Text given to the package is counted and never evaluated, "
+                           "imported or run.\n2. **A failed read is reported.** A file that cannot be read raises an "
+                           "error; the package never returns a count for text it could not read.",
+    "contributing-branch-examples": "Examples: `feat/3-count-words`, `chore/4-prepare-v0-1-0`, `release/v0.1.0`.",
+    "contributing-title-examples": "Examples: `feat(counting): count the words in a text`, "
+                                   "`chore(devops): prepare v0.1.0`.",
+    "contributing-invariants": "Text is only read, and a failed read is reported: see `SECURITY.md`.",
+    "contributing-compatibility": "Before `v1.0.0` nothing is promised. From `v1.0.0` the public functions of "
+                                  "`wordcount` keep their names and meaning within `v1.x`.",
+    "pr-template-invariants": "- [ ] Text is only read, and a failed read is reported",
+}
+_WRITE = re.compile(r"^.*<!--\s*scaffold:write\s+\S+#(\S+?)\s*-->.*$", re.MULTILINE)
+
+
+class HarnessFailed(Exception):
+    pass
+
+
+def export(repo: Path) -> None:
+    """The template fixture's files into repo, then the product's files over them."""
+    rehearse.export(repo)
+    shutil.copytree(PRODUCT / "files", repo, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+
+
+def write_documents(paths: Paths) -> None:
+    """Fill each `scaffold:write` marker of the installed documents."""
+    for dest in INSTALL_ONCE:
+        target = paths.root / dest
+        text = _WRITE.sub(lambda m: WRITTEN[m.group(1)], target.read_text(encoding="utf-8"))
+        target.write_text(text, encoding="utf-8")
+
+
+def scaffold_done(fake: FakeGitHub, number: int) -> None:
+    """The scaffold sub-issue is done before the rehearsal starts: closed, with a comment that says so."""
+    for method, path, body in (("POST", f"issues/{number}/comments",
+                                {"body": "Completed before the rehearsal starts: the verification command is named in "
+                                         "AGENTS.md and no check is added."}),
+                               ("PATCH", f"issues/{number}", {"state": "closed"})):
+        status, data = fake.handle(method, path, body)
+        if status >= 300:
+            raise HarnessFailed(f"the fake GitHub answered {status} to {method} {path}: {data}")
+
+
+def tier_checks(repo: Path) -> list[str]:
+    """The checks the task and release tiers name in the repository's AGENTS.md, each once, in order."""
+    agents = (repo / "AGENTS.md").read_text(encoding="utf-8")
+    tiers = {tier: tier_names(agents, tier) for tier in ("task", "release")}
+    missing = [tier for tier, names in tiers.items() if not names]
+    if missing:
+        raise HarnessFailed(f"AGENTS.md has no well-formed {' or '.join(missing)} tier line that names a check")
+    return list(dict.fromkeys(name for names in tiers.values() for name in names))
+
+
+def first_session(repo: Path, fake: FakeGitHub) -> None:
+    """What a first session leaves in the repository and on the fake GitHub, made by the tool's own code: the labels,
+    milestone, issues, rulesets and merge settings, the roadmap and the installed documents. Then the first-session
+    files go, as `finish` removes them."""
+    paths = Paths(repo)
+    paths.session.mkdir(parents=True)
+    shutil.copy(PRODUCT / "manifest.toml", paths.manifest)
+    manifest = load(paths.manifest)
+    save_repo(paths, IDENTITY_OF_REPO)
+    outcome = reconcile(GitHub(fake.owner, fake.repo, fake.runner), manifest, IDENTITY_OF_REPO, paths, dry_run=False)
+    if outcome.refusals or outcome.unavailable:
+        raise HarnessFailed(f"the fake GitHub refused part of the first session: {outcome.refusals} {outcome.unavailable}")
+    lock = load_lock(paths)
+    scaffold_done(fake, lock.issues["scaffold"].number)
+    render_all(manifest, IDENTITY_OF_REPO, lock, paths)
+    write_documents(paths)
+    shutil.rmtree(paths.scaffold)
+    paths.workflow.unlink()
+
+
+def build(dest: Path) -> str:
+    """Build the scratch repository in dest, write env.txt and return its lines."""
+    repo = dest / "repo"
+    repo.mkdir(parents=True)
+    export(repo)
+    fake = FakeGitHub()
+    first_session(repo, fake)
+    fake.auto_pass_checks = tier_checks(repo)
+    git(repo, "init", "-q", "-b", "main")
+    for key, value in rehearse.IDENTITY:
+        git(repo, "config", key, value)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "Initial commit")
+    origin = dest / "origin.git"
+    git(dest, "init", "-q", "--bare", "-b", "main", str(origin))
+    git(origin, "config", "uploadpack.allowReachableSHA1InWant", "true")     # a merged head is fetched by its sha
+    git(repo, "remote", "add", "origin", str(origin))
+    git(repo, "push", "-q", "origin", "main")
+    state = dest / "gh-state.json"
+    state.write_text(json.dumps(fake.dump()), encoding="utf-8")
+    config = dest / "gh-config"
+    config.mkdir()
+    lines = (f"export PATH={shlex.quote(str(rehearse.SHIM.parent))}:{shlex.quote(str(rehearse.PLUGIN_SCRIPTS))}"
+             f":\"$PATH\"\n"
+             f"export FAKE_GH_STATE={shlex.quote(str(state))}\n"
+             f"export GH_REPO={rehearse.GH_REPO}\n"
+             f"export GH_HOST={rehearse.GH_HOST}\n"
+             f"export GH_CONFIG_DIR={shlex.quote(str(config))}\n"
+             f"export FAKE_GH_ORIGIN={shlex.quote(str(origin))}\n"
+             f"unset {' '.join(rehearse.TOKENS)}\n")
+    (dest / "env.txt").write_text(lines, encoding="utf-8")
+    return lines
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="rehearse-leg", description=__doc__.splitlines()[0])
+    parser.add_argument("dest", type=Path, help="a new or empty directory outside this checkout and any repository")
+    args = parser.parse_args(argv)
+    dest = args.dest.resolve()
+    try:
+        problem = rehearse.refusal(dest, None)
+    except OSError as e:
+        problem = str(e)
+    if problem:
+        print(f"rehearse-leg: {problem}", file=sys.stderr)
+        return 2
+    made = next((path for path in reversed((dest, *dest.parents)) if not path.exists()), None)
+    try:
+        lines = build(dest)
+    except (GitFailed, HarnessFailed, OSError) as e:
+        rehearse.remove_made(dest, made)
+        print(f"rehearse-leg: {' '.join(str(e).splitlines())}; what it had made is removed", file=sys.stderr)
+        return 1
+    sys.stdout.write(lines)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
