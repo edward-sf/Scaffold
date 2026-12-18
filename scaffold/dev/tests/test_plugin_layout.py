@@ -59,7 +59,7 @@ class PluginLayout(unittest.TestCase):
 
     def test_readme_says_what_the_script_offers_and_what_is_still_to_come(self):
         text = " ".join((ROOT / "plugin/README.md").read_text().split())
-        self.assertIn("`scaffold-check conventions` is available", text)
+        self.assertIn("`scaffold-check` has two subcommands. `scaffold-check conventions` reads the repository and GitHub", text)
         self.assertIn("`scaffold-check leg --release vX.Y.Z` reports whether a release leg is ready", text)
         for id in ("L-RELEASE-PR", "L-TASK-METADATA", "L-TASK-REVIEWS", "L-ISSUES-CLOSED", "L-ISSUE-METADATA",
                    "L-AUDIT", "L-RELEASE-TIER"):

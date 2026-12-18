@@ -2,7 +2,7 @@
 """Builds a scratch repository in which to rehearse a release leg against the fake GitHub.
 
 <dest>/repo is a small product, a word counter, as a first session leaves it: conventions version 2, the workflows,
-documents and settings of the template, and the roadmap's issues, one epic `[v0.1.0] Counting` with three sub-issues.
+documents and settings of the template, and the roadmap's issues, one epic `[v0.1.0] Counting` with four sub-issues.
 It is committed as `Initial commit` on `main`, with the bare repository <dest>/origin.git as `origin`, to which `main`
 is pushed. <dest>/gh-state.json is the fake GitHub's state, whose rulesets, merge settings, labels, milestone and
 issues the first-session tool's own code has written. Every check of the task and release tiers reads as passed on any

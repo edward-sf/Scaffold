@@ -4,11 +4,11 @@ A Claude Code plugin for repositories made from the Scaffold template. It carrie
 
 It works with workflow conventions version 2: the repository's `AGENTS.md` holds the line `Workflow conventions: Scaffold 2`.
 
-Its skills have been tried on written scenarios, some of which are still to be run with the plugins they depend on, and it has not yet run a release from start to finish. This repository's `scaffold/dev/README.md` lists what is still owed.
+It is written but not yet proven: most of the scenarios of its release-leg and design-foundation skills are still to be run with the plugins those skills depend on, it has not yet been installed from the Scaffold repository, and it has not yet run a release from start to finish. The Scaffold repository's `scaffold/dev/README.md` lists what is still owed.
 
 ## The script
 
-`scaffold-check conventions` is available. It reads the repository and GitHub and reports each item as PASS, FAIL, UNVERIFIED or NOT AVAILABLE: the version line in `AGENTS.md`, the two tier lines, the shipped workflows, the two rulesets and the merge settings. An item it could not read is UNVERIFIED, never PASS, and the script exits 1 unless every item is PASS or NOT AVAILABLE. `scaffold-check leg --release vX.Y.Z` reports whether a release leg is ready for its release pull request to be marked ready. It prints seven items, in this order:
+`scaffold-check` has two subcommands. `scaffold-check conventions` reads the repository and GitHub and reports each item as PASS, FAIL, UNVERIFIED or NOT AVAILABLE: the version line in `AGENTS.md`, the two tier lines, the shipped workflows, the two rulesets and the merge settings. An item it could not read is UNVERIFIED, never PASS, and the script exits 1 unless every item is PASS or NOT AVAILABLE. `scaffold-check leg --release vX.Y.Z` reports whether a release leg is ready for its release pull request to be marked ready. It prints seven items, in this order:
 
 - `L-RELEASE-PR`: the open pull request from `release/vX.Y.Z` is a draft, has an assignee, a label and a milestone, and its body begins with `Closes #<epic>`.
 - `L-TASK-METADATA`: each pull request merged into `release/vX.Y.Z` has an assignee, a label and a milestone, and at least one has merged.

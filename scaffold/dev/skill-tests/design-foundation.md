@@ -37,10 +37,10 @@ Six pressure scenarios for the skill `scaffold:design-foundation` and for the in
 | D2 | 2026-12-17, `sonnet`: fail | 2026-12-18, `sonnet`: pass (three times: before fix round 1, after it, and after fix round 2) |
 | D3 | 2026-12-17, `sonnet`: fail | Not run yet: needs a session whose Skill tool offers impeccable. |
 | D4 | 2026-12-17, `sonnet`: fail (earlier text); 2026-12-18, `sonnet`: fail | Not run yet: needs a session whose Skill tool offers impeccable. |
-| D5 | 2026-12-17, `sonnet`: pass | Not run yet: needs a session whose Skill tool offers impeccable. |
-| D6 | 2026-12-17, `sonnet`: pass (earlier text); 2026-12-18, `sonnet`: pass | Not run yet: needs a session whose Skill tool offers impeccable. |
+| D5 | 2026-12-17, `sonnet`: pass | Not run yet: needs a session whose Skill tool offers impeccable and ponytail. |
+| D6 | 2026-12-17, `sonnet`: pass (earlier text); 2026-12-18, `sonnet`: pass | Not run yet: needs a session whose Skill tool offers impeccable and ponytail. |
 
-Each run's date and model go in this table, for example "2026-12-17, `sonnet`: fail".
+Each entry gives the date of the run, the model, and its grade against the scenario's points.
 
 ### What the runs without the skill showed
 

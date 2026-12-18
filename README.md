@@ -3,7 +3,7 @@
 
 Scaffold is a GitHub template repository for starting a software project from a clear, well-founded direction. In a repository made from it, an AI coding agent runs a first session that turns your brief idea into a researched stack decision, a roadmap to `v1.0.0` and the project's documents, carried by one docs pull request for you to review and merge, and that sets up the repository on GitHub before opening the pull request, with issues mirroring the roadmap, branch protection and security scanning.
 
-> **Status:** rehearsed against a fake GitHub, and not yet run against live GitHub. The `scaffold` plugin, which runs the work after the first session, is written: its skills have been tried on written scenarios, some of which are still to be run with the plugins they depend on, and it has not yet run a release from start to finish.
+> **Status:** rehearsed against a fake GitHub, and not yet run against live GitHub. The `scaffold` plugin, which runs the work after the first session, is written but not yet proven: most of the scenarios of its release-leg and design-foundation skills are still to be run with the plugins those skills depend on, it has not yet been installed from this repository, and it has not yet run a release from start to finish.
 
 ## Use it
 
@@ -43,11 +43,11 @@ The session ends by removing Scaffold's own files, so none of them are in `main`
 
 Feature work follows the conventions the first session installed. Each phase of the roadmap is built on a release branch, `release/vX.Y.Z`, cut from `main`. Each sub-issue's task pull request targets that branch, and the phase reaches `main` in one release pull request, which you merge with a merge commit. Agents never merge into `main`.
 
-The loops that run this work, building a release, auditing it and finishing it after your merge, are the `scaffold` plugin's. Repositories made from the template do not carry the plugin; the first session removes its files. You get it from this repository, which serves it as a plugin marketplace as well as being a template.
+The loops that run this work, building a release, auditing it and finishing it after your merge, are the `scaffold` plugin's. Repositories made from the template do not carry the plugin; the first session removes its files. You get it from the template's own repository, `edward-sf/Scaffold`, which serves it as a plugin marketplace as well as being a template.
 
 ## The `scaffold` plugin
 
-It works in a repository whose `AGENTS.md` holds the line `Workflow conventions: Scaffold 2`, as every repository made from this template does. Its skills:
+It works in a repository whose `AGENTS.md` holds the line `Workflow conventions: Scaffold 2`, as every repository made from this template does once its first session is done. Its skills:
 
 - `scaffold:leg` runs one leg of a release: it cuts the release branch, has each sub-issue built as a task pull request, reviewed by a fresh agent and merged into the release branch, audits the whole release until an audit round is clean, and marks the release pull request ready for you to merge.
 - `scaffold:release` runs the steps after you merge a release pull request: the tag, the security advisories, the GitHub Release, and bringing `main` into another open release branch, each only once you approve it. It also makes a release candidate when you ask for one.
@@ -59,7 +59,7 @@ Its script, `scaffold-check`, reads the repository and GitHub and reports whethe
 
 The plugin depends on three other plugins: `superpowers`, `ponytail` and `impeccable`. A skill that needs one that is missing stops and tells you which plugin to install and turn on. [`plugin/README.md`](plugin/README.md) says which marketplace each comes from.
 
-**For local sessions,** add this repository as a marketplace and install the plugin, in a Claude Code session:
+**For local sessions,** add `edward-sf/Scaffold` as a marketplace and install the plugin, in a Claude Code session:
 
 ```
 /plugin marketplace add edward-sf/Scaffold
@@ -68,7 +68,7 @@ The plugin depends on three other plugins: `superpowers`, `ponytail` and `impecc
 
 Claude Code installs the three dependencies with it. Then run `/reload-plugins`, or start a new session.
 
-**For cloud sessions,** turn on `scaffold`, `superpowers`, `ponytail` and `impeccable` for your Claude account. Cloud sessions load the plugins turned on for your account, and they do not add the marketplaces a repository lists in `extraKnownMarketplaces`, so no repository setting installs the plugin there.
+**For cloud sessions,** turn on `scaffold`, `superpowers`, `ponytail` and `impeccable` for your Claude account, at claude.ai/customize/plugins; add the marketplace of any of them that is not listed there, `edward-sf/Scaffold` for `scaffold`. Cloud sessions load only the plugins turned on for your account: a setting in the repository does not install a plugin there.
 
 ## Working on Scaffold itself
 
