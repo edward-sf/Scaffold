@@ -2,9 +2,9 @@
 """A stand-in for `gh` that answers `gh api` from a FakeGitHub saved in $FAKE_GH_STATE.
 
 It takes the tool's calls and the `gh api [options] <path>` an agent types by hand, with -X/--method,
--f/--raw-field, -F/--field, --input, -i/--include and -H/--header (accepted and ignored). As in gh, the method is GET,
-or POST when a field or an input is given; fields make up a JSON body, except that they go to the query string of a
-GET or of a request whose body is an input. A field named key[subkey]... nests objects in the body, as in gh.
+-f/--raw-field, -F/--field, --input, -i/--include, -q/--jq (which needs the program jq) and -H/--header (accepted and
+ignored). As in gh, the method is GET, or POST when a field or an input is given; fields make up a JSON body, except
+that they go to the query string of a GET or of a request whose body is an input. A field named key[subkey]... nests objects in the body, as in gh.
 A field named key[], given more than once, makes the list key; that works only at the top level of the body.
 The path is under repos/, with or without a leading slash, and may name the repository as {owner}/{repo}. The one
 other command is `gh pr ready <number> [--undo]`, which clears the draft flag of an open pull request, or sets it with
@@ -18,6 +18,8 @@ sys.dont_write_bytecode = True
 import json  # noqa: E402
 import os  # noqa: E402
 import re  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
 from dataclasses import dataclass, field  # noqa: E402
 from pathlib import Path  # noqa: E402
 from urllib.parse import urlencode  # noqa: E402
@@ -29,7 +31,8 @@ from firstsession.github import GhError  # noqa: E402
 
 # Every option taken, by each of its names, as its long name; -i/--include is the only one without a value.
 WITH_VALUE = {"-X": "--method", "--method": "--method", "-f": "--raw-field", "--raw-field": "--raw-field",
-              "-F": "--field", "--field": "--field", "--input": "--input", "-H": "--header", "--header": "--header"}
+              "-F": "--field", "--field": "--field", "--input": "--input", "-H": "--header", "--header": "--header",
+              "--jq": "--jq", "-q": "--jq"}
 INCLUDE = ("-i", "--include")
 _INTEGER = re.compile(r"[+-]?[0-9]+")
 _NESTED = re.compile(r"([^\[\]]+)((?:\[[^\[\]]+\])+)")      # key[subkey]..., each name non-empty
@@ -51,6 +54,7 @@ class Call:
     fields: list[tuple[str, str, bool]] = field(default_factory=list)   # (key, value, typed: given with -F)
     input: str | None = None
     include: bool = False
+    jq: str | None = None
 
 
 def parse(args: list[str]) -> Call:
@@ -81,6 +85,10 @@ def parse(args: list[str]) -> Call:
             call.method = value.upper()
         elif option == "--input":
             call.input = value
+        elif option == "--jq":
+            if shutil.which("jq") is None:
+                raise Refused("--jq needs jq on the PATH, and there is none")
+            call.jq = value
         elif option in ("--raw-field", "--field"):
             key, eq, item = value.partition("=")
             if not eq:
@@ -226,7 +234,16 @@ def main(args: list[str]) -> int:
     except GhError as e:
         code, out, err = 1, "", str(e)
     state.write_text(json.dumps(fake.dump()), encoding="utf-8")
-    sys.stdout.write(out if call.include else out.partition("\n\n")[2])
+    text = out if call.include else out.partition("\n\n")[2]
+    if call.jq is not None and code == 0:
+        # As gh does: the expression is applied to the answer's body, strings are printed bare and the rest as JSON.
+        done = subprocess.run(["jq", "-r", "-c", call.jq], input=out.partition("\n\n")[2] or "null",
+                              capture_output=True, text=True)
+        if done.returncode != 0:
+            print(f"fake gh: jq failed: {' '.join(done.stderr.split())}", file=sys.stderr)
+            return 1
+        text = done.stdout
+    sys.stdout.write(text)
     if err:
         print(err, file=sys.stderr)
     return code

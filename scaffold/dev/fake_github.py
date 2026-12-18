@@ -27,12 +27,15 @@ MERGE_FIELDS = ("allow_squash_merge", "allow_merge_commit", "allow_rebase_merge"
                 "delete_branch_on_merge", "squash_merge_commit_title", "squash_merge_commit_message",
                 "merge_commit_title", "merge_commit_message")
 SECURITY_FIELDS = ("secret_scanning", "secret_scanning_push_protection", "dependabot_security_updates")
-INT_KEYED = ("issues", "milestones", "sub_issues", "rulesets", "pulls", "reviews", "comments")
+INT_KEYED = ("issues", "milestones", "sub_issues", "rulesets", "pulls", "reviews", "comments", "releases")
 MERGE_METHODS = ("merge", "squash", "rebase")
 # Review events and the state GitHub gives each. No event leaves a review pending, which has not been submitted.
 REVIEW_STATES = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", "COMMENT": "COMMENTED"}
 GIT_IDENTITY = {"GIT_AUTHOR_NAME": "GitHub", "GIT_AUTHOR_EMAIL": "noreply@github.com",
                 "GIT_COMMITTER_NAME": "GitHub", "GIT_COMMITTER_EMAIL": "noreply@github.com"}
+NO_ADVISORIES = (404, {"message": "Not Found: the fake GitHub does not serve security advisories; a rehearsal "
+                                  "plants no vulnerability in a published version"})
+NO_WORKFLOW_RUNS = (404, {"message": "Not Found: the fake GitHub has no workflow runs, so none can be run again"})
 NOT_MERGEABLE = (405, {"message": "Pull Request is not mergeable"})
 # GitHub's closing keywords, as its documentation lists them, then `#n` or `owner/repo#n`.
 _CLOSING = re.compile(r"(?<![\w-])(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?\s+(?:([\w.-]+/[\w.-]+))?#([0-9]+)\b",
@@ -104,6 +107,7 @@ class FakeGitHub:
         self.merges: list[tuple[int, str, str]] = []        # (number, base_ref, merge_method), one per API merge
         self.reviews: dict[int, list[dict]] = {}            # pull request number -> its reviews, oldest first
         self.comments: dict[int, list[dict]] = {}           # issue or pull request number -> its comments
+        self.releases: dict[int, dict] = {}                 # release id -> the release
         self.check_runs: dict[str, list[dict]] = {}         # commit sha -> its check runs, oldest first
         self.refs: dict[str, str] = {}            # "refs/heads/<branch>" -> sha, only those made through the API
         # Names of checks that every commit has passed, unless it has a run of its own by that name. Empty: none does.
@@ -149,6 +153,7 @@ class FakeGitHub:
             "body": body,
             "state": "closed" if merged else state,
             "draft": draft,
+            "merged": merged,
             "merged_at": MERGED_AT if merged else None,
             "merge_commit_sha": None,
             "head": {"ref": head_ref, "sha": sha},
@@ -231,6 +236,19 @@ class FakeGitHub:
     def _route(self, method: str, parts: list[str], query: dict, body: dict) -> tuple[int, Any]:
         if parts[:2] == ["git", "refs"]:
             return self._git_ref(method, parts[2:], body)
+        if method == "GET" and parts[:2] == ["git", "ref"] and len(parts) > 2:
+            return self._get_ref("/".join(parts[2:]))
+        if method == "GET" and parts[:2] == ["git", "matching-refs"] and len(parts) > 2:
+            return self._matching_refs("/".join(parts[2:]))
+        if parts[:1] == ["security-advisories"]:
+            return (200, []) if method == "GET" and len(parts) == 1 else NO_ADVISORIES
+        if parts[:2] == ["actions", "runs"]:
+            return (200, {"total_count": 0, "workflow_runs": []}) if method == "GET" and len(parts) == 2 \
+                else NO_WORKFLOW_RUNS
+        if method == "GET" and parts[:1] == ["compare"] and len(parts) > 1:
+            return self._compare("/".join(parts[1:]))
+        if parts[:1] == ["releases"]:
+            return self._releases(method, parts[1:], body)
         route = (method, len(parts), parts[0] if parts else "")
         tail = parts[1:]
         handlers = {
@@ -268,6 +286,7 @@ class FakeGitHub:
             ("GET", 3, "pulls"): lambda: self._pull_reviews(tail, "GET", body, query),
             ("POST", 3, "pulls"): lambda: self._pull_reviews(tail, "POST", body, query),
             ("GET", 3, "commits"): lambda: self._get_check_runs(tail, query),
+            ("GET", 2, "commits"): lambda: self._get_commit(tail[0]),
         }
         handler = handlers.get(route)
         return handler() if handler else NOT_FOUND
@@ -363,10 +382,13 @@ class FakeGitHub:
     def _get_issues(self, query: dict) -> tuple[int, Any]:
         state = query.get("state", "open")
         wanted = query.get("milestone")
+        labels = [name for name in query.get("labels", "").split(",") if name]
         found = []
         for n in sorted(set(self.issues) | set(self.pulls)):
             issue = self._issue_or_pull(n)
             if state != "all" and issue["state"] != state:
+                continue
+            if any(name not in {label["name"] for label in issue["labels"]} for name in labels):
                 continue
             number = issue["milestone"]["number"] if issue["milestone"] else None
             if wanted == "none" and number is not None:
@@ -528,6 +550,8 @@ class FakeGitHub:
                     {"resource": "PullRequest", "code": "custom", "message": f"No commits between {base} and {ref}"}]}
         number = max(set(self.issues) | set(self.pulls), default=0) + 1
         self.add_pull(number, title, ref, base_ref=base, body=body.get("body"), draft=draft, sha=sha)
+        if self.origin is not None:
+            self._origin("update-ref", f"refs/pull/{number}/head", sha)
         return 201, self.pulls[number]
 
     def _patch_pull(self, n: str, body: dict) -> tuple[int, Any]:
@@ -570,7 +594,7 @@ class FakeGitHub:
             if sha is None:
                 return 405, {"message": refused}
             pull["merge_commit_sha"] = sha
-        pull["state"], pull["merged_at"] = "closed", MERGED_AT
+        pull["state"], pull["merged"], pull["merged_at"] = "closed", True, MERGED_AT
         if pull["base"]["ref"] == self.repo_settings["default_branch"]:
             self._close_named_issues(pull.get("body") or "")
         self.merges.append((pull["number"], pull["base"]["ref"], method))
@@ -600,9 +624,13 @@ class FakeGitHub:
             return INVALID
         if event in ("COMMENT", "REQUEST_CHANGES") and not body.get("body"):
             return INVALID
+        commit = body.get("commit_id") or self.pulls[number]["head"]["sha"]
+        if not (isinstance(commit, str) and _SHA.fullmatch(commit)) or (
+                self.origin is not None and self._origin("cat-file", "-e", f"{commit}^{{commit}}").returncode != 0):
+            return INVALID
         review = {"id": 1 + sum(len(r) for r in self.reviews.values()), "user": {"login": self.owner},
                   "body": body.get("body", ""), "state": REVIEW_STATES.get(event, "PENDING"),
-                  "commit_id": body.get("commit_id") or self.pulls[number]["head"]["sha"],
+                  "commit_id": commit,
                   "submitted_at": MERGED_AT if event else None}
         self.reviews.setdefault(number, []).append(review)
         return 200, review
@@ -630,12 +658,94 @@ class FakeGitHub:
         return {name: sha for name, _, sha in (line.rpartition(" ") for line in listed.splitlines())}
 
     def _follow_branches(self) -> None:
-        """Each open pull request's head sha is that of its branch in the origin, as on GitHub."""
+        """Each open pull request's head sha is that of its branch in the origin, as on GitHub, and its head commit
+        stays reachable under refs/pull/<n>/head, which is also how it stays fetchable once the branch is deleted."""
         if self.origin is not None:
             heads = self._origin_heads()
             for pull in self.pulls.values():
                 if pull["state"] == "open" and pull["head"]["ref"] in heads:
                     pull["head"]["sha"] = heads[pull["head"]["ref"]]
+                    self._origin("update-ref", f"refs/pull/{pull['number']}/head", pull["head"]["sha"])
+
+    def _resolve(self, name: str) -> str | None:
+        """The commit a branch name or a sha names in the origin, or None."""
+        if self.origin is None:
+            return None
+        for candidate in (f"refs/heads/{name}", name):
+            found = self._origin("rev-parse", "--verify", "-q", f"{candidate}^{{commit}}")
+            if found.returncode == 0:
+                return found.stdout.strip()
+        return None
+
+    def _get_ref(self, name: str) -> tuple[int, Any]:
+        """GET git/ref/<name>, such as heads/main: from the origin, else from the refs made through the API."""
+        ref = f"refs/{name}"
+        sha = self._origin("rev-parse", "--verify", "-q", ref).stdout.strip() if self.origin is not None \
+            else self.refs.get(ref)
+        if not sha:
+            return NOT_FOUND
+        return 200, {"ref": ref, "object": {"type": "commit", "sha": sha}}
+
+    def _matching_refs(self, prefix: str) -> tuple[int, Any]:
+        """GET git/matching-refs/<prefix>, such as heads/release/: the refs that start with refs/<prefix>."""
+        start = f"refs/{prefix}"
+        if self.origin is not None:
+            listed = self._origin("for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags")
+            found = {name: sha for name, _, sha in (line.rpartition(" ") for line in listed.stdout.splitlines())}
+        else:
+            found = self.refs
+        return 200, [{"ref": ref, "object": {"type": "commit", "sha": sha}}
+                     for ref, sha in sorted(found.items()) if ref.startswith(start)]
+
+    def _get_commit(self, sha: str) -> tuple[int, Any]:
+        """GET commits/<sha> with its parents, from the origin."""
+        if self.origin is None or not _SHA.fullmatch(sha):
+            return NOT_FOUND
+        done = self._origin("rev-list", "--parents", "-n", "1", f"{sha}^{{commit}}")
+        if done.returncode != 0:
+            return NOT_FOUND
+        found = done.stdout.split()
+        message = self._origin("log", "-1", "--format=%B", found[0]).stdout.strip()
+        return 200, {"sha": found[0], "parents": [{"sha": parent} for parent in found[1:]],
+                     "commit": {"message": message}}
+
+    def _compare(self, spec: str) -> tuple[int, Any]:
+        """GET compare/<base>...<head>, each a branch or a sha: its status, as `identical`, `ahead`, `behind` or
+        `diverged`, and the number of commits the head is ahead and behind."""
+        base_name, dots, head_name = spec.partition("...")
+        base, head = self._resolve(base_name), self._resolve(head_name)
+        if not dots or base is None or head is None:
+            return NOT_FOUND
+        ahead = int(self._origin("rev-list", "--count", f"{base}..{head}").stdout)
+        behind = int(self._origin("rev-list", "--count", f"{head}..{base}").stdout)
+        status = "identical" if not (ahead or behind) else "ahead" if not behind else "behind" if not ahead else "diverged"
+        return 200, {"status": status, "ahead_by": ahead, "behind_by": behind, "total_commits": ahead,
+                     "base_commit": {"sha": base}, "merge_base_commit": {"sha": self._origin(
+                         "merge-base", base, head).stdout.strip() or None}}
+
+    def _releases(self, method: str, tail: list[str], body: dict) -> tuple[int, Any]:
+        """POST releases publishes one (a tag that is not in the origin is made, as a lightweight tag on the default
+        branch's head, as GitHub does); GET releases/tags/<tag> reads a published one."""
+        if method == "GET" and len(tail) == 2 and tail[0] == "tags":
+            found = next((r for r in self.releases.values() if r["tag_name"] == tail[1] and not r["draft"]), None)
+            return (200, found) if found else NOT_FOUND
+        flags = [body.get(key, False) for key in ("draft", "prerelease")]
+        if method != "POST" or tail:
+            return NOT_FOUND
+        if not body.get("tag_name") or not all(isinstance(f, bool) for f in flags) \
+                or any(r["tag_name"] == body["tag_name"] for r in self.releases.values()):
+            return INVALID
+        tag = body["tag_name"]
+        if self.origin is not None and not flags[0] and self._origin(
+                "rev-parse", "--verify", "-q", f"refs/tags/{tag}").returncode != 0:
+            head = self._origin_heads().get(self.repo_settings["default_branch"])
+            if head:
+                self._origin("update-ref", f"refs/tags/{tag}", head)
+        number = max(self.releases, default=0) + 1
+        self.releases[number] = {"id": number, "tag_name": tag, "name": body.get("name", tag),
+                                 "body": body.get("body"), "draft": flags[0], "prerelease": flags[1],
+                                 "html_url": f"https://github.com/{self.owner}/{self.repo}/releases/tag/{tag}"}
+        return 201, self.releases[number]
 
     def _update_branch(self, pull: dict) -> tuple[int, Any]:
         """PUT pulls/{n}/update-branch: with an origin, the base branch's tip is merged into the head branch with a merge
@@ -814,6 +924,8 @@ class FakeGitHub:
         fake.private_vulnerability_reporting = data["private_vulnerability_reporting"]
         for name in INT_KEYED:
             setattr(fake, name, {int(k): v for k, v in data.get(name, {}).items()})
+        for pull in fake.pulls.values():
+            pull.setdefault("merged", bool(pull.get("merged_at")))
         for issue in fake.issues.values():          # a state saved before the key existed
             issue.setdefault("state_reason", "completed" if issue["state"] == "closed" else None)
         return fake

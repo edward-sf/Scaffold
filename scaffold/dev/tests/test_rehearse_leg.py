@@ -583,6 +583,192 @@ class StateReason(LegCase):
         self.assertIsNone(self.api("GET", f"issues/{epic['number']}")["state_reason"])
 
 
+class SkillReads(LegCase):
+    """Every other read and write in the commands of the leg and release skills."""
+
+    def cut(self):
+        self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0",
+                 "-f", f"sha={self.git('rev-parse', 'main').strip()}")
+
+    def merged_task(self, name="feat/2-a", title="feat: a"):
+        self.cut() if not self.branch_exists("release/v0.1.0") else None
+        self.push_branch(name, "release/v0.1.0", files={f"{name.replace('/', '-')}.txt": "t\n"})
+        number = self.open_pull(name, "release/v0.1.0", title)["number"]
+        self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=squash")
+        return number
+
+    def test_the_head_of_a_branch_is_read_from_the_origin(self):
+        main = self.git("rev-parse", "main").strip()
+        ref = self.api("GET", "git/ref/heads/main")
+        self.assertEqual((ref["ref"], ref["object"]), ("refs/heads/main", {"type": "commit", "sha": main}))
+        raw = self.gh("api", "repos/octo/demo/git/ref/heads/main", "--jq", ".object.sha")
+        self.assertEqual(raw.stdout, main + "\n")
+        self.cut()
+        self.assertEqual(self.api("GET", "git/ref/heads/release/v0.1.0")["object"]["sha"], main)
+        gone = self.api("GET", "git/ref/heads/release/v9.9.9", check=False)
+        self.assertEqual(gone.returncode, 1)
+        self.assertIn("404", gone.stderr)
+        fake = FakeGitHub()
+        fake.refs["refs/heads/x"] = "a" * 40
+        self.assertEqual(fake.handle("GET", "git/ref/heads/x", None)[1]["object"]["sha"], "a" * 40)
+        self.assertEqual(fake.handle("GET", "git/ref/heads/y", None)[0], 404)
+
+    def test_matching_refs_list_the_branches_under_a_prefix(self):
+        self.cut()
+        listed = self.api("GET", "git/matching-refs/heads/release/")
+        self.assertEqual([r["ref"] for r in listed], ["refs/heads/release/v0.1.0"])
+        self.assertEqual(self.api("GET", "git/matching-refs/heads/nothing/"), [])
+
+    def test_advisories_are_an_empty_list_and_nothing_else_is_served(self):
+        self.assertEqual(self.api("GET", "security-advisories?state=draft&per_page=100"), [])
+        for method, path in (("POST", "security-advisories"), ("GET", "security-advisories/GHSA-xxxx-xxxx-xxxx"),
+                             ("PATCH", "security-advisories/GHSA-xxxx-xxxx-xxxx")):
+            done = self.api(method, path, *(["-f", "summary=x"] if method != "GET" else []), check=False)
+            with self.subTest(method=method, path=path):
+                self.assertIn("404", done.stderr)
+                self.assertIn("does not serve security advisories", done.stdout)
+
+    def test_workflow_runs_are_an_empty_list_and_a_rerun_is_refused(self):
+        self.assertEqual(self.api("GET", f"actions/runs?head_sha={'a' * 40}&per_page=100&page=1"),
+                         {"total_count": 0, "workflow_runs": []})
+        done = self.api("POST", "actions/runs/1/rerun-failed-jobs", check=False)
+        self.assertIn("404", done.stderr)
+        self.assertIn("no workflow runs", done.stdout)
+
+    def test_page_two_of_a_short_list_is_empty_on_every_list_the_skills_page_through(self):
+        self.merged_task()
+        number = self.open_pull("release/v0.1.0", "main", "chore: release")["number"]
+        self.api("POST", f"pulls/{number}/reviews", "-f", f"body={MARKER}\nx", "-f", "event=COMMENT")
+        self.api("POST", f"issues/{number}/comments", "-f", "body=a comment")
+        epic = next(n for n, i in self.state().issues.items() if i["title"] == EPIC_TITLE)
+        sha = self.git("rev-parse", "main").strip()
+        lists = {"pulls": f"pulls?base=main&state=all", "reviews": f"pulls/{number}/reviews",
+                 "sub_issues": f"issues/{epic}/sub_issues", "comments": f"issues/{number}/comments",
+                 "issues": "issues?state=open"}
+        for name, path in lists.items():
+            sep = "&" if "?" in path else "?"
+            with self.subTest(list=name):
+                first = self.api("GET", f"{path}{sep}per_page=100&page=1")
+                self.assertTrue(first, name)
+                self.assertEqual(self.api("GET", f"{path}{sep}per_page=100&page=2"), [])
+                one = self.api("GET", f"{path}{sep}per_page=1&page=1")
+                self.assertEqual(len(one), 1)
+        runs = f"commits/{sha}/check-runs?per_page=100"
+        self.assertEqual(len(self.api("GET", runs + "&page=1")["check_runs"]), 2)
+        self.assertEqual(self.api("GET", runs + "&page=2")["check_runs"], [])
+        self.assertEqual(self.api("GET", runs + "&page=2")["total_count"], 2)
+
+    def test_the_open_bug_issues_are_found_by_label(self):
+        self.api("POST", "issues", "-f", "title=A bug", "-f", "labels[]=bug", "-f", "labels[]=area:devops")
+        self.api("POST", "issues", "-f", "title=Not a bug", "-f", "labels[]=area:devops")
+        found = self.api("GET", "issues?labels=bug&state=open&per_page=100&page=1")
+        self.assertEqual([i["title"] for i in found], ["A bug"])
+        both = self.api("GET", "issues?labels=bug,area:devops&state=open")
+        self.assertEqual([i["title"] for i in both], ["A bug"])
+        self.assertEqual(self.api("GET", "issues?labels=nosuch"), [])
+
+    def test_a_merged_pull_request_reads_back_as_the_release_skill_reads_it(self):
+        self.cut()
+        self.push_branch("feat/2-a", "release/v0.1.0")
+        number = self.open_pull("feat/2-a", "release/v0.1.0", "feat: a")["number"]
+        before = self.api("GET", f"pulls/{number}")
+        self.assertEqual((before["merged"], before["merge_commit_sha"]), (False, None))
+        self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=squash")
+        merged = self.api("GET", f"pulls/{number}")
+        sha = self.origin_git("rev-parse", "release/v0.1.0").strip()
+        self.assertEqual((merged["merged"], merged["merge_commit_sha"]), (True, sha))
+        found = self.api("GET", "pulls?state=closed&base=release/v0.1.0&head=octo:feat/2-a&per_page=100")
+        self.assertEqual([p["number"] for p in found], [number])
+
+    def test_a_commit_and_a_comparison_are_read_from_the_origin(self):
+        self.cut()
+        main = self.git("rev-parse", "main").strip()
+        self.merged_task()
+        merge = self.origin_git("rev-parse", "release/v0.1.0").strip()
+        commit = self.api("GET", f"commits/{merge}")
+        self.assertEqual([p["sha"] for p in commit["parents"]], [main])
+        parents = self.gh("api", f"repos/octo/demo/commits/{merge}", "--jq", "[.parents[].sha]").stdout
+        self.assertEqual(json.loads(parents), [main])
+        self.assertIn("404", self.api("GET", f"commits/{'a' * 40}", check=False).stderr)
+        status = lambda a, b: self.api("GET", f"compare/{a}...{b}")["status"]
+        self.assertEqual(status(merge, "release/v0.1.0"), "identical")
+        self.assertEqual(status(main, "release/v0.1.0"), "ahead")
+        self.assertEqual(status("release/v0.1.0", main), "behind")
+        self.push_branch("docs/9-x", "main", files={"x.txt": "x\n"})
+        self.assertEqual(status("release/v0.1.0", "docs/9-x"), "diverged")
+        self.assertIn("404", self.api("GET", "compare/nosuch...main", check=False).stderr)
+        self.assertEqual(self.gh("api", f"repos/octo/demo/compare/{merge}...release/v0.1.0", "--jq", ".status").stdout,
+                         "identical\n")
+
+    def test_a_release_is_published_and_read_back_and_makes_its_tag_when_there_is_none(self):
+        made = self.api("POST", "releases", "-f", "tag_name=v0.1.0", "-f", "name=v0.1.0", "-f", "body=Notes.",
+                        "-F", "draft=false", "-F", "prerelease=false")
+        self.assertEqual((made["tag_name"], made["draft"], made["prerelease"]), ("v0.1.0", False, False))
+        self.assertEqual(self.origin_git("rev-parse", "refs/tags/v0.1.0").strip(), self.git("rev-parse", "main").strip())
+        read = self.api("GET", "releases/tags/v0.1.0")
+        self.assertEqual((read["html_url"], read["body"]), (made["html_url"], "Notes."))
+        again = self.api("POST", "releases", "-f", "tag_name=v0.1.0", "-f", "name=v0.1.0", check=False)
+        self.assertIn("422", again.stderr)
+        self.assertIn("404", self.api("GET", "releases/tags/v9.9.9", check=False).stderr)
+        self.git("tag", "-a", "v0.2.0-rc.1", "-m", "rc")
+        self.git("push", "-q", "origin", "refs/tags/v0.2.0-rc.1")
+        tagged = self.origin_git("rev-parse", "refs/tags/v0.2.0-rc.1").strip()
+        self.api("POST", "releases", "-f", "tag_name=v0.2.0-rc.1", "-f", "name=rc", "-F", "prerelease=true")
+        self.assertEqual(self.origin_git("rev-parse", "refs/tags/v0.2.0-rc.1").strip(), tagged)     # not made again
+        self.assertTrue(self.api("GET", "releases/tags/v0.2.0-rc.1")["prerelease"])
+
+    def test_a_review_is_made_on_the_commit_it_names(self):
+        self.cut()
+        reviewed = self.push_branch("feat/2-a", "release/v0.1.0")
+        number = self.open_pull("feat/2-a", "release/v0.1.0", "feat: a")["number"]
+        (self.repo / "late.txt").write_text("l\n"); self.git("add", "late.txt"); self.git("commit", "-q", "-m", "late")
+        self.git("push", "-q", "origin", "feat/2-a")
+        review = self.api("POST", f"pulls/{number}/reviews", "-f", "event=COMMENT", "-f", f"commit_id={reviewed}",
+                          "-f", f"body={MARKER}\nx")
+        self.assertEqual(review["commit_id"], reviewed)
+        refused = self.api("POST", f"pulls/{number}/reviews", "-f", "event=COMMENT", "-f", f"commit_id={'a' * 40}",
+                           "-f", f"body={MARKER}\nx", check=False)
+        self.assertIn("422", refused.stderr)
+
+    def test_the_head_of_a_merged_pull_request_stays_fetchable_by_its_sha_in_a_fresh_clone(self):
+        self.cut()
+        head = self.push_branch("feat/2-a", "release/v0.1.0", files={"a.txt": "a\n", "b.txt": "b\n"})
+        number = self.open_pull("feat/2-a", "release/v0.1.0", "feat: a")["number"]
+        self.assertEqual(self.origin_git("rev-parse", f"refs/pull/{number}/head").strip(), head)
+        self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=squash")
+        self.assertFalse(self.branch_exists("feat/2-a"))                       # deleted on merge
+        pull = self.api("GET", f"pulls/{number}")
+        self.assertEqual((pull["head"]["sha"], pull["base"]["ref"]), (head, "release/v0.1.0"))
+        clone = Path(self.tmp.name) / "reviewer"
+        self.git("clone", "-q", str(self.dest / "origin.git"), str(clone), cwd=self.dest)
+        self.git("fetch", "-q", "origin", pull["head"]["sha"], pull["base"]["ref"], cwd=clone)
+        # the reviewer prompt's form: after the squash the base holds the change as one commit, and the three-dot diff
+        # runs from where the head forked, so it is the pull request's own diff
+        diff = self.git("diff", "--name-only", f"origin/{pull['base']['ref']}...{pull['head']['sha']}", cwd=clone)
+        self.assertEqual(diff.split(), ["a.txt", "b.txt"])
+        self.assertEqual(self.git("show", f"{head}:a.txt", cwd=clone), "a\n")
+        later = self.push_branch("feat/3-b", "release/v0.1.0")                  # a later push moves its own ref only
+        other = self.open_pull("feat/3-b", "release/v0.1.0", "feat: b")["number"]
+        (self.repo / "m.txt").write_text("m\n"); self.git("add", "m.txt"); self.git("commit", "-q", "-m", "more")
+        self.git("push", "-q", "origin", "feat/3-b")
+        self.api("GET", f"pulls/{other}")
+        self.assertEqual(self.origin_git("rev-parse", f"refs/pull/{other}/head").strip(),
+                         self.git("rev-parse", "HEAD").strip())
+        self.assertNotEqual(later, self.git("rev-parse", "HEAD").strip())
+
+    def test_the_jq_option_needs_jq_and_is_applied_to_a_success_only(self):
+        done = self.gh("api", "repos/octo/demo/issues/1", "--jq", ".title")
+        self.assertEqual(done.stdout, EPIC_TITLE + "\n")
+        done = self.gh("api", "repos/octo/demo/issues/1", "-q", "{state, state_reason}")
+        self.assertEqual(json.loads(done.stdout), {"state": "open", "state_reason": None})
+        missing = self.gh("api", "repos/octo/demo/issues/999", "--jq", ".title", check=False)
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("404", missing.stderr)
+        broken = self.gh("api", "repos/octo/demo/issues/1", "--jq", ".[", check=False)
+        self.assertEqual(broken.returncode, 1)
+        self.assertEqual(broken.stdout, "")
+
+
 class Calls(LegCase):
     """The calls of a leg that the stand-in had to learn."""
 
@@ -651,17 +837,25 @@ class WholeLeg(LegCase):
         subs = [state.issues[n] for n in state.sub_issues[epic]]
         labels = [l["name"] for l in state.issues[epic]["labels"] if l["name"] != "epic"]
         milestone = state.issues[epic]["milestone"]["number"]
-        self.git("push", "-q", "origin", "main:refs/heads/release/v0.1.0")
+        main = self.gh("api", "repos/octo/demo/git/ref/heads/main", "--jq", ".object.sha").stdout.strip()
+        self.assertEqual(main, self.git("rev-parse", "main").strip())
+        self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0", "-f", f"sha={main}")
+        listed = self.api("GET", f"issues/{epic}/sub_issues?per_page=100&page=1")
+        self.assertEqual(len(listed), 4)
+        self.assertEqual(self.api("GET", f"issues/{epic}/sub_issues?per_page=100&page=2"), [])
         release_pr = None
         for sub in (s for s in subs if s["state"] == "open"):
             n = sub["number"]
-            self.push_branch(f"feat/{n}-task", "release/v0.1.0", files={f"task{n}.txt": "t\n"})
+            tip = self.push_branch(f"feat/{n}-task", "release/v0.1.0", files={f"task{n}.txt": "t\n"})
             pull = self.open_pull(f"feat/{n}-task", "release/v0.1.0", f"feat: task {n}", "-f", f"body=Closes #{n}")["number"]
             self.api("PATCH", f"issues/{pull}", "-f", "assignees[]=octo-maintainer", "-F", f"milestone={milestone}",
                      *[x for l in labels for x in ("-f", f"labels[]={l}")])
-            self.api("POST", f"pulls/{pull}/reviews", "-f", f"body={MARKER}\nNo findings.", "-f", "event=COMMENT")
-            self.api("PUT", f"pulls/{pull}/merge", "-f", "merge_method=squash")
-            self.api("PATCH", f"issues/{n}", "-f", "state=closed")
+            review = Path(self.tmp.name) / f"review{n}.md"
+            review.write_text(f"{MARKER}\nNo findings.\n")
+            self.api("POST", f"pulls/{pull}/reviews", "-f", "event=COMMENT", "-f", f"commit_id={tip}",
+                     "-F", f"body=@{review}")
+            self.api("PUT", f"pulls/{pull}/merge", "-f", "merge_method=squash", "-f", f"sha={tip}")
+            self.api("PATCH", f"issues/{n}", "-f", "state=closed", "-f", "state_reason=completed")
             self.api("POST", f"issues/{n}/comments", "-f", f"body=Merged in #{pull} into release/v0.1.0.")
             if release_pr is None:
                 release_pr = self.open_pull("release/v0.1.0", "main", "chore(devops): release v0.1.0",

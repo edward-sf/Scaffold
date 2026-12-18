@@ -144,6 +144,7 @@ def build(dest: Path) -> str:
     git(repo, "commit", "-q", "-m", "Initial commit")
     origin = dest / "origin.git"
     git(dest, "init", "-q", "--bare", "-b", "main", str(origin))
+    git(origin, "config", "uploadpack.allowReachableSHA1InWant", "true")     # a merged head is fetched by its sha
     git(repo, "remote", "add", "origin", str(origin))
     git(repo, "push", "-q", "origin", "main")
     state = dest / "gh-state.json"

@@ -109,7 +109,7 @@ class Options(ShimCase):
         self.assertEqual(done.returncode, 1); self.assertIn("(HTTP 400)", done.stderr)
 
     def test_what_is_not_supported_exits_2_with_one_line_naming_it(self):
-        for argv, named in ((["api", "repos/octo/demo/issues", "--jq", ".[].title"], "--jq"),
+        for argv, named in ((["api", "repos/octo/demo/issues", "--jq"], "--jq"),
                             (["api", "--paginate", "repos/octo/demo/issues"], "--paginate"),
                             (["pr", "create", "--fill"], "gh pr"),
                             ([], "gh"),
