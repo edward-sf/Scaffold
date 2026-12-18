@@ -65,7 +65,7 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
         self.assertIn("GitHub could not be reached", r["G-LABELS"].detail)
         r = self.res(gh=None, m=None)
         self.assertEqual({id for id, x in r.items() if x.detail == "the roadmap manifest is missing or invalid; "
-                                                                   "run scaffold/first-session plan to see why"},
+                                                                   "run scaffold-first-session plan to see why"},
                          {"G-LABELS", "G-MILESTONE", "G-EPICS", "G-SUB-ISSUES", "G-RULESET", "G-RULESET-RELEASE"})
 
     def test_unreadable_repository(self):
@@ -229,7 +229,7 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
         r = self.res()["G-PR"]; self.assertEqual(r.status, Status.FAIL); self.assertIn("#7 is closed", r.detail)
         self.fake.pulls[7]["head"]["ref"] = "claude/x"
         detail = self.res()["G-PR"].detail
-        self.assertIn("gh api -X POST repos/octo/demo/git/refs", detail); self.assertIn("scaffold/first-session record pr <number>", detail)
+        self.assertIn("gh api -X POST repos/octo/demo/git/refs", detail); self.assertIn("scaffold-first-session record pr <number>", detail)
         del self.fake.pulls[7]["head"]["sha"]
         detail = self.res()["G-PR"].detail; self.assertNotIn("sha=None", detail); self.assertIn("head commit", detail)
 

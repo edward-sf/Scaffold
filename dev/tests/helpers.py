@@ -13,6 +13,7 @@ from dev.fake_github import FakeGitHub
 from firstsession.apply import reconcile
 from firstsession.cli import main
 from firstsession.git import Git
+from firstsession.lifecycle import install_skeletons
 from firstsession.github import GitHub
 from firstsession.manifest import Manifest, load
 from firstsession.markers import BANNER_BEGIN, BANNER_END
@@ -39,8 +40,8 @@ def _git(cwd: Path, *args: str) -> str:
 
 
 def make_instance(tmp: Path, template: bool = True) -> Paths:
-    """Build a new repository in tmp from the template fixture (with template=False, from a one-line README alone):
-    what init leaves behind."""
+    """Build a new repository in tmp from the template fixture (with template=False, from a one-line README alone),
+    then install the three skeletons as init does: what init leaves behind."""
     tmp = Path(tmp)
     if template:
         shutil.copytree(TEMPLATE, tmp, dirs_exist_ok=True)
@@ -53,6 +54,7 @@ def make_instance(tmp: Path, template: bool = True) -> Paths:
     _git(tmp, "add", "-A")
     _git(tmp, "commit", "-q", "-m", "Initial commit")
     p = Paths(tmp)
+    install_skeletons(p)
     save_repo(p, RepoIdentity("octo", "demo", False, "main"))
     return p
 

@@ -25,10 +25,10 @@ _UNREACHABLE = "GitHub could not be reached"
 _NOT_RETURNED = "not returned to this credential"
 _NO_MANIFEST = NO_MANIFEST
 _NO_ADR = "no docs/adr/0001-*.md to compare epic bodies against"
-_NO_PR = "no docs pull request recorded; open it, then run: scaffold/first-session record pr <number>"
+_NO_PR = "no docs pull request recorded; open it, then run: scaffold-first-session record pr <number>"
 _GATE_STEP = ("no recorded approval; record the owner's words with: "
-              "scaffold/first-session record gate {gate} --text \"<the owner's words>\"")
-_RECORD_PR = "then record the new pull request with: scaffold/first-session record pr <number>"
+              "scaffold-first-session record gate {gate} --text \"<the owner's words>\"")
+_RECORD_PR = "then record the new pull request with: scaffold-first-session record pr <number>"
 _BRANCH_STEP = ('head branch "{ref}" does not conform; the owner can create a conforming branch from it with: '
                 "gh api -X POST repos/{o}/{r}/git/refs -f ref=refs/heads/docs/first-session -f sha={sha} "
                 "and open the pull request from docs/first-session, " + _RECORD_PR)

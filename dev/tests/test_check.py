@@ -58,7 +58,7 @@ class Check(AppliedInstance, unittest.TestCase):
     def test_an_invalid_manifest_is_reported_as_missing_or_invalid(self):
         self.p.manifest.write_text(self.p.manifest.read_text().replace('name = "devops"', 'name = "DevOps"', 1))
         results = {r.id: r for r in run(self.p, client(self.fake))}
-        said = "the roadmap manifest is missing or invalid; run scaffold/first-session plan to see why"
+        said = "the roadmap manifest is missing or invalid; run scaffold-first-session plan to see why"
         for id in ("F-ROADMAP", "F-CONTRIBUTING", "F-CODEOWNERS", "G-LABELS", "G-EPICS", "G-RULESET"):
             self.assertEqual((results[id].status, results[id].detail), (Status.FAIL, said), id)
 
@@ -86,7 +86,7 @@ class Check(AppliedInstance, unittest.TestCase):
         results = {r.id: r for r in run(self.p, GitHub("octo", "demo", gh_missing)) if r.id.startswith("G-")}
         self.assertEqual(list(results), [d.id for d in DELIVERABLES if d.group == "github"])
         pr = results.pop("G-PR")                                         # no pull request is recorded: a local verdict
-        self.assertEqual((pr.status, pr.detail), (Status.FAIL, "no docs pull request recorded; open it, then run: scaffold/first-session record pr <number>"))
+        self.assertEqual((pr.status, pr.detail), (Status.FAIL, "no docs pull request recorded; open it, then run: scaffold-first-session record pr <number>"))
         for r in results.values():
             self.assertEqual(r.status, Status.UNVERIFIED, r.id); self.assertIn("GitHub could not be reached", r.detail)
         with no_step_summary(), quiet():

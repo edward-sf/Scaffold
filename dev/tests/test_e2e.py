@@ -98,7 +98,6 @@ class EndToEnd(unittest.TestCase):
             self.assertIn(setting, local)
 
         expect(0, "init")
-        self.assertFalse((repo / "scaffold/dev").exists())
         expect(1, "check")                                                      # nothing delivered yet
         shutil.copy(FIXTURES / "manifest.toml", repo / "scaffold/session/manifest.toml")
         expect(0, "render")
@@ -148,15 +147,14 @@ class EndToEnd(unittest.TestCase):
         listed = run("git", "ls-files")
         self.assertEqual(listed.returncode, 0, listed.stderr)
         self.assertEqual([t for t in listed.stdout.splitlines()
-                          if t.startswith("scaffold/") or t.endswith("first-session.yml")], [])
+                          if t.startswith("scaffold/")], [])
         grep = run("git", "grep", "-l", "scaffold:")
         self.assertEqual((grep.returncode, grep.stdout), (1, ""), grep.stderr)  # 1: no match, not an error
         status = run("git", "status", "--porcelain", "--untracked-files=all")
         self.assertEqual((status.returncode, status.stdout), (0, ""), status.stderr)
         self.assertFalse((repo / "scaffold").exists())
-        log = run("git", "log", "-2", "--format=%s")
-        self.assertEqual(log.stdout.splitlines(), ["ci: remove first-session workflow",
-                                                   "chore: remove first-session scaffold"])
+        log = run("git", "log", "-1", "--format=%s")
+        self.assertEqual(log.stdout.splitlines(), ["chore: remove the first session's state"])
 
     def refused(self, *args: str, script: Path = DEV / "rehearse", why: str) -> None:
         done = rehearse(*args, script=script)

@@ -125,7 +125,7 @@ class ApplyIssues(unittest.TestCase):
 
     def test_refused_issue_creation_stops_and_reports(self):
         fake = FakeGitHub(); fake.refuse.add(("POST", "issues")); out, _ = run(fake)
-        self.assertEqual([(r.item, r.command) for r in out.refusals], [("G-EPICS", "scaffold/first-session apply")])
+        self.assertEqual([(r.item, r.command) for r in out.refusals], [("G-EPICS", "scaffold-first-session apply")])
         self.assertEqual(writes(fake).count(("POST", "issues")), 1)
 
     def test_unexpected_status_raises(self):

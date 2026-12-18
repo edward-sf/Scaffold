@@ -14,6 +14,7 @@ from firstsession.cli import main
 from firstsession.git import PUSH_CHECK_TIMED_OUT, Git
 from firstsession.lifecycle import _put_back, finish, init
 from firstsession.markers import BANNER_BEGIN, BANNER_END
+from firstsession.paths import Paths
 from firstsession.state import RepoIdentity, load_repo, save_repo, save_unavailable
 
 IDENTITY = (("user.name", "Scaffold Tests"), ("user.email", "tests@example.invalid"), ("commit.gpgsign", "false"))
@@ -28,108 +29,215 @@ def captured():
 
 
 class Init(unittest.TestCase):
+    """init in a repository that is a new project: its main holds what GitHub or the template put there."""
+
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(); root = Path(self.tmp.name) / "repo"; root.mkdir()
-        self.p = make_instance(root); shutil.rmtree(self.p.session)
-        self.p.dev.mkdir(); (self.p.dev / "README.md").write_text("dev")
-        for d in (self.p.plugin, self.p.marketplace):
-            d.mkdir(); (d / "x.json").write_text("{}")
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name) / "repo"; shutil.copytree(helpers.TEMPLATE, root)
+        self.p = Paths(root); self.git = Git(root)
         self.bare = Path(self.tmp.name) / "origin.git"; Git(Path(self.tmp.name)).run("init", "-q", "--bare", str(self.bare))
+        self.git.run("init", "-q", "-b", "main")
         for key, value in IDENTITY:
-            Git(self.bare).run("config", key, value)
-        g = Git(root); g.run("add", "-A"); g.run("commit", "-qm", "dev files"); g.run("remote", "add", "origin", str(self.bare))
-    def tearDown(self): self.tmp.cleanup()
+            self.git.run("config", key, value); Git(self.bare).run("config", key, value)
+        self.git.run("remote", "add", "origin", str(self.bare))
+        self.commit_all("Initial commit"); self.git.run("push", "-q", "origin", "main")
 
-    def test_success(self):
-        with captured() as (out, _):
-            self.assertEqual(init(self.p, FakeGitHub().runner, {"GH_REPO": "octo/demo"}), 0)
-        self.assertFalse(self.p.dev.exists()); self.assertTrue(self.p.session.is_dir())
+    def commit_all(self, subject="chore: change"):
+        self.git.run("add", "-A"); self.git.run("commit", "-qm", subject)
+
+    def push(self):
+        self.commit_all(); self.git.run("push", "-q", "origin", "main")
+
+    def init(self, fake=None, env=None, paths=None):
+        with captured() as (out, err):
+            code = init(paths or self.p, (fake or FakeGitHub()).runner, {"GH_REPO": "octo/demo"} if env is None else env)
+        self.stdout, self.stderr = out.getvalue(), err.getvalue()
+        return code
+
+    def out(self): return self.stdout
+
+    def tracked_or_written(self):
+        return self.git.run("ls-files", "-z", "--cached", "--others", "--exclude-standard").stdout.split("\0")
+
+    def test_init_deletes_nothing_and_installs_the_three_skeletons(self):
+        before = set(self.git.ls_files())
+        self.assertEqual(self.init(), 0)
+        self.assertLessEqual(before - {"AGENTS.md", "CLAUDE.md"}, set(self.tracked_or_written()))
+        self.assertIn("<!-- scaffold:banner -->", (self.p.root / "AGENTS.md").read_text())
+        self.assertIn("`scaffold:first-session`", (self.p.root / "AGENTS.md").read_text())
+        self.assertEqual((self.p.root / "CLAUDE.md").read_text().strip(), "@AGENTS.md")
+        self.assertTrue((self.p.root / ".github/copilot-instructions.md").is_file())
+
+    def test_init_says_which_files_it_replaced(self):
+        self.assertEqual(self.init(), 0)
+        self.assertIn("Replaced: AGENTS.md (the earlier text is on main)", self.out())
+        self.assertIn("Installed: AGENTS.md, CLAUDE.md, .github/copilot-instructions.md", self.out())
+        self.assertNotIn("Replaced: .github/copilot-instructions.md", self.out())
+
+    def test_the_banner_is_the_one_the_brief_gives(self):
+        self.init()
+        agents = (self.p.root / "AGENTS.md").read_text()
+        banner = agents[agents.index(BANNER_BEGIN):agents.index(BANNER_END) + len(BANNER_END)]
+        self.assertEqual(banner, "\n".join([
+            "<!-- scaffold:banner -->", "# First session under way", "",
+            "This repository's first session has started and is not finished. Nothing here describes a product yet.", "",
+            "- **To continue it:** load the `scaffold:first-session` skill of the `scaffold` plugin and follow it from the "
+            "stage it points you to. Do not write product code during the first session.",
+            "- **If the skill is not available:** stop and tell the owner that the `scaffold` plugin must be installed "
+            "and turned on.", "<!-- scaffold:banner-end -->"]))
+
+    def test_a_second_init_leaves_a_half_written_agents_md_alone(self):
+        self.init()
+        agents = self.p.root / "AGENTS.md"
+        agents.write_text(agents.read_text() + "\n## Commands\nmake test\n")
+        self.assertEqual(self.init(), 0)
+        self.assertIn("make test", agents.read_text())
+        self.assertNotIn("Installed:", self.out())
+
+    def test_success_records_the_repository_and_says_what_comes_next(self):
+        self.assertEqual(self.init(), 0)
+        self.assertTrue(self.p.session.is_dir())
         self.assertEqual(load_repo(self.p), RepoIdentity("octo", "demo", False, "main"))
-        self.assertIn("octo/demo", out.getvalue()); self.assertIn("public", out.getvalue())
-        self.assertIn("Next: read Stage 1 in scaffold/PLAYBOOK.md.", out.getvalue())
-        self.assertNotIn("GitHub Free", out.getvalue())
-        self.assertEqual(Git(self.bare).run("for-each-ref").stdout, "")                      # the access check pushed nothing
-        with captured():
-            self.assertEqual(init(self.p, FakeGitHub().runner, {"GH_REPO": "octo/demo"}), 0)     # harmless twice
+        self.assertIn("octo/demo", self.out()); self.assertIn("public", self.out())
+        self.assertTrue(self.out().rstrip().endswith("Next: follow Stage 1 of the scaffold:first-session skill."))
+        self.assertNotIn("GitHub Free", self.out())
+        self.assertEqual(Git(self.bare).run("for-each-ref", "--format=%(refname)").stdout.split(), ["refs/heads/main"])
+        self.assertEqual(self.init(), 0)                                                    # harmless twice
 
-    def test_init_removes_the_plugin_and_its_marketplace(self):
-        with captured():
-            self.assertEqual(init(self.p, FakeGitHub().runner, {"GH_REPO": "octo/demo"}), 0)
-        self.assertFalse(self.p.plugin.exists()); self.assertFalse(self.p.marketplace.exists())
+    def test_init_refuses_a_repository_whose_main_has_no_commit(self):
+        empty = Path(self.tmp.name) / "empty.git"; Git(self.p.root).run("init", "-q", "--bare", str(empty))
+        self.git.run("remote", "set-url", "origin", str(empty))
+        self.assertEqual(self.init(), 2)
+        self.assertIn('the default branch "main" has no commit yet; create the repository with a README, or push a '
+                      "first commit yourself, then run init again", self.stderr)
+        self.assertFalse(self.p.repo.exists())
 
-    def test_a_refused_init_keeps_them(self):
-        with captured():
-            self.assertEqual(init(self.p, FakeGitHub(has_issues=False).runner, {"GH_REPO": "octo/demo"}), 2)
-        self.assertTrue(self.p.plugin.exists()); self.assertTrue(self.p.marketplace.exists())
+    def test_init_refuses_a_repository_that_is_not_a_new_project(self):
+        (self.p.root / "src").mkdir(); (self.p.root / "src/app.py").write_text("print()\n"); self.push()
+        before = (self.p.root / "AGENTS.md").read_bytes()
+        self.assertEqual(self.init(), 2)
+        self.assertIn("this repository is not a new project: it already holds src/app.py; bringing an existing project "
+                      "to the conventions is not part of the first session", self.stderr)
+        self.assertFalse(self.p.repo.exists()); self.assertEqual((self.p.root / "AGENTS.md").read_bytes(), before)
+
+    def test_the_refusal_names_at_most_ten_paths(self):
+        for n in range(12):
+            (self.p.root / f"f{n:02}.py").write_text("x\n")
+        self.push()
+        self.assertEqual(self.init(), 2)
+        self.assertIn("f09.py", self.stderr); self.assertNotIn("f10.py", self.stderr); self.assertIn("2 more", self.stderr)
+
+    def test_init_accepts_a_readme_a_licence_and_a_gitignore_from_github(self):
+        for path in self.git.ls_files():
+            self.git.run("rm", "-rfq", path)
+        for name in ("README.md", "LICENSE", ".gitignore"):
+            (self.p.root / name).write_text("x\n")
+        self.push()
+        self.assertEqual(self.init(), 0)
+
+    def test_init_refuses_the_plugin_s_own_repository(self):
+        plugin = Paths(self.p.root, home=self.p.root / "plugin")
+        self.assertEqual(self.init(paths=plugin), 2)
+        self.assertIn("this is the scaffold plugin's own repository; run the first session in the project's repository",
+                      self.stderr)
+        self.assertFalse(plugin.repo.exists()); self.assertFalse((self.p.root / ".github/copilot-instructions.md").exists())
+
+    def test_a_template_repository_is_no_longer_refused(self):
+        self.assertEqual(self.init(FakeGitHub(is_template=True)), 0)
+
+    def test_a_refused_init_changes_nothing(self):
+        self.assertEqual(self.init(FakeGitHub(has_issues=False)), 2)
+        self.assertEqual(self.git.run("status", "--porcelain").stdout, ""); self.assertFalse(self.p.repo.exists())
 
     def test_a_private_repository_hears_what_github_free_offers_only_to_public_ones(self):
-        with captured() as (out, _):
-            self.assertEqual(init(self.p, FakeGitHub(private=True).runner, {"GH_REPO": "octo/demo"}), 0)
-        text = " ".join(out.getvalue().split())
+        self.assertEqual(self.init(FakeGitHub(private=True)), 0)
+        text = " ".join(self.out().split())
         self.assertIn("Repository: octo/demo (private)", text)
         for phrase in ("GitHub Free plan", "rulesets, secret scanning and push protection, and code scanning",
                        "only to public repositories", "records it as not available"):
             self.assertIn(phrase, text)
 
-    def test_refuses_the_template_itself(self):
-        with captured() as (_, err):
-            self.assertEqual(init(self.p, FakeGitHub(is_template=True).runner, {"GH_REPO": "octo/demo"}), 2)
-        self.assertTrue(self.p.dev.exists()); self.assertFalse(self.p.repo.exists())
-        self.assertIn("this is the Scaffold template itself", err.getvalue())
-
     def test_reports_every_problem_and_changes_nothing(self):
-        Git(self.p.root).run("remote", "set-url", "origin", "/nonexistent/remote.git")
-        fake = FakeGitHub(default_branch="trunk", has_issues=False)
-        with captured() as (_, err):
-            self.assertEqual(init(self.p, fake.runner, {"GH_REPO": "octo/demo"}), 2)
+        self.git.run("remote", "set-url", "origin", "/nonexistent/remote.git")
+        self.assertEqual(self.init(FakeGitHub(default_branch="trunk", has_issues=False)), 2)
         for expected in ['the default branch is "trunk"', "issues are turned off", "cannot push"]:
-            self.assertIn(expected, err.getvalue())
-        self.assertTrue(self.p.dev.exists()); self.assertFalse(self.p.repo.exists())
+            self.assertIn(expected, self.stderr)
+        self.assertFalse(self.p.repo.exists())
 
     def test_unreadable_repository(self):
         fake = FakeGitHub(); fake.refuse.add(("GET", ""))
-        with captured() as (_, err):
-            self.assertEqual(init(self.p, fake.runner, {"GH_REPO": "octo/demo"}), 2)
-        self.assertIn("gh cannot read octo/demo", err.getvalue()); self.assertTrue(self.p.dev.exists())
+        self.assertEqual(self.init(fake), 2)
+        self.assertIn("gh cannot read octo/demo", self.stderr)
 
     def test_no_repository_known(self):
-        Git(self.p.root).run("remote", "set-url", "origin", "/tmp/x.git")
-        with captured() as (_, err):
-            self.assertEqual(init(self.p, FakeGitHub().runner, {}), 2)
-        self.assertIn("set GH_REPO=owner/name", err.getvalue())
+        self.git.run("remote", "set-url", "origin", "/tmp/x.git")
+        self.assertEqual(self.init(env={}), 2)
+        self.assertIn("set GH_REPO=owner/name", self.stderr)
 
     def test_without_gh_repo_the_origin_names_the_repository(self):
-        g = Git(self.p.root); g.run("remote", "set-url", "origin", "https://github.com/acme/widget.git")
-        g.run("remote", "set-url", "--push", "origin", str(self.bare))          # pushes go to the local bare, not GitHub
-        with captured():
-            self.assertEqual(init(self.p, FakeGitHub("acme", "widget").runner, {}), 0)
+        self.git.run("remote", "set-url", "origin", "https://github.com/acme/widget.git")
+        self.git.run("remote", "set-url", "--push", "origin", str(self.bare))          # pushes go to the local bare, not GitHub
+        with unittest.mock.patch.object(Git, "branch_files", return_value=["README.md"]):   # github.com is not reachable here
+            self.assertEqual(self.init(FakeGitHub("acme", "widget"), env={}), 0)
         self.assertEqual(load_repo(self.p), RepoIdentity("acme", "widget", False, "main"))
 
     def test_refuses_a_gh_repo_that_is_not_the_origin(self):
-        g = Git(self.p.root); g.run("remote", "set-url", "origin", "https://github.com/acme/widget.git")
-        g.run("remote", "set-url", "--push", "origin", str(self.bare))
+        self.git.run("remote", "set-url", "origin", "https://github.com/acme/widget.git")
+        self.git.run("remote", "set-url", "--push", "origin", str(self.bare))
         fake = FakeGitHub()
-        with captured() as (_, err):
-            self.assertEqual(init(self.p, fake.runner, {"GH_REPO": "octo/demo"}), 2)
-        self.assertIn("GH_REPO names octo/demo, but origin is acme/widget on GitHub", err.getvalue())
-        self.assertEqual(fake.calls, []); self.assertTrue(self.p.dev.exists()); self.assertFalse(self.p.repo.exists())
-        with captured():
-            self.assertEqual(init(self.p, FakeGitHub("Acme", "Widget").runner, {"GH_REPO": "Acme/Widget"}), 0)
+        self.assertEqual(self.init(fake), 2)
+        self.assertIn("GH_REPO names octo/demo, but origin is acme/widget on GitHub", self.stderr)
+        self.assertEqual(fake.calls, []); self.assertFalse(self.p.repo.exists())
+        with unittest.mock.patch.object(Git, "branch_files", return_value=["README.md"]):
+            self.assertEqual(self.init(FakeGitHub("Acme", "Widget"), env={"GH_REPO": "Acme/Widget"}), 0)
 
     def test_a_push_check_that_times_out_says_to_check_the_network(self):
         timed_out = f"{PUSH_CHECK_TIMED_OUT} after 60 seconds"
-        with unittest.mock.patch.object(Git, "can_push", return_value=(False, timed_out)), captured() as (_, err):
-            self.assertEqual(init(self.p, FakeGitHub().runner, {"GH_REPO": "octo/demo"}), 2)
-        self.assertIn(f"{timed_out}; check the network and that `origin` is reachable, then run init again",
-                      err.getvalue())
-        self.assertNotIn("write access", err.getvalue())
+        with unittest.mock.patch.object(Git, "can_push", return_value=(False, timed_out)):
+            self.assertEqual(self.init(), 2)
+        self.assertIn(f"{timed_out}; check the network and that `origin` is reachable, then run init again", self.stderr)
+        self.assertNotIn("write access", self.stderr)
 
     def test_gh_missing(self):
         def gh_missing(argv, stdin):
             raise FileNotFoundError("gh")
         with captured() as (_, err):
             self.assertEqual(init(self.p, gh_missing, {"GH_REPO": "octo/demo"}), 2)
-        self.assertIn("the GitHub CLI (gh) is not installed", err.getvalue()); self.assertTrue(self.p.dev.exists())
+        self.assertIn("the GitHub CLI (gh) is not installed", err.getvalue())
+
+
+class BranchFiles(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "repo"; self.root.mkdir(); self.git = Git(self.root)
+        self.git.run("init", "-q", "-b", "main")
+        for key, value in IDENTITY:
+            self.git.run("config", key, value)
+
+    def commit(self, name):
+        (self.root / name).parent.mkdir(exist_ok=True); (self.root / name).write_text("x\n")
+        self.git.run("add", "-A"); self.git.run("commit", "-qm", f"add {name}")
+
+    def test_the_local_branch_where_there_is_no_origin(self):
+        self.commit("README.md"); self.commit("docs/a.md")
+        self.assertEqual(sorted(self.git.branch_files("main")), ["README.md", "docs/a.md"])
+
+    def test_a_branch_with_no_commit_has_none(self):
+        self.assertIsNone(self.git.branch_files("main"))
+        self.commit("README.md")
+        self.assertIsNone(self.git.branch_files("trunk"))
+
+    def test_origin_is_fetched_and_the_local_branch_is_not_read(self):
+        bare = Path(self.tmp.name) / "origin.git"; Git(self.root).run("init", "-q", "--bare", str(bare))
+        self.commit("README.md"); self.git.run("remote", "add", "origin", str(bare)); self.git.run("push", "-q", "origin", "main")
+        self.commit("local-only.md")                                                        # not pushed
+        self.assertEqual(self.git.branch_files("main"), ["README.md"])
+        self.assertEqual(self.git.run("rev-parse", "--verify", "-q", "refs/remotes/origin/main").returncode, 0)
+
+    def test_an_origin_without_the_branch_has_none(self):
+        bare = Path(self.tmp.name) / "origin.git"; Git(self.root).run("init", "-q", "--bare", str(bare))
+        self.commit("README.md"); self.git.run("remote", "add", "origin", str(bare))
+        self.assertIsNone(self.git.branch_files("main"))
 
 
 class Finish(helpers.AppliedInstance, unittest.TestCase):
@@ -142,27 +250,51 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
     def head(self) -> str:
         return Git(self.p.root).run("rev-parse", "HEAD").stdout
 
+    def finish(self):
+        with captured() as (out, err):
+            code = finish(self.p, self.fake.runner)
+        self.stdout, self.stderr = out.getvalue(), err.getvalue()
+        return code
+
+    def out(self): return self.stdout
+
+    def commit_all(self):
+        g = Git(self.p.root); g.run("add", "-A"); g.run("commit", "-qm", "docs: add notes")
+
+    def commit_count(self) -> int:
+        return int(Git(self.p.root).run("rev-list", "--count", "HEAD").stdout)
+
+    def last_subject(self) -> str:
+        return Git(self.p.root).run("log", "-1", "--format=%s").stdout.strip()
+
     def assert_unchanged(self, head: str):
         """The repository is as finish found it: same HEAD, clean tree, Scaffold still there."""
         self.assertEqual(self.head(), head); self.assertTrue(Git(self.p.root).is_clean())
         self.assertTrue(self.p.manifest.is_file())
 
-    def test_success_removes_scaffold_in_two_commits(self):
-        cache = self.p.scaffold / "tmp/leftover.cache"                              # ignored, so the tree is clean
+    def test_finish_removes_the_session_and_the_banner_in_one_commit_and_nothing_else(self):
+        (self.p.root / "scaffold/notes.md").write_text("the project's own\n"); self.commit_all()
+        cache = self.p.session / "tmp/leftover.cache"                               # ignored, so the tree is clean
         cache.parent.mkdir(); cache.write_bytes(b"")
-        with captured() as (out, _):
-            self.assertEqual(finish(self.p, self.fake.runner), 0)
+        count = self.commit_count()
+        self.assertEqual(self.finish(), 0)
+        self.assertEqual(self.commit_count(), count + 1)
+        self.assertEqual(self.last_subject(), "chore: remove the first session's state")
+        self.assertFalse(self.p.session.exists())
+        self.assertTrue((self.p.root / "scaffold/notes.md").is_file())
+        self.assertNotIn("scaffold:banner", (self.p.root / "AGENTS.md").read_text())
+        self.assertIn("Lendwell", (self.p.root / "AGENTS.md").read_text())
+        tracked = Git(self.p.root).ls_files()
+        self.assertEqual([t for t in tracked if t.startswith("scaffold/")], ["scaffold/notes.md"])
+        self.assertIn(".github/workflows/first-session.yml", tracked)                       # finish removes no workflow
+        self.assertIn("### First-session readiness", self.out())
+        self.assertIn("The first session's state is removed in one commit. Push it, then update the pull request body "
+                      "with the report above.", self.out())
+        self.assertNotIn("git reset", self.out())
+
+    def test_finish_leaves_no_empty_scaffold_directory_where_it_held_only_the_session(self):
+        self.assertEqual(self.finish(), 0)
         self.assertFalse(self.p.scaffold.exists())
-        g = Git(self.p.root)
-        self.assertEqual(g.run("log", "-2", "--format=%s").stdout.split("\n")[:2],
-                         ["ci: remove first-session workflow", "chore: remove first-session scaffold"])
-        tracked = g.ls_files()
-        self.assertFalse([t for t in tracked if t.startswith("scaffold/")])
-        self.assertNotIn(".github/workflows/first-session.yml", tracked)
-        agents = (self.p.root / "AGENTS.md").read_text()
-        self.assertNotIn("scaffold:", agents); self.assertIn("Lendwell", agents)
-        self.assertEqual(g.run("grep", "-l", "scaffold:", "--", ".").stdout, "")
-        self.assertIn("### First-session readiness", out.getvalue()); self.assertIn("git reset --hard HEAD~1", out.getvalue())
 
     def test_refuses_a_dirty_tree(self):
         head = self.head(); (self.p.root / "README.md").write_text("changed")
@@ -242,9 +374,9 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
             self.assertEqual(finish(self.p, self.fake.runner), 1)
         self.assertIn("Author identity unknown", err.getvalue()); self.assert_unchanged(head)
 
-    def test_a_failure_after_the_first_commit_puts_everything_back(self):
+    def test_a_hook_that_refuses_the_commit_puts_everything_back(self):
         g = Git(self.p.root); head = self.head(); hooks = self.p.root / ".git/hooks"
-        hook = hooks / "commit-msg"; hook.write_text("#!/bin/sh\nif head -n1 \"$1\" | grep -q '^ci:'; then\n"
+        hook = hooks / "commit-msg"; hook.write_text("#!/bin/sh\nif head -n1 \"$1\" | grep -q '^chore:'; then\n"
                                                      "  echo 'no ci commits here' >&2; exit 1\nfi\n")
         hook.chmod(0o755); g.run("config", "core.hooksPath", str(hooks))
         with captured() as (_, err):

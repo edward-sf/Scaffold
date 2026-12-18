@@ -61,7 +61,7 @@ def _write(path: Path, data: Any) -> None:
 
 def load_repo(p: Paths) -> RepoIdentity:
     if not p.repo.is_file():
-        raise NotInitialised("not initialised; run: scaffold/first-session init")
+        raise NotInitialised("not initialised; run: scaffold-first-session init")
     return RepoIdentity(**_read(p.repo))
 
 

@@ -14,9 +14,6 @@ class Paths:
         self.session = self.scaffold / "session"
         self.templates = self.home / "templates"
         self.specs = self.home / "specs"
-        self.dev = self.scaffold / "dev"
-        self.plugin = self.root / "plugin"                  # the scaffold plugin as a template carries it
-        self.marketplace = self.root / ".claude-plugin"
         self.manifest = self.session / "manifest.toml"
         self.repo = self.session / "repo.json"
         self.lock = self.session / "lock.json"

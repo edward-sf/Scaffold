@@ -1,11 +1,12 @@
 """The start and the end of the first session: `init` (Stage 0) and `finish` (Stage 8).
 
-Every import is at module top, because `finish` deletes the package it is running from.
+The tool runs from the plugin against the project, so neither command touches the tool itself.
 """
 
 import shutil
 import sys
 from collections.abc import Mapping
+from pathlib import Path
 
 from firstsession import check, report
 from firstsession.git import PUSH_CHECK_TIMED_OUT, Git
@@ -15,17 +16,20 @@ from firstsession.paths import Paths
 from firstsession.state import NotInitialised, RepoIdentity, load_repo, save_repo
 
 REFUSED = "finish refused: nothing was removed"
-SCAFFOLD_COMMIT = "chore: remove first-session scaffold"
-WORKFLOW_COMMIT = "ci: remove first-session workflow"
+SESSION_COMMIT = "chore: remove the first session's state"
+# Skeletons `init` installs: the project's path -> the template, under the plugin's templates/.
+SKELETONS = {"AGENTS.md": "project/AGENTS.md", "CLAUDE.md": "project/CLAUDE.md",
+             ".github/copilot-instructions.md": "project/copilot-instructions.md"}
+# A repository is a new project when every path on its default branch is one of these or lies under .github/.
+NEW_PROJECT_FILES = ("README", "README.md", "LICENSE", "LICENSE.md", "LICENSE.txt", ".gitignore", ".gitattributes",
+                     ".editorconfig", "AGENTS.md", "CLAUDE.md")
+LISTED_PATHS = 10
 PRIVATE_ON_FREE = """\
 On the GitHub Free plan, GitHub offers rulesets, secret scanning and push protection, and code scanning only to
 public repositories. If GitHub declines any of them for this private repository, the first session records it as
 not available, and SECURITY.md states the gap."""
-FINISHED = """\
-Scaffold is removed in two commits. Push them, then update the pull request body with the report above.
-If the push is refused because it changes a workflow file, run:
-    git reset --hard HEAD~1 && git push
-and ask the owner to delete .github/workflows/first-session.yml on this branch."""
+FINISHED = ("The first session's state is removed in one commit. Push it, then update the pull request body with the "
+            "report above.")
 
 
 def _error(message: str) -> None:
@@ -35,9 +39,9 @@ def _error(message: str) -> None:
 # -- init ----------------------------------------------------------------------
 
 def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
-    """Check the prerequisites, then remove scaffold/dev/, plugin/ and .claude-plugin/ and record the repository's
-    identity. Changes nothing unless every prerequisite holds; running it again is harmless. GH_REPO, when set, must
-    name the same repository as a GitHub `origin`."""
+    """Check the prerequisites, then install the three skeletons and record the repository's identity. Changes
+    nothing unless every prerequisite holds; run again, it does not install the skeletons again. GH_REPO, when set,
+    must name the same repository as a GitHub `origin`."""
     git = Git(paths.root)
     where = _repository(env, git)
     if where is None:
@@ -60,9 +64,6 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
         _error(f"gh cannot read {owner}/{name}; sign in with gh auth login or give this agent access to the repository")
         return 2
     data = answer.data
-    if data.get("is_template"):
-        _error("this is the Scaffold template itself; create a repository from it and run the first session there")
-        return 2
 
     problems = []
     if data.get("default_branch") != "main":
@@ -81,17 +82,50 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
             _error(problem)
         return 2
 
-    for template_only in (paths.dev, paths.plugin, paths.marketplace):
-        if template_only.exists():
-            shutil.rmtree(template_only)
+    if _is_inside(paths.home, paths.root):
+        _error("this is the scaffold plugin's own repository; run the first session in the project's repository")
+        return 2
+    on_main = git.branch_files("main")
+    if on_main is None:
+        _error('the default branch "main" has no commit yet; create the repository with a README, or push a first '
+               "commit yourself, then run init again")
+        return 2
+    held = sorted(path for path in on_main if path not in NEW_PROJECT_FILES and not path.startswith(".github/"))
+    if held:
+        more = f", and {len(held) - LISTED_PATHS} more" if len(held) > LISTED_PATHS else ""
+        _error(f"this repository is not a new project: it already holds {', '.join(held[:LISTED_PATHS])}{more}; "
+               "bringing an existing project to the conventions is not part of the first session")
+        return 2
+
+    if not paths.repo.exists():
+        replaced = install_skeletons(paths)
+        print(f"Installed: {', '.join(SKELETONS)}")
+        for path in replaced:
+            print(f"Replaced: {path} (the earlier text is on main)")
     paths.session.mkdir(parents=True, exist_ok=True)
     private = bool(data.get("private"))
     save_repo(paths, RepoIdentity(owner, name, private, data["default_branch"]))
     print(f"Repository: {owner}/{name} ({'private' if private else 'public'})")
     if private:
         print(PRIVATE_ON_FREE)
-    print("Next: read Stage 1 in scaffold/PLAYBOOK.md.")
+    print("Next: follow Stage 1 of the scaffold:first-session skill.")
     return 0
+
+
+def install_skeletons(paths: Paths) -> list[str]:
+    """Write the three skeletons into the project, replacing what is there; the paths that were already there."""
+    replaced = []
+    for path, template in SKELETONS.items():
+        target = paths.root / path
+        if target.exists():
+            replaced.append(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(paths.templates / template, target)
+    return replaced
+
+
+def _is_inside(path: Path, folder: Path) -> bool:
+    return path.resolve().is_relative_to(folder.resolve())
 
 
 def _repository(env: Mapping[str, str], git: Git) -> tuple[str, str] | None:
@@ -106,8 +140,8 @@ def _repository(env: Mapping[str, str], git: Git) -> tuple[str, str] | None:
 # -- finish --------------------------------------------------------------------
 
 def finish(paths: Paths, runner: Runner) -> int:
-    """Refuse unless the tree is clean and nothing blocks; then remove scaffold/ and the banner in one commit and
-    the first-session workflow in a second. Any failure on the way, an exception or an interrupt included, puts
+    """Refuse unless the tree is clean and nothing blocks; then remove scaffold/session/ and the banner in one commit.
+    Any failure on the way, an exception or an interrupt included, puts
     the repository back at the commit it started from."""
     try:
         repo = load_repo(paths)
@@ -137,7 +171,11 @@ def finish(paths: Paths, runner: Runner) -> int:
         raise
     if problem is not None:
         return _put_back(git, start, problem)
-    shutil.rmtree(paths.scaffold, ignore_errors=True)      # files git ignored, such as caches, are all that is left
+    shutil.rmtree(paths.session, ignore_errors=True)       # files git ignored, such as caches, are all that is left
+    try:
+        paths.scaffold.rmdir()                             # only where the session was all it held
+    except OSError:
+        pass
     print(summary)
     print()
     print(FINISHED)
@@ -145,9 +183,9 @@ def finish(paths: Paths, runner: Runner) -> int:
 
 
 def _remove(paths: Paths, git: Git) -> str | None:
-    """Make the two commits. None if both are made; otherwise why not, with the repository left for the caller to
+    """Make the commit. None if it is made; otherwise why not, with the repository left for the caller to
     reset. AGENTS.md is read and written without decoding loss or newline translation."""
-    removed = git.run("rm", "-r", "-q", "scaffold")
+    removed = git.run("rm", "-r", "-q", paths.session.relative_to(paths.root).as_posix())
     if removed.returncode != 0:
         return removed.stderr
     agents = paths.root / "AGENTS.md"
@@ -161,12 +199,9 @@ def _remove(paths: Paths, git: Git) -> str | None:
     left = _markers(paths, git.ls_files())
     if left:
         return "\n".join(left)
-    workflow = paths.workflow.relative_to(paths.root).as_posix()
-    steps = (("commit", "-q", "-m", SCAFFOLD_COMMIT), ("rm", "-q", workflow), ("commit", "-q", "-m", WORKFLOW_COMMIT))
-    for step in steps:
-        done = git.run(*step)
-        if done.returncode != 0:
-            return done.stderr or done.stdout
+    done = git.run("commit", "-q", "-m", SESSION_COMMIT)
+    if done.returncode != 0:
+        return done.stderr or done.stdout
     return None
 
 

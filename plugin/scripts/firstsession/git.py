@@ -35,6 +35,22 @@ class Git:
             raise RuntimeError(f"git ls-files failed: {result.stderr.strip()}")
         return [path for path in result.stdout.split("\0") if path]
 
+    def branch_files(self, branch: str) -> list[str] | None:
+        """The tracked paths of `origin/<branch>`, after fetching it, or of the local `<branch>` where the repository
+        has no `origin`; None where that branch has no commit (or origin cannot give it)."""
+        if self.run("remote", "get-url", "origin").returncode == 0:
+            ref = f"refs/remotes/origin/{branch}"
+            if self.run("fetch", "-q", "origin", f"+refs/heads/{branch}:{ref}").returncode != 0:
+                return None
+        else:
+            ref = f"refs/heads/{branch}"
+        if self.run("rev-parse", "--verify", "-q", f"{ref}^{{commit}}").returncode != 0:
+            return None
+        result = self.run("ls-tree", "-r", "-z", "--name-only", ref)
+        if result.returncode != 0:
+            raise RuntimeError(f"git ls-tree failed: {result.stderr.strip()}")
+        return [path for path in result.stdout.split("\0") if path]
+
     def is_clean(self) -> bool:
         """True if `git status --porcelain` succeeds and lists nothing: no change, staged or not, no untracked file."""
         result = self.run("status", "--porcelain")

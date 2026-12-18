@@ -1,4 +1,4 @@
-"""The command line of scaffold/first-session.
+"""The command line of scaffold-first-session.
 
 Exit codes: 0 success; 1 a check fails, `finish` refuses, or `apply` hits an error; 2 a usage or
 precondition error. Each subcommand has an `args_<name>` function that defines its arguments and a
@@ -103,7 +103,7 @@ def cmd_apply(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
     missing = []
     if "2" not in load_approvals(paths).gates:
         missing.append("a recorded Gate 2 approval; record the owner's words with: "
-                       "scaffold/first-session record gate 2 --text \"<the owner's words>\"")
+                       "scaffold-first-session record gate 2 --text \"<the owner's words>\"")
     if find_adr(paths) is None:
         missing.append("exactly one stack decision record at docs/adr/0001-<slug>.md")
     if missing:

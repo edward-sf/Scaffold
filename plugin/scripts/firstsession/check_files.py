@@ -46,8 +46,8 @@ class Result:
 
 
 _UNWRITTEN = "has unwritten sections"
-NO_MANIFEST = "the roadmap manifest is missing or invalid; run scaffold/first-session plan to see why"
-_RENDER = "run: scaffold/first-session render"
+NO_MANIFEST = "the roadmap manifest is missing or invalid; run scaffold-first-session plan to see why"
+_RENDER = "run: scaffold-first-session render"
 _HYGIENE = (".editorconfig", ".gitattributes", ".gitignore")
 _WORKFLOWS = ("pr-conventions.yml", "secret-scan.yml", "codeql.yml", "first-session.yml")
 _AGENT_POINTERS = ("docs/PRODUCT.md", "docs/ROADMAP.md", "docs/adr/", "CONTRIBUTING.md", "SECURITY.md")

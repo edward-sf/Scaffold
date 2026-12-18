@@ -24,7 +24,7 @@ from .paths import Paths
 from .state import (IssueRef, Lock, RepoIdentity, load_lock, load_unavailable, save_lock,
                     save_unavailable)
 
-APPLY_COMMAND = "scaffold/first-session apply"
+APPLY_COMMAND = "scaffold-first-session apply"
 APPLY_UI = "Run this command yourself with a credential that can create issues, labels and milestones."
 ADR_PLACEHOLDER = "docs/adr/0001-<slug>.md"
 VULN_REPORTING_PRIVATE = "Private vulnerability reporting is only offered on public repositories."
@@ -68,7 +68,7 @@ OWNER_STEPS = {
 }
 CODE_SCANNING_UNREAD = (
     "reading code scanning was refused ({answer}). Ask the owner to check whether code scanning is available to "
-    "this repository; if GitHub tells them it is not, record its answer with: scaffold/first-session record "
+    "this repository; if GitHub tells them it is not, record its answer with: scaffold-first-session record "
     "unavailable F-CODEQL --text \"<GitHub's message>\", and remove .github/workflows/codeql.yml as the playbook says")
 # When a ruleset exists and updating it is refused; "{id}" is the ruleset's id, "{name}" its name and "{file}"
 # the session file that holds it.

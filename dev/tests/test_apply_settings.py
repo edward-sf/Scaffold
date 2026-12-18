@@ -185,7 +185,7 @@ class ApplySettings(unittest.TestCase):
         self.assertEqual(refusal.command, "gh api repos/octo/demo/code-scanning/alerts")
         self.assertIn("HTTP 403: Resource not accessible by integration", refusal.what)
         for phrase in ("whether code scanning is available",
-                       'scaffold/first-session record unavailable F-CODEQL --text "<GitHub\'s message>"',
+                       'scaffold-first-session record unavailable F-CODEQL --text "<GitHub\'s message>"',
                        ".github/workflows/codeql.yml"):
             self.assertIn(phrase, refusal.what)
         self.assertEqual(self.go(FakeGitHub(paid_plan=True, paid_security=True, private=True)).refusals, [])
