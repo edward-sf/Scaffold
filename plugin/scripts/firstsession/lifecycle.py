@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from firstsession import check, report
-from firstsession.git import PUSH_CHECK_TIMED_OUT, Git
+from firstsession.git import PUSH_CHECK_TIMED_OUT, Git, GitError
 from firstsession.github import GhError, GhMissing, GitHub, Runner
 from firstsession.markers import BANNER_BEGIN, BANNER_END, find_markers, strip_banner
 from firstsession.paths import Paths
@@ -85,7 +85,12 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
     if _is_inside(paths.home, paths.root):
         _error("this is the scaffold plugin's own repository; run the first session in the project's repository")
         return 2
-    on_main = git.branch_files("main")
+    try:
+        on_main = git.branch_files("main")
+    except GitError as e:
+        _error(f'could not read "main" from origin: {e}; check the network and that this agent can read the '
+               "repository, then run init again")
+        return 2
     if on_main is None:
         _error('the default branch "main" has no commit yet; create the repository with a README, or push a first '
                "commit yourself, then run init again")
@@ -97,11 +102,20 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
                "bringing an existing project to the conventions is not part of the first session")
         return 2
 
+    if git.current_branch() == "main":
+        _error('you are on "main"; create the session\'s branch first, for example: git switch -c docs/first-session')
+        return 2
     if not paths.repo.exists():
+        unsaved = git.uncommitted(*SKELETONS)
+        if unsaved:
+            for path in unsaved:
+                _error(f"{path} has uncommitted changes; commit or discard them, then run init again")
+            return 2
         replaced = install_skeletons(paths)
         print(f"Installed: {', '.join(SKELETONS)}")
         for path in replaced:
-            print(f"Replaced: {path} (the earlier text is on main)")
+            where = "on main" if path in on_main else "in this branch's history"
+            print(f"Replaced: {path} (the earlier text is {where})")
     paths.session.mkdir(parents=True, exist_ok=True)
     private = bool(data.get("private"))
     save_repo(paths, RepoIdentity(owner, name, private, data["default_branch"]))

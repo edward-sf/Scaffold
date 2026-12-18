@@ -11,7 +11,7 @@ from dev.fake_github import NO_CODE_SCANNING, NO_SECRET_SCANNING, RULESETS_NEED_
 from dev.tests import helpers
 from dev.tests.helpers import make_instance
 from firstsession.cli import main
-from firstsession.git import PUSH_CHECK_TIMED_OUT, Git
+from firstsession.git import PUSH_CHECK_TIMED_OUT, Git, GitError
 from firstsession.lifecycle import _put_back, finish, init
 from firstsession.markers import BANNER_BEGIN, BANNER_END
 from firstsession.paths import Paths
@@ -41,12 +41,15 @@ class Init(unittest.TestCase):
             self.git.run("config", key, value); Git(self.bare).run("config", key, value)
         self.git.run("remote", "add", "origin", str(self.bare))
         self.commit_all("Initial commit"); self.git.run("push", "-q", "origin", "main")
+        self.git.run("switch", "-q", "-c", "docs/first-session")
 
     def commit_all(self, subject="chore: change"):
         self.git.run("add", "-A"); self.git.run("commit", "-qm", subject)
 
     def push(self):
-        self.commit_all(); self.git.run("push", "-q", "origin", "main")
+        """Commit to main, push it, and come back to the session's branch."""
+        self.git.run("switch", "-q", "main"); self.commit_all(); self.git.run("push", "-q", "origin", "main")
+        self.git.run("switch", "-q", "docs/first-session")
 
     def init(self, fake=None, env=None, paths=None):
         with captured() as (out, err):
@@ -142,6 +145,41 @@ class Init(unittest.TestCase):
                       self.stderr)
         self.assertFalse(plugin.repo.exists()); self.assertFalse((self.p.root / ".github/copilot-instructions.md").exists())
 
+    def test_a_failed_fetch_is_not_a_branch_with_no_commit(self):
+        self.git.run("remote", "set-url", "origin", str(Path(self.tmp.name) / "gone.git"))
+        with unittest.mock.patch.object(Git, "can_push", return_value=(True, "")):
+            self.assertEqual(self.init(), 2)
+        self.assertIn('could not read "main" from origin: ', self.stderr)
+        self.assertIn("; check the network and that this agent can read the repository, then run init again", self.stderr)
+        self.assertNotIn("no commit yet", self.stderr); self.assertFalse(self.p.repo.exists())
+
+    def test_init_refuses_over_uncommitted_changes_to_a_skeleton_and_names_each(self):
+        agents = self.p.root / "AGENTS.md"; agents.write_text("my own notes\n")
+        (self.p.root / ".github/copilot-instructions.md").write_text("mine\n")
+        self.assertEqual(self.init(), 2)
+        self.assertIn("AGENTS.md has uncommitted changes; commit or discard them, then run init again", self.stderr)
+        self.assertIn(".github/copilot-instructions.md has uncommitted changes; commit or discard them", self.stderr)
+        self.assertNotIn("CLAUDE.md has", self.stderr)
+        self.assertEqual(agents.read_text(), "my own notes\n"); self.assertFalse(self.p.repo.exists())
+
+    def test_an_untracked_skeleton_counts_as_uncommitted(self):
+        self.git.run("rm", "-q", "CLAUDE.md"); self.git.run("commit", "-qm", "drop it")
+        (self.p.root / "CLAUDE.md").write_text("mine\n")
+        self.assertEqual(self.init(), 2); self.assertIn("CLAUDE.md has uncommitted changes", self.stderr)
+
+    def test_replaced_says_where_the_earlier_text_really_is(self):
+        (self.p.root / ".github/copilot-instructions.md").write_text("added on the session's branch\n"); self.commit_all()
+        self.assertEqual(self.init(), 0)
+        self.assertIn("Replaced: AGENTS.md (the earlier text is on main)", self.out())
+        self.assertIn("Replaced: .github/copilot-instructions.md (the earlier text is in this branch's history)", self.out())
+
+    def test_init_refuses_on_the_default_branch(self):
+        self.git.run("switch", "-q", "main")
+        self.assertEqual(self.init(), 2)
+        self.assertIn('you are on "main"; create the session\'s branch first, for example: git switch -c docs/first-session',
+                      self.stderr)
+        self.assertFalse(self.p.repo.exists()); self.assertNotIn("scaffold:banner", (self.p.root / "AGENTS.md").read_text())
+
     def test_a_template_repository_is_no_longer_refused(self):
         self.assertEqual(self.init(FakeGitHub(is_template=True)), 0)
 
@@ -233,6 +271,11 @@ class BranchFiles(unittest.TestCase):
         self.commit("local-only.md")                                                        # not pushed
         self.assertEqual(self.git.branch_files("main"), ["README.md"])
         self.assertEqual(self.git.run("rev-parse", "--verify", "-q", "refs/remotes/origin/main").returncode, 0)
+
+    def test_an_unreadable_origin_raises_instead_of_answering_none(self):
+        self.commit("README.md"); self.git.run("remote", "add", "origin", str(Path(self.tmp.name) / "gone.git"))
+        with self.assertRaises(GitError):
+            self.git.branch_files("main")
 
     def test_an_origin_without_the_branch_has_none(self):
         bare = Path(self.tmp.name) / "origin.git"; Git(self.root).run("init", "-q", "--bare", str(bare))
@@ -377,11 +420,11 @@ class Finish(helpers.AppliedInstance, unittest.TestCase):
     def test_a_hook_that_refuses_the_commit_puts_everything_back(self):
         g = Git(self.p.root); head = self.head(); hooks = self.p.root / ".git/hooks"
         hook = hooks / "commit-msg"; hook.write_text("#!/bin/sh\nif head -n1 \"$1\" | grep -q '^chore:'; then\n"
-                                                     "  echo 'no ci commits here' >&2; exit 1\nfi\n")
+                                                     "  echo 'no chore commits here' >&2; exit 1\nfi\n")
         hook.chmod(0o755); g.run("config", "core.hooksPath", str(hooks))
         with captured() as (_, err):
             self.assertEqual(finish(self.p, self.fake.runner), 1)
-        self.assertIn("no ci commits here", err.getvalue()); self.assert_unchanged(head)
+        self.assertIn("no chore commits here", err.getvalue()); self.assert_unchanged(head)
 
     def test_an_exception_during_removal_puts_everything_back(self):
         head = self.head(); agents = self.p.root / "AGENTS.md"; before = agents.read_bytes(); seen = []

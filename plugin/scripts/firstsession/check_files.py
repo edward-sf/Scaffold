@@ -305,7 +305,7 @@ class _Checker:
     def markers(self) -> _Verdict:
         found = []
         for rel in self.tracked:
-            text = None if rel.startswith("scaffold/") else self.text(rel)
+            text = None if rel.startswith("scaffold/session/") else self.text(rel)
             if text is not None:
                 found += [f"{rel}:{n}" for n, _ in find_markers(text)]
         return _verdict([f"unwritten sections at {', '.join(found)}"] if found else [])

@@ -20,6 +20,14 @@ def parse_remote(url: str) -> tuple[str, str] | None:
     return (match.group(1), match.group(2)) if match else None
 
 
+def _no_prompt_env() -> dict[str, str]:
+    return {**os.environ, "GIT_TERMINAL_PROMPT": "0", "SSH_ASKPASS_REQUIRE": "never"}
+
+
+class GitError(Exception):
+    """git could not do what was asked, for a reason other than the answer being \"no\"."""
+
+
 class Git:
     def __init__(self, root: Path):
         self.root = Path(root)
@@ -35,13 +43,28 @@ class Git:
             raise RuntimeError(f"git ls-files failed: {result.stderr.strip()}")
         return [path for path in result.stdout.split("\0") if path]
 
+    def _network(self, *args: str) -> subprocess.CompletedProcess:
+        """Run `git <args>` where it may reach the remote: nothing can prompt, as in `can_push`, and it gives up after
+        PUSH_CHECK_TIMEOUT seconds with GitError."""
+        try:
+            return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True,
+                                  stdin=subprocess.DEVNULL, env=_no_prompt_env(), start_new_session=os.name == "posix",
+                                  timeout=PUSH_CHECK_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise GitError(f"git {args[0]} timed out after {PUSH_CHECK_TIMEOUT} seconds") from None
+
     def branch_files(self, branch: str) -> list[str] | None:
         """The tracked paths of `origin/<branch>`, after fetching it, or of the local `<branch>` where the repository
-        has no `origin`; None where that branch has no commit (or origin cannot give it)."""
+        has no `origin`; None where that branch has no commit. Raises GitError where origin cannot be read."""
         if self.run("remote", "get-url", "origin").returncode == 0:
             ref = f"refs/remotes/origin/{branch}"
-            if self.run("fetch", "-q", "origin", f"+refs/heads/{branch}:{ref}").returncode != 0:
+            listed = self._network("ls-remote", "--exit-code", "origin", f"refs/heads/{branch}")
+            if listed.returncode == 2:                                  # origin answered: it has no such branch
                 return None
+            fetched = listed if listed.returncode != 0 else self._network(
+                "fetch", "-q", "origin", f"+refs/heads/{branch}:{ref}")
+            if fetched.returncode != 0:
+                raise GitError(((fetched.stderr or fetched.stdout).strip().splitlines() or ["git failed"])[0])
         else:
             ref = f"refs/heads/{branch}"
         if self.run("rev-parse", "--verify", "-q", f"{ref}^{{commit}}").returncode != 0:
@@ -50,6 +73,16 @@ class Git:
         if result.returncode != 0:
             raise RuntimeError(f"git ls-tree failed: {result.stderr.strip()}")
         return [path for path in result.stdout.split("\0") if path]
+
+    def current_branch(self) -> str | None:
+        """The checked-out branch, or None where HEAD is detached."""
+        result = self.run("symbolic-ref", "--short", "-q", "HEAD")
+        return result.stdout.strip() or None if result.returncode == 0 else None
+
+    def uncommitted(self, *paths: str) -> list[str]:
+        """Which of `paths` have changes that are staged, unstaged or untracked."""
+        return [path for path in paths
+                if self.run("status", "--porcelain", "--untracked-files=all", "--", path).stdout.strip()]
 
     def is_clean(self) -> bool:
         """True if `git status --porcelain` succeeds and lists nothing: no change, staged or not, no untracked file."""
@@ -71,7 +104,7 @@ class Git:
         try:
             result = subprocess.run(["git", "push", "--dry-run", "origin", ACCESS_CHECK], cwd=self.root,
                                     capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                                    env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "SSH_ASKPASS_REQUIRE": "never"},
+                                    env=_no_prompt_env(),
                                     start_new_session=os.name == "posix", timeout=PUSH_CHECK_TIMEOUT)
         except subprocess.TimeoutExpired:
             return False, f"{PUSH_CHECK_TIMED_OUT} after {PUSH_CHECK_TIMEOUT} seconds"

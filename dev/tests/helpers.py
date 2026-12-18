@@ -53,6 +53,7 @@ def make_instance(tmp: Path, template: bool = True) -> Paths:
     _git(tmp, "config", "commit.gpgsign", "false")
     _git(tmp, "add", "-A")
     _git(tmp, "commit", "-q", "-m", "Initial commit")
+    _git(tmp, "switch", "-q", "-c", "docs/first-session")         # init refuses on main
     p = Paths(tmp)
     install_skeletons(p)
     save_repo(p, RepoIdentity("octo", "demo", False, "main"))

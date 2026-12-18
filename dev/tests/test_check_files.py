@@ -41,6 +41,13 @@ class CheckFiles(unittest.TestCase):
         self.assertEqual(self.status("F-SECURITY"), Status.FAIL)
         self.assertIn("SECURITY.md:2", {x.id: x for x in self.results()}["F-MARKERS"].detail)
 
+    def test_a_marker_in_the_projects_own_file_under_scaffold_fails_but_the_session_folder_is_skipped(self):
+        marker = "x\n<!-- scaffold:write documents.md#security-intro -->\n"
+        (self.p.session / "notes.md").write_text(marker); (self.p.root / "scaffold/notes.md").write_text(marker)
+        Git(self.p.root).run("add", "-A")
+        detail = {x.id: x for x in self.results()}["F-MARKERS"].detail
+        self.assertIn("scaffold/notes.md:2", detail); self.assertNotIn("scaffold/session/", detail)
+
     def test_write_section_left_empty_fails(self):
         path = self.p.root / "SECURITY.md"; valid = path.read_text(); template = (self.p.templates / "SECURITY.md").read_text()
         path.write_text(fill(re.sub(r"(?m)^<!-- scaffold:write .*\n", "", template), self.m, REPO))

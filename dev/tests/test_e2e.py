@@ -97,6 +97,7 @@ class EndToEnd(unittest.TestCase):
         for setting in ("user.name=", "user.email=", "commit.gpgsign=false"):
             self.assertIn(setting, local)
 
+        self.assertEqual(run("git", "switch", "-q", "-c", "docs/first-session").returncode, 0)   # init refuses on main
         expect(0, "init")
         expect(1, "check")                                                      # nothing delivered yet
         shutil.copy(FIXTURES / "manifest.toml", repo / "scaffold/session/manifest.toml")
