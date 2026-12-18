@@ -38,7 +38,7 @@
 No behaviour changes in this task. Every existing test keeps its meaning and passes from the new places.
 
 **Files:**
-- Move: `scaffold/dev/` → `dev/`; `scaffold/firstsession/` → `plugin/scripts/firstsession/`; `scaffold/first-session` → `plugin/scripts/scaffold-first-session`; `scaffold/templates/` → `plugin/templates/`; `scaffold/specs/` → `plugin/specs/`; `scaffold/DELIVERABLES.md` → `plugin/specs/DELIVERABLES.md`; `scaffold/PLAYBOOK.md` → `plugin/specs/PLAYBOOK.md` (its home until Task 6); delete `scaffold/.gitignore`.
+- Move: `scaffold/dev/` → `dev/`; `scaffold/firstsession/` → `plugin/scripts/firstsession/`; `scaffold/first-session` → `plugin/scripts/scaffold-first-session`; `scaffold/templates/` → `plugin/templates/`; `scaffold/specs/` → `plugin/specs/`; `scaffold/DELIVERABLES.md` → `plugin/specs/DELIVERABLES.md`; `scaffold/PLAYBOOK.md` → `plugin/specs/PLAYBOOK.md` (its home until Task 6); `scaffold/.gitignore` → `dev/.gitignore`.
 - Modify: `plugin/scripts/firstsession/paths.py`, `plugin/scripts/scaffold-first-session`, `dev/run-tests`, `dev/rehearse`, `dev/rehearse-leg`, `dev/tests/helpers.py`, every test's `ROOT` and imports, `.github/workflows/first-session.yml` (its `Tool tests` job runs `dev/run-tests`).
 - Create: `dev/tests/fixtures/template/` (below).
 - Delete: `test_an_instance_holds_none_of_it` and `test_nothing_in_the_plugin_imports_the_first_session_tool` in `dev/tests/test_plugin_layout.py`. Both pin the arrangement this plan ends.
@@ -118,12 +118,17 @@ def accepts(body: str) -> bool:
     return (agentsmd.conventions_version(body) == 2 and tiers is not None
             and all({"PR Conventions", "Secret scan"} <= set(names) for names in tiers.values()))
 
+ACCEPTED = {"valid", "valid, one name with and", "valid, trailing spaces", "fence line then real lines",
+            "real lines then a duplicate in a fence", "indented real plus one", "version with trailing spaces"}
+
 class Lines(unittest.TestCase):
-    def test_every_row_is_read_as_its_name_says(self):
+    def test_every_row_is_accepted_or_rejected_as_before(self):
         for name, body in ROWS.items():
             with self.subTest(name):
-                self.assertEqual(accepts(body), name.startswith("valid"))
+                self.assertEqual(accepts(body), name in ACCEPTED)
 ```
+
+`ACCEPTED` is the set both readers accept today. The file also keeps two tests of the deleted one, on the single reader: the example in `plugin/specs/agents.md` is accepted, and the fence reader's cases (the list `texts` of `test_both_fence_readers_yield_the_same_lines`) yield the lines they yield today, written into the test as expected values before the second reader is deleted.
 
 ```python
 class Call(unittest.TestCase):
@@ -173,6 +178,7 @@ git commit -m "refactor(plugin): read AGENTS.md, call gh and hold the rulesets i
 - Produces: `lifecycle.SKELETONS = {"AGENTS.md": "project/AGENTS.md", "CLAUDE.md": "project/CLAUDE.md", ".github/copilot-instructions.md": "project/copilot-instructions.md"}` and `lifecycle.NEW_PROJECT_FILES = ("README", "README.md", "LICENSE", "LICENSE.md", "LICENSE.txt", ".gitignore", ".gitattributes", ".editorconfig", "AGENTS.md", "CLAUDE.md")`. A repository is a new project when every path on its default branch is one of these or lies under `.github/`.
 - Produces: `lifecycle.SESSION_COMMIT = "chore: remove the first session's state"`.
 - `Paths` loses `dev`, `plugin` and `marketplace`.
+- `helpers.make_instance` installs the three skeletons after its first commit, as `init` does, so that it still stands for a repository after `init`.
 
 The banner in `plugin/templates/project/AGENTS.md`, between the two banner markers, is exactly:
 
@@ -271,7 +277,7 @@ git commit -m "feat(plugin): start and end a first session without touching anyt
 - Produces in `render.py`: `LIFECYCLE = (".github/workflows/pr-conventions.yml",)`, `BASELINE = (".github/workflows/secret-scan.yml", ".github/workflows/codeql.yml", ".github/dependabot.yml", ".github/ISSUE_TEMPLATE/feature_request.yml", ".editorconfig", ".gitattributes", ".gitignore")`, `HYGIENE = (".editorconfig", ".gitattributes", ".gitignore")`. `render` writes each lifecycle file from `templates/lifecycle/`, always, and each baseline file from `templates/baseline/` only where the working tree has none. It does not install `codeql.yml` where `F-CODEQL` is recorded as not available. The three files it installs once (`CONTRIBUTING.md`, `SECURITY.md`, `.github/PULL_REQUEST_TEMPLATE.md`) are also written where the file is there but still equals the default branch's, so that a pull request template the repository was created with is replaced, and one the agent has begun to complete is not.
 - Produces: `Git.branch_file(branch: str, rel: str) -> bytes | None`, the file's bytes on `origin/<branch>` as last fetched (the local branch where there is no `origin`), or `None` if that branch has no such file. It raises `GitError`, a new exception in `git.py`, where the branch cannot be read.
 - Produces: `scaffoldcore.workflows.job_names(root: Path) -> set[str]`: the value of every `name:` line, at any depth, in the files `.github/workflows/*.yml` and `*.yaml`, with surrounding quotes removed.
-- `Paths` loses `shipped` and `workflow`. `finish` no longer mentions a workflow.
+- `Paths` loses `shipped` and `workflow`. `finish` no longer mentions a workflow, and the allowed workflow files of `F-PATHS` lose `first-session.yml`. The test helpers that stand for a rendered repository install the lifecycle file as `render` does.
 
 The rules, as the check's messages state them:
 
