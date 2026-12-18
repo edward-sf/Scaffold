@@ -2,6 +2,7 @@ import contextlib
 import io
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 import unittest.mock
@@ -179,6 +180,46 @@ class Init(unittest.TestCase):
         self.assertIn('you are on "main"; create the session\'s branch first, for example: git switch -c docs/first-session',
                       self.stderr)
         self.assertFalse(self.p.repo.exists()); self.assertNotIn("scaffold:banner", (self.p.root / "AGENTS.md").read_text())
+
+    def checkout_without_a_commit(self, origin: Path) -> Path:
+        """A real clone of `origin` in which nothing is committed, on an unborn `docs/first-session`."""
+        root = Path(self.tmp.name) / "fresh"; shutil.rmtree(root, ignore_errors=True)
+        subprocess.run(["git", "clone", "-q", str(origin), str(root)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(root), "symbolic-ref", "HEAD", "refs/heads/docs/first-session"], check=True)
+        return root
+
+    def test_a_clone_of_an_empty_repository_is_refused_for_its_missing_commit_not_for_push_access(self):
+        empty = Path(self.tmp.name) / "empty.git"; Git(self.p.root).run("init", "-q", "--bare", str(empty))
+        fresh = Paths(self.checkout_without_a_commit(empty)); before = Git(fresh.root).run("status", "--porcelain").stdout
+        self.assertEqual(self.init(paths=fresh), 2)
+        self.assertIn('the default branch "main" has no commit yet; create the repository with a README, or push a '
+                      "first commit yourself, then run init again", self.stderr)
+        self.assertNotIn("cannot push", self.stderr)
+        self.assertFalse(fresh.repo.exists()); self.assertEqual(Git(fresh.root).run("status", "--porcelain").stdout, before)
+
+    def test_a_checkout_with_no_commit_whose_origin_has_main_is_refused_with_the_fix(self):
+        fresh = Paths(self.checkout_without_a_commit(self.bare))      # self.bare holds main with commits
+        self.assertEqual(self.init(paths=fresh), 2)
+        self.assertIn('this checkout has no commit, but "main" on origin has; cut the session\'s branch from it, for '
+                      "example: git switch -c docs/first-session origin/main", self.stderr)
+        self.assertFalse(fresh.repo.exists()); self.assertFalse((fresh.root / "AGENTS.md").exists())
+        self.assertFalse((fresh.root / ".github").exists())
+
+    def test_the_fix_the_refusal_names_works_on_an_unborn_branch_of_either_name(self):
+        for unborn in ("docs/first-session", "main"):
+            with self.subTest(unborn=unborn):
+                fresh = self.checkout_without_a_commit(self.bare)
+                subprocess.run(["git", "-C", str(fresh), "symbolic-ref", "HEAD", f"refs/heads/{unborn}"], check=True)
+                self.assertIsNotNone(Git(fresh).branch_files("main"))
+                done = subprocess.run(["git", "-C", str(fresh), "switch", "-c", "docs/first-session", "origin/main"],
+                                      capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertTrue(Git(fresh).has_commit())
+
+    def test_the_push_check_is_still_made_where_the_checkout_has_commits(self):
+        with unittest.mock.patch.object(Git, "can_push", return_value=(False, "denied")) as push:
+            self.assertEqual(self.init(), 2)
+        push.assert_called_once(); self.assertIn("this agent cannot push to the repository: denied", self.stderr)
 
     def test_a_template_repository_is_no_longer_refused(self):
         self.assertEqual(self.init(FakeGitHub(is_template=True)), 0)

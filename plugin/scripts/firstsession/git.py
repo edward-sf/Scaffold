@@ -120,6 +120,10 @@ class Git:
             raise NoSharedHistory(f"HEAD and {branch} have no commit in common")
         return self._file_at(base.stdout.strip(), rel)
 
+    def has_commit(self) -> bool:
+        """True if the checkout has at least one commit (HEAD names one)."""
+        return self.run("rev-parse", "--verify", "-q", "HEAD^{commit}").returncode == 0
+
     def current_branch(self) -> str | None:
         """The checked-out branch, or None where HEAD is detached."""
         result = self.run("symbolic-ref", "--short", "-q", "HEAD")

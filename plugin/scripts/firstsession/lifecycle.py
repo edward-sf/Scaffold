@@ -71,7 +71,8 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
                         'expect "main" — rename it under Settings → Branches')
     if not data.get("has_issues"):
         problems.append("issues are turned off; turn them on under Settings → General → Features")
-    pushable, message = git.can_push()
+    # With no commit in the checkout there is nothing to push, so the check could only fail for the wrong reason.
+    pushable, message = git.can_push() if git.has_commit() else (True, "")
     if not pushable:
         first_line = message.partition("\n")[0]
         remedy = ("check the network and that `origin` is reachable, then run init again"
@@ -102,6 +103,10 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
                "bringing an existing project to the conventions is not part of the first session")
         return 2
 
+    if not git.has_commit():
+        _error('this checkout has no commit, but "main" on origin has; cut the session\'s branch from it, for example: '
+               "git switch -c docs/first-session origin/main")
+        return 2
     if git.current_branch() == "main":
         _error('you are on "main"; create the session\'s branch first, for example: git switch -c docs/first-session')
         return 2
