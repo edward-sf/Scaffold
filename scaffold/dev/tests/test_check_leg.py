@@ -52,7 +52,10 @@ class Leg(AppliedInstance, unittest.TestCase):
 
     def test_an_unreviewed_task_fails_by_number(self):
         del self.fake.reviews[12]
-        self.assertIn("#12 has no scaffold review", self.res()["L-TASK-REVIEWS"].detail)
+        detail = self.res()["L-TASK-REVIEWS"].detail
+        self.assertIn("#12 has no scaffold review", detail)
+        self.assertIn("run a review round on its head commit 01234567 now", detail)
+        self.assertIn("under the current epic", detail)
         self.fake.add_review(12, "<!-- scaffold:review round=2 fix-now=1 -->")
         self.assertIn("#12's last review leaves 1 finding to fix now", self.res()["L-TASK-REVIEWS"].detail)
         self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.FAIL)
@@ -258,8 +261,10 @@ class Leg(AppliedInstance, unittest.TestCase):
         self.assertIn("#12", r.detail)
         self.assertIn("aaaaaaaa", r.detail)
         self.assertIn("01234567", r.detail)                                   # the pull request's head commit
-        self.assertIn("tell the owner", r.detail)
-        self.assertIn("Could not check", r.detail)
+        self.assertIn("run a review round on its head commit 01234567 now", r.detail)
+        self.assertIn("under the current epic", r.detail)
+        self.assertNotIn("tell the owner", r.detail)
+        self.assertNotIn("Could not check", r.detail)
         self.fake.add_review(12, "<!-- scaffold:review round=2 fix-now=0 -->")   # a new round, on the head
         self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.PASS)
 
@@ -278,6 +283,24 @@ class Leg(AppliedInstance, unittest.TestCase):
                 self.assertIn("#12", r.detail)
         del self.fake.reviews[12][-1]["commit_id"]
         self.assertEqual(self.res()["L-TASK-REVIEWS"].status, Status.UNVERIFIED)
+
+    def test_findings_left_to_fix_now_fail_whatever_the_reviews_commit(self):
+        self.fake.add_review(12, "<!-- scaffold:review round=2 fix-now=2 -->")
+        for value in (None, "", "a" * 40):
+            with self.subTest(commit_id=value):
+                self.fake.reviews[12][-1]["commit_id"] = value
+                r = self.res()["L-TASK-REVIEWS"]
+                self.assertEqual(r.status, Status.FAIL)
+                self.assertIn("#12's last review leaves 2 findings to fix now", r.detail)
+                self.assertNotIn("made on", r.detail)
+
+    def test_a_commit_that_is_not_a_full_sha_is_unread(self):
+        for value in ("", "abc", "A" * 40, "g" * 40, "a" * 41):
+            with self.subTest(commit_id=value):
+                self.fake.reviews[12][-1]["commit_id"] = value
+                r = self.res()["L-TASK-REVIEWS"]
+                self.assertEqual(r.status, Status.UNVERIFIED)
+                self.assertIn("#12", r.detail)
 
     def test_a_task_whose_head_commit_cannot_be_read_is_unverified(self):
         del self.fake.pulls[12]["head"]["sha"]

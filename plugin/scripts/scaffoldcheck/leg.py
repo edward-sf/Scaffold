@@ -6,6 +6,7 @@ could not be read, otherwise PASS. An answer from GitHub that has not the shape 
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ from scaffoldcheck import record
 from scaffoldcheck.github import GitHub, Remedied, read, shaped
 from scaffoldcheck.report import Findings, Result
 
+_SHA = re.compile(r"[0-9a-f]{40}")             # a full commit SHA, as GitHub gives it
 _SYNC_BRANCH = "chore/sync-main-"      # a pull request that brings main into the release branch is not a task
 
 
@@ -275,24 +277,27 @@ def _task_reviews(leg: _Leg) -> Result:
                 if state not in ("PENDING", "DISMISSED") and marker is not None:
                     standing.append((rid, marker, review))
             latest = max(standing, key=lambda r: r[0]) if standing else None
-            commit = (_field(latest[2], "commit_id", str, f"the last scaffold review of #{n}")
-                      if latest else None)
         except _Unreadable as e:
             f.unread.append(f"could not read the reviews of #{n}: {e}")
             continue
+        repair = (f"run a review round on its head commit {sha[:8]} now, posted on that commit; as #{n} has merged, "
+                  "each finding that would be fix now is opened as an issue under the current epic and done as a "
+                  "task in this leg")
         if latest is None:
-            f.problems.append(f"#{n} has no scaffold review; review the task and post the review with "
-                              "`<!-- scaffold:review round=N fix-now=K -->` as its first line")
+            f.problems.append(f"#{n} has no scaffold review; {repair}")
             continue
         left = latest[1][1]
         if left:
             f.problems.append(f"#{n}'s last review leaves {_plural(left, 'finding')} to fix now; fix "
                               f"{'it' if left == 1 else 'them'} and post a new review")
-        if commit != sha:
+            continue
+        commit = latest[2].get("commit_id")
+        if not (isinstance(commit, str) and _SHA.fullmatch(commit)):
+            f.unread.append(f"could not read the reviews of #{n}: the last scaffold review of #{n} has no usable "
+                            "`commit_id`")
+        elif commit != sha:
             f.problems.append(f"#{n}'s last scaffold review was made on {commit[:8]}, not on its head commit "
-                              f"{sha[:8]}; a task merges only on a review round run on its head commit, and #{n} "
-                              "has merged, so that round can no longer be run: tell the owner, and record it in "
-                              "the release record under \"Could not check\"")
+                              f"{sha[:8]}; a task merges only on a review of its head commit, so {repair}")
     return f.result("L-TASK-REVIEWS")
 
 
