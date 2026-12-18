@@ -44,7 +44,7 @@ Everything else you decide and carry on with: a pause on routine work brings bac
 
 ## Before anything else, in every session
 
-1. Check that your Skill tool offers `superpowers:test-driven-development`, `superpowers:verification-before-completion`, `ponytail:ponytail-review` and `ponytail:ponytail-audit`, now and before each task gate and audit round. If one is missing, the leg stops: tell the owner which, and that its plugin must be installed and turned on.
+1. Look at the skills your Skill tool lists, or load each one, and find `superpowers:test-driven-development`, `superpowers:verification-before-completion`, `ponytail:ponytail-review` and `ponytail:ponytail-audit` there, now and before each task gate and audit round. Do not assume they are there: a session often lacks one. If one is missing, the leg stops: tell the owner which, and that its plugin must be installed and turned on.
 2. Look for a standing pause (`commands.md`: pause and resume): a `Leg paused` comment with no `Leg resumed` comment after it, or an open public vulnerability issue not yet under an epic (`vulnerabilities.md`, step 2). If there is one, ask the owner again and wait.
 
 ## The mechanical check
@@ -54,7 +54,7 @@ Everything else you decide and carry on with: a pause on routine work brings bac
 ## Start
 
 1. **Conventions.** Run `"${CLAUDE_PLUGIN_ROOT}/scripts/scaffold-check" conventions`. Any FAIL, and any UNVERIFIED the owner cannot settle, stops the start; act on the report as `commands.md` says (`commands.md`: conventions at the start).
-2. **The epic.** The next open phase epic in `docs/ROADMAP.md`, or a patch epic, `[vX.Y.Z] <name>`; its title gives the version. Its open sub-issues go in roadmap order, the release preparation last; one the roadmap does not list goes where its scope says, or else before the release preparation.
+2. **The epic.** The next open phase epic in `docs/ROADMAP.md`, or a patch epic, `[vX.Y.Z] <name>`; its title gives the version. Its open sub-issues go in roadmap order, the release preparation last; one the roadmap does not list goes where its scope or the step that opened it says, or else before the release preparation.
 3. **The release preparation.** If the epic has no sub-issue that prepares the release, open one, titled `Prepare vX.Y.Z`, with its metadata and the `area:devops` label: it changes only the version and the README's status.
 4. **The release branch.** Cut `release/vX.Y.Z` from the head of `main` (`commands.md`: cut the release branch). If it exists already, you are resuming.
 

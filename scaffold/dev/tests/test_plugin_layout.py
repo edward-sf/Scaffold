@@ -182,7 +182,7 @@ class PluginLayout(unittest.TestCase):
         self.assertIn("## Conventions at the start", commands)
         for phrase in ("**The previous release's record:**", "**The open issues:**"):
             self.assertIn(phrase, commands, f"commands.md: {phrase}")
-        self.assertIn("one the roadmap does not list goes where its scope says", skill)
+        self.assertIn("one the roadmap does not list goes where its scope or the step that opened it says", skill)
         for phrase in ("`DESIGN.md`", "`impeccable`", "`polish`", "`overdrive`", off, ignore,
                        "Do not change `DESIGN.md` unless your issue is about the design system",
                        "unless your issue quotes the owner's acceptance",
@@ -204,6 +204,23 @@ class PluginLayout(unittest.TestCase):
         review = " ".join((leg / "reviewer-prompt.md").read_text().split())
         self.assertIn("A change to `DESIGN.md` in a pull request whose issue is not about the design system is a "
                       "must-fix finding", review)
+
+    def test_the_owner_s_choice_of_a_look_and_the_gate_s_pause_are_read_narrowly(self):
+        skills = ROOT / "plugin/skills"
+        read = lambda path: " ".join((skills / path).read_text().split())
+        foundation = read("design-foundation/SKILL.md")
+        self.assertIn("saying that it is the design foundation's gate for #<sub-issue>", foundation)
+        self.assertEqual(foundation.count("the latest `Leg paused` comment for the design foundation's gate"), 2)
+        review, audit = read("leg/reviewer-prompt.md"), read("leg/auditor-prompt.md")
+        self.assertIn("except in the pull request whose first line is `Closes #<that rebuild issue>`", review)
+        for prompt in (review, audit):
+            self.assertIn("or is the owner's own approval", prompt)
+            self.assertIn("not for the owner's choice of a look", prompt)
+        self.assertIn("and the approval comment on the design-foundation sub-issue names it", read("leg/release-record.md"))
+        self.assertIn("where its scope or the step that opened it says", read("leg/SKILL.md"))
+        self.assertIn("Do not assume they are there", read("leg/SKILL.md"))
+        self.assertIn("a comment on the design-foundation sub-issue its scope names also names it",
+                      read("leg/implementer-brief.md"))
 
     def test_only_a_skill_file_names_the_paths_claude_code_fills_in(self):
         """Claude Code replaces ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_SKILL_DIR} only in a SKILL.md's body; in any other
