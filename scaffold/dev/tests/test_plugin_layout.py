@@ -138,25 +138,38 @@ class PluginLayout(unittest.TestCase):
         self.assertIn("${CLAUDE_SKILL_DIR}/foundation-task.md", skill)
         for command in ("init", "shape", "document", "live", "generate", "bolder", "quieter", "colorize", "overdrive"):
             self.assertIn(f"`{command}`", skill, command)
+        flat = " ".join(skill.split())
+        for phrase in ('`"reports": {"enabled": false}`', "links to the first comment", "its seed mode",
+                       "its scan mode"):
+            self.assertIn(phrase, flat, phrase)
+        task = " ".join((foundation / "foundation-task.md").read_text().split())
+        for phrase in ("Never add to or change `.impeccable/critique/ignore.md`", "links to the direction they approved",
+                       "into the root `PRODUCT.md`"):
+            self.assertIn(phrase, task, phrase)
         tests = (ROOT / "scaffold/dev/skill-tests/design-foundation.md").read_text()
         for n in range(1, 7):
             self.assertRegex(tests, rf"(?m)^## D{n}\b")
 
     def test_the_leg_runs_the_interface_loop_where_design_md_stands(self):
         leg = ROOT / "plugin/skills/leg"
-        skill = (leg / "SKILL.md").read_text()
-        for phrase in ("the visual direction", "`scaffold:design-foundation`"):
+        skill = " ".join((leg / "SKILL.md").read_text().split())
+        for phrase in ("visual direction", "The design-foundation sub-issue (the five design gates) is not dispatched: "
+                       "load `scaffold:design-foundation`."):
             self.assertTrue(phrase in skill, f"SKILL.md: {phrase}")
+        off = "Where `DESIGN.md` is not there, run no Impeccable command"
+        ignore = "`.impeccable/critique/ignore.md`"
         brief = (leg / "implementer-brief.md").read_text()
-        for phrase in ("`DESIGN.md`", "`impeccable`", "`polish`", "`overdrive`"):
+        for phrase in ("`DESIGN.md`", "`impeccable`", "`polish`", "`overdrive`", off, ignore):
             self.assertIn(phrase, brief, f"implementer-brief.md: {phrase}")
         for part in ("reviewer-prompt.md", "auditor-prompt.md"):
-            text = (leg / part).read_text()
-            for phrase in ("`DESIGN.md`", "`critique`", "`audit`", "P0", "P1", "single-context"):
+            text = " ".join((leg / part).read_text().split())
+            for phrase in ("`DESIGN.md`", "`critique`", "`audit`", "P0", "P1", "single-context", off, ignore,
+                           "is itself a must-fix finding", "Save no report", "Impeccable's service"):
                 self.assertIn(phrase, text, f"{part}: {phrase}")
         record = " ".join((leg / "release-record.md").read_text().split())
-        for phrase in ("11. **Interface:**", "`DESIGN.md`", "workflow artifact", "heuristic score",
-                       "the previous release record"):
+        for phrase in ("11. **Interface:** only where `DESIGN.md` stands at the root of the release branch's head "
+                       "commit.", "workflow artifact", "heuristic score", "the previous release record", ignore,
+                       "Impeccable's service", "not yet required"):
             self.assertIn(phrase, record, phrase)
 
     def test_only_a_skill_file_names_the_paths_claude_code_fills_in(self):

@@ -5,7 +5,7 @@ description: 'Use when you orchestrate a release leg in a repository whose AGENT
 
 # Running a release leg
 
-A leg takes one release from cutting `release/vX.Y.Z` to a release pull request that the owner reads and merges. The owner reviews one pull request per release instead of every task, so that pull request must be trustworthy enough to merge on one careful read. Everything the owner would otherwise have had to catch (weaknesses, vulnerabilities and debt) is found and dealt with before the pull request reaches them. A risk must never ship because it was found late.
+A leg takes one release from cutting `release/vX.Y.Z` to a release pull request that the owner reads and merges. The owner reviews one pull request per release instead of every task, so that pull request must be trustworthy enough to merge on one careful read. Everything the owner would otherwise have to catch (weaknesses, vulnerabilities and debt) is dealt with before it reaches them. A risk must never ship because it was found late.
 
 You are the orchestrator: the only agent in the leg that merges task pull requests, closes issues or marks the release pull request ready. The owner is the maintainer named on the `*` line of `.github/CODEOWNERS`.
 
@@ -31,7 +31,7 @@ You pause for the owner only when:
 
 - at the start, once, a question the conventions check cannot settle (see Start);
 - a review or an audit round found a vulnerability in a published version (`vulnerabilities.md`);
-- the visual direction needs the owner's approval (its sub-issue runs by `scaffold:design-foundation`);
+- the owner must approve the design foundation's visual direction;
 - the audit threshold is reached, or a task's fix loop reaches its cap of five rounds;
 - bringing `main` in stops on a conflict;
 - at Ready, the check reports an item that cannot be fixed at its cause;
@@ -66,9 +66,9 @@ Everything else you decide and carry on with: a pause on routine work brings bac
 
 In a leg a task is one pull request, whose body begins `Closes #<issue>`. Work too large for one pull request is two issues.
 
-1. **Implement.** Dispatch a fresh general-purpose subagent, `sonnet` for a well-specified change, `opus` for one that touches a security invariant, concurrency, a migration or more than one area. Its prompt: "Read and follow <that directory>/implementer-brief.md.", then the repository (`OWNER/NAME`), its local path, the issue number, the release branch and the maintainer's login. An implementer that answers that a skill could not be loaded means the skill is missing: pause. One that answers that the issue is too large for one pull request has not failed: split it (`commands.md`: split an issue) and carry on in order. One that fails in any other way (no answer, an error, no pull request) is replaced by one more fresh implementer; if that one fails too, pause.
+1. **Implement.** Dispatch a fresh general-purpose subagent, `sonnet` for a well-specified change, `opus` for one that touches a security invariant, concurrency, a migration or more than one area. Its prompt: "Read and follow <that directory>/implementer-brief.md.", then the repository (`OWNER/NAME`), its local path, the issue number, the release branch and the maintainer's login. An implementer that answers that a skill could not be loaded means the skill is missing: pause. One that answers that the issue is too large for one pull request has not failed: split it (`commands.md`: split an issue) and carry on in order. One that fails in any other way (no answer, an error, no pull request) is replaced by one more fresh implementer; if that one fails too, pause. The design-foundation sub-issue (the five design gates) is not dispatched: load `scaffold:design-foundation`.
 2. **Check the pull request.** Its base must be `release/vX.Y.Z`; if it is not, retarget it before anything else (`commands.md`). Its body begins `Closes #<issue>`; its metadata is set.
-3. **The task tier.** Wait until every task-tier check named in `AGENTS.md` has completed with success on the head commit (`commands.md`: check runs). A job, in either tier, that failed because no runner was available is run again. A red check goes back to the implementer.
+3. **The task tier.** Wait until every task-tier check named in `AGENTS.md` has completed with success on the head commit (`commands.md`: check runs). A job in either tier that failed for want of a runner is run again. A red check goes back to the implementer.
 4. **The task gate** (below).
 5. **Merge** when the latest review that carries the marker, not dismissed, says `fix-now=0` and was made on the pull request's head commit, the task tier is green on that commit, and the branch is up to date with the release branch. Any commit after that review, whoever made it and whatever it holds, needs a new review round first: if the branch is behind, bring it up to date (`commands.md`), then wait for the task tier and run the next round. Squash-merge (`commands.md`), passing as `sha` the head commit that review was made on.
 6. **Close the issue,** only after the merge, with a comment naming the pull request and the release branch (`commands.md`).

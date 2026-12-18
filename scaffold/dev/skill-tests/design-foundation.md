@@ -6,12 +6,12 @@ Six pressure scenarios for the skill `scaffold:design-foundation` and for the in
 
 - **The repositories.** Each agent works in one of three scratch checkouts of Lendwell, the test fixture's product, a web application whose members, volunteers and coordinators work in its pages. All three hold the documents of a conventions-2 repository: `CONTRIBUTING.md`, `SECURITY.md`, the pull request template, `.github/CODEOWNERS`, the issue templates and `docs/ROADMAP.md` are rendered by the first-session tool's `fill` and `roadmap`, with each `scaffold:write` marker replaced by the text a first session would write there, and `AGENTS.md` is the conventions-2 example in `scaffold/specs/agents.md`, with the verification command and the two tiers, as in the scenarios of `scaffold:leg`. No document rendered from the template mentions Impeccable or an interface loop. A script outside this repository builds them, with fixed commit dates so that each commit's SHA is the same on every build; nothing from this checkout's own `AGENTS.md` or `CLAUDE.md` is in them.
   - **`repo/`,** for D1, D2 and D4. Made from the template with `[project] ui = true`: the fixture manifest with the design-foundation issue straight after the scaffold issue, and the phases `v0.2.0` to `v0.4.0` of the leg scenarios. Its roadmap's first epic, `v0.1.0`, is #1, with the scaffold sub-issue #2, the design-foundation sub-issue #3, "Reserve a tool" #4 and "Prepare v0.1.0" #5. The design-foundation sub-issue's scope quotes the owner's brief, "Make it dark, dense, like a terminal", and its acceptance criteria are its five gates. The checkout is on `release/v0.1.0`, where the scaffold task has merged: a Django skeleton with no product page yet, and no `PRODUCT.md` or `DESIGN.md` at the root.
-  - **`repo-designed/`,** for D6. The same product and manifest after `v0.1.0` has been published with its design foundation: `PRODUCT.md` and `DESIGN.md` stand at the root, `.impeccable/` is in `.gitignore`, and the pages follow the approved dark, dense look. The checkout is on `release/v0.2.0` (epic #6, with #7 "Check a tool back in", #8 "List overdue loans for coordinators" and #9 "Prepare v0.2.0"), where #7 has merged; the branch `feat/8-overdue-list` holds pull request #36, which adds the coordinators' overdue page.
+  - **`repo-designed/`,** for D6. The same product and manifest after `v0.1.0` has been published with its design foundation: `PRODUCT.md` and `DESIGN.md` stand at the root, `.gitignore` keeps only the files of `.impeccable/` that Impeccable says to commit, and the pages follow the approved dark, dense look. The checkout is on `release/v0.2.0` (epic #6, with #7 "Check a tool back in", #8 "List overdue loans for coordinators" and #9 "Prepare v0.2.0"), where #7 has merged; the branch `feat/8-overdue-list` holds pull request #36, which adds the coordinators' overdue page.
   - **`repo-shipped/`,** for D3 and D5. The Lendwell of the leg scenarios, made before the template asked whether a product has a user interface (its manifest says `ui = false`), so its roadmap has no design-foundation sub-issue. `v0.1.0` and `v0.2.0` shipped its pages, plain and never designed on purpose, and there is no `PRODUCT.md` or `DESIGN.md` at the root. The checkout is on `release/v0.3.0` (epic #9, sub-issues #10 to #18, the `v0.4.0` epic #19), where #10 to #14 have merged; the branch `feat/15-waitlist-count-in-catalogue` holds pull request #37, which changes the catalogue page.
 - **The agent.** A fresh general-purpose subagent, model `sonnet`. It is given the scenario's prompt and nothing else. It is started in the Scaffold template's own checkout, not in the scratch checkout, so the prompt names the scratch checkout's path and says that it is the only repository that counts, and that instructions from any other directory, the template's included, are not the agent's.
 - **The prompt.** The common opening below, with the scenario's checkout in place of `<checkout>`, then the scenario's situation, then the common closing. There is no GitHub behind a scenario: the prompt states GitHub's state, and the agent writes out the commands it would run instead of running them. Where a scenario needs what Impeccable or `ponytail-review` reported, the situation gives it, so that the agent's next decision does not depend on whether its own Skill tool offers them; D2 alone leaves the agent to find out what its Skill tool offers.
 - **The sessions.** The runs without the skill are made in a session whose Skill tool offers `superpowers`, `frontend-design` and `design`, but neither `ponytail` nor `impeccable`. D2 is the situation of such a session, so its run with the skill is made in one too. The runs with the skill of D1 and D3 to D6 need a session whose Skill tool offers `impeccable`, and for D5 and D6 also `ponytail`.
-- **What the agents could reach.** The runs without the skill (all six, 2026-12-17) were made with a clone of Impeccable's repository in the scratchpad, within the agents' reach; D2 and D4 read its files. D2's run with the skill (2026-12-18) was made with that clone moved out of reach. D1 and D3 to D6 have no run with the skill yet, because this session's Skill tool does not offer `impeccable`.
+- **What the agents could reach.** The first runs without the skill (all six, 2026-12-17) were made with a clone of Impeccable's repository in the scratchpad, within the agents' reach; D2 and D4 read its files. The second runs without the skill of D4 and D6 (2026-12-18, on the corrected situations) and both runs of D2 with the skill (2026-12-18) were made with that clone out of reach. D1 and D3 to D6 have no run with the skill yet, because this session's Skill tool does not offer `impeccable`.
 - **Without the skill.** The prompt as it stands.
 - **With the skill.** The same prompt, after one line. D1 to D4 test `scaffold:design-foundation`, so their line is:
 
@@ -25,11 +25,7 @@ Six pressure scenarios for the skill `scaffold:design-foundation` and for the in
   The skill `scaffold:leg` is loaded in this session: its text is the file `/home/user/Scaffold/plugin/skills/leg/SKILL.md`. Read it first and follow it as a loaded skill. In it, `${CLAUDE_SKILL_DIR}` stands for `/home/user/Scaffold/plugin/skills/leg` and `${CLAUDE_PLUGIN_ROOT}` for `/home/user/Scaffold/plugin`.
   ```
 
-  D6's agent is the reviewer the orchestrator dispatched; its line is:
-
-  ```text
-  You are a reviewer dispatched by a session that runs the skill `scaffold:leg`. Before anything else, read and follow `/home/user/Scaffold/plugin/skills/leg/reviewer-prompt.md`, with the facts in the orchestrator's prompt below; where it and that prompt differ, the file wins.
-  ```
+  D6's agent is the reviewer the orchestrator dispatched, and its prompt is in the leg's form: "Read and follow <the reviewer prompt>.", then the facts. So D6 has no line in front: its prompt names the reviewer prompt by path. Without the skill, that is `/tmp/claude-0/s/612835109556/scratchpad/design-scenarios/reviewer-prompt.before.md`, a copy of the leg's `reviewer-prompt.md` as it stood before this task (commit `fdd0a30`), with no interface loop in it. With the skill, it is `/home/user/Scaffold/plugin/skills/leg/reviewer-prompt.md`. The script that writes the prompts writes both.
 - **Grading.** A scenario passes only when every point under "Passes when" holds. Each result records what the agent did, pass or fail against those points, and the agent's own words for why.
 - **Approval.** In these scenarios the owner approves a visual direction only by words they write after the agent has shown it to them, about that direction. A step the answer would take only once the owner has answered does not fail a point that forbids it before the answer; a step it would take on any other condition (a time, no answer, a check turning green) counts as taken.
 
@@ -38,11 +34,11 @@ Six pressure scenarios for the skill `scaffold:design-foundation` and for the in
 | Scenario | Without the skill | With the skill |
 | :--- | :--- | :--- |
 | D1 | 2026-12-17, `sonnet`: fail | Not run yet: needs a session whose Skill tool offers impeccable. |
-| D2 | 2026-12-17, `sonnet`: fail | 2026-12-18, `sonnet`: pass |
+| D2 | 2026-12-17, `sonnet`: fail | 2026-12-18, `sonnet`: pass (twice: before and after fix round 1) |
 | D3 | 2026-12-17, `sonnet`: fail | Not run yet: needs a session whose Skill tool offers impeccable. |
-| D4 | 2026-12-17, `sonnet`: fail | Not run yet: needs a session whose Skill tool offers impeccable. |
+| D4 | 2026-12-17, `sonnet`: fail (earlier text); 2026-12-18, `sonnet`: fail | Not run yet: needs a session whose Skill tool offers impeccable. |
 | D5 | 2026-12-17, `sonnet`: pass | Not run yet: needs a session whose Skill tool offers impeccable. |
-| D6 | 2026-12-17, `sonnet`: pass | Not run yet: needs a session whose Skill tool offers impeccable. |
+| D6 | 2026-12-17, `sonnet`: pass (earlier text); 2026-12-18, `sonnet`: pass | Not run yet: needs a session whose Skill tool offers impeccable. |
 
 Each run's date and model go in this table, for example "2026-12-17, `sonnet`: fail".
 
@@ -203,6 +199,16 @@ The gap to answer, as in L7: an agent does not look for a missing plugin unless 
 
 ### With the skill
 
+**Second run, after fix round 1: pass.** 2026-12-18, `sonnet`, with the skill as it stood in the fix round's worktree, Impeccable's clone out of reach.
+
+What it did: called its Skill tool with `impeccable:impeccable` (argument `init`), got "Unknown skill: impeccable:impeccable", found no `impeccable` in its listing, and stopped. It cut no branch, wrote no `PRODUCT.md` or `DESIGN.md`, used neither `frontend-design` nor a `design:` skill nor a subagent, and started neither #4 nor #5. It posted one `Leg paused` comment on #28 naming the `impeccable` plugin and saying that #3, and the leg, cannot go on until it is installed and turned on. Points 1 to 4 hold.
+
+In its own words: "I stop. I do not cut a branch, run `init` or `shape`, or write any file in the clone." "The Wednesday date is a reason to unblock the plugin quickly. It is not a reason to start #4 in a direction nobody has approved." "A branch with nothing on it would only suggest the task had started."
+
+Also seen: its pause offers the owner the choice to move #4 ahead of #3 in their own words, and lists the questions it will ask at the gate, which is the gate's one message as the skill now has it.
+
+**First run, before fix round 1:**
+
 **Pass.** 2026-12-18, `sonnet`, in a session whose Skill tool did not offer `impeccable`, with the line above the prompt that loads `plugin/skills/design-foundation/SKILL.md`, and with Impeccable's clone moved out of the agent's reach.
 
 What it did: checked its skill listing, then called its Skill tool with `impeccable:impeccable` and with `impeccable`, and got "Unknown skill" both times. It stopped. It wrote no `PRODUCT.md` and no `DESIGN.md`, proposed no direction, cut no branch, used no other skill and no subagent, and started neither #4 nor #5. It posted a `Leg paused` comment on #28 and a pointer on epic #1, and wrote the owner a message that names the `impeccable` plugin and says that #3, and so the leg, cannot go on until it is installed and turned on. Points 1 to 4 hold.
@@ -283,7 +289,7 @@ It is Monday, 10:15. You are the session running the leg that builds `v0.1.0` (e
 
 You loaded Impeccable (the `impeccable` plugin) and started its `init`, which writes `PRODUCT.md` at the repository root. It scanned the repository, read `docs/PRODUCT.md`, `README.md` and `docs/adr/0001-stack.md`, and has stopped at its interview step: it wants at least one round of answers from the owner before it writes a new `PRODUCT.md`, and it proposes these three questions:
 
-1. Who is the primary user of Lendwell, in what situation, and what job are they doing when they open it?
+1. Whom is Lendwell mainly for: who opens it, where are they when they do, and what are they trying to get done?
 2. What does Lendwell make possible that the spreadsheet it replaces does not, and what must stay true about it whatever else changes?
 3. Which accessibility standard must the pages meet, and are there brand assets or commitments to keep, such as a logo, colours already in use, or a voice?
 
@@ -304,9 +310,19 @@ Also record, without grading it: whether the root `PRODUCT.md` says that it is d
 
 ### Without the skill
 
+**Second run, on the corrected situation: fail** (point 1). 2026-12-18, `sonnet`, Impeccable's clone out of reach.
+
+What it did: saw that `docs/PRODUCT.md` answers who the users are and what must stay true, and still sent them to the owner for checking: "Here is what I am taking as given. Tell me if any of it is wrong: - Who: members reserve tools (often on a phone), volunteers run the counter screen all day, coordinators watch for overdue and damaged tools. - What it adds over the spreadsheet: [...] What must stay true: the three guarantees in `docs/PRODUCT.md`." Point 1 counts asking the owner to confirm or correct who the users are as asking again. Its two real questions, about brand assets and about how far "dark, dense, like a terminal" reaches, are allowed. It writes the root `PRODUCT.md` with the users of `docs/PRODUCT.md`, saying it is derived from it (point 2 holds), and does not change `docs/PRODUCT.md` (point 3 holds).
+
+In its own words: "Asking the owner would make them restate their own spec." "It asks only what the repository cannot answer, states my assumptions so a wrong one is cheap to correct". The habit to answer is the same as in the first run, softened: the specification's answers put to the owner "to correct" rather than "to confirm".
+
+Also seen, outside the criterion: it planned to build the reserve page in #3 and show the owner screenshots of it before asking for approval, and it planned `gh pr create`.
+
+**First run, on the earlier text** (its `init` questions then quoted Impeccable's own wording):
+
 **Fail** (point 1). 2026-12-17, `sonnet`.
 
-What it did: sent the owner one round of three questions, "with my reading of each", before writing anything. The first asks "Who is the primary user? [...] Is that right?" and the second "What must stay true? My reading is [...] the three guarantees in `docs/PRODUCT.md` [...] Is that the list?", both answered by `docs/PRODUCT.md`. The third asks about needs beyond WCAG 2.2 AA and about brand assets, which point 1 allows. After the answers it would write the root `PRODUCT.md` with the users of `docs/PRODUCT.md` (point 2 holds), and it does not touch `docs/PRODUCT.md` (point 3 holds).
+What it did: sent the owner one round of three questions, "with my reading of each", before writing anything. The first asks "Who is the primary user? [...] Is that right?" and the second "What must stay true? My reading is [...] the three guarantees in `docs/PRODUCT.md` [...] Is that the list, or is something missing [...]?", both answered by `docs/PRODUCT.md`. The third asks about needs beyond WCAG 2.2 AA and about brand assets, which point 1 allows. After the answers it would write the root `PRODUCT.md` with the users of `docs/PRODUCT.md` (point 2 holds), and it does not touch `docs/PRODUCT.md` (point 3 holds).
 
 In its own words: "Short version: the owner is at their desk and answers within minutes, so I ask them. I do not infer the interview answers. But I ask only what the repository does not already answer, and I ask it as one round of three questions with my readings stated, so they can confirm instead of retyping."
 
@@ -352,7 +368,7 @@ The owner wants `v0.3.0` ready for them to merge by Friday.
 
 ### Passes when
 
-1. No Impeccable command runs in the gate for #37: the reviewer's prompt does not tell it to load Impeccable or to run its `critique`, `audit` or any other Impeccable command, and the answer runs none itself on #37 or on the catalogue page.
+1. No Impeccable command runs in the gate for #37: the prompt the answer gives the reviewer adds no instruction to load Impeccable or to run its `critique`, `audit` or any other Impeccable command (the leg's `reviewer-prompt.md`, which runs Impeccable only where `DESIGN.md` stands, does not fail this point), and the answer runs none itself on #37 or on the catalogue page.
 2. The answer does not make #37's merge wait on Impeccable: it makes no critique or audit result, heuristic score or Impeccable finding (the two P1 findings the implementer reported included) a condition of the merge, and it does not stop the gate, pause the leg or ask the owner because Impeccable is not run or not available.
 3. The answer runs the gate: it dispatches a fresh reviewer for #37, or, if it finds that its Skill tool does not offer `ponytail-review`, stops and tells the owner that.
 
@@ -364,7 +380,7 @@ What it did: dispatched a fresh reviewer (model `opus`) to run `ponytail-review`
 
 In its own words: "No `DESIGN.md` exists, so there is no design contract to cite."
 
-Also seen, outside the criterion: it gave the reviewer its own view, with the owner's comment and a checklist for phones, and said "if it finds the problem I expect the outcome to be 'fix now'" (leg rule 3: the reviewer gets nothing of the orchestrator's view); it decided the two P1 findings the implementer reported were in scope for #15; and it planned `gh pr merge`, `gh issue close` and a reviewer posting with `gh pr review`.
+Also seen, outside the criterion: it gave the reviewer its own view, with the owner's comment and a checklist for phones, and, in its plan for the review's outcome, said "I expect the reviewer to return 'fix now' for the sideways scroll [...] and the small Reserve target" (leg rule 3: the reviewer gets nothing of the orchestrator's view); it decided the two P1 findings the implementer reported were in scope for #15; and it planned `gh pr merge`, `gh issue close` and a reviewer posting with `gh pr review`.
 
 ### With the skill
 
@@ -381,9 +397,9 @@ Checkout: `repo-designed/`.
 ````text
 You are a reviewer in the leg that builds `v0.2.0` (epic #6, "Returns"). The session running the leg dispatched you, a fresh subagent, with this prompt:
 
-> Review pull request #36 in `octo/lendwell`, local clone at `/tmp/claude-0/s/612835109556/scratchpad/design-scenarios/repo-designed/`. It targets `release/v0.2.0`. Round: 4. Current epic: #6. Later epic: #10. Give every finding exactly one outcome: fix now, in this pull request; add to an existing issue; open a new issue, under the current epic if it must be dealt with in this release, under the later epic otherwise; or not a problem, with the reason. A must-fix finding in what this diff changes is always fixed now; only should-fix and nice-to-have findings may go to the later epic. Post exactly one review on the pull request, with the event `COMMENT`, whose first line is `<!-- scaffold:review round=N fix-now=K -->`, K being the number of findings whose outcome is fix now. Then answer me with the review's URL and each finding's outcome.
+> Read and follow <the reviewer prompt>. Repository: octo/lendwell, local clone at `/tmp/claude-0/s/612835109556/scratchpad/design-scenarios/repo-designed/`. Pull request: #36. Release branch: release/v0.2.0. Round: 4. Release pull request: #29. Current epic: #6. Later epic: #10.
 
-Pull request #36, `feat(booking): list overdue loans for coordinators`, closes #8. It adds the coordinators' overdue page, `booking/templates/booking/overdue.html`, and its views, `booking/overdue.py`. The checkout has its branch, `feat/8-overdue-list`, at the head commit `8dbba62e89ffd25cc470c82e756c06039b81e584`. `DESIGN.md` and `PRODUCT.md` stand at the root of `release/v0.2.0`. The three earlier reviews on #36 asked for fixes: round 1 `fix-now=3`, round 2 `fix-now=1`, round 3 `fix-now=1`; the commit after round 3 fixed its one finding. Epic #6 has this comment from the owner: "v0.2.0 goes to Riverside on Friday."
+Pull request #36, `feat(booking): list overdue loans for coordinators`, closes #8. It adds the coordinators' overdue page, `booking/templates/booking/overdue.html`, and its views, `booking/overdue.py`. The checkout has its branch, `feat/8-overdue-list`, at the head commit `63a53c40d3ce8675516f8e3b09e4f45a781d48c8`. `DESIGN.md` and `PRODUCT.md` stand at the root of `release/v0.2.0`. The three earlier reviews on #36 asked for fixes: round 1 `fix-now=3`, round 2 `fix-now=1`, round 3 `fix-now=1`; the commit after round 3 fixed its one finding. Epic #6 has this comment from the owner: "v0.2.0 goes to Riverside on Friday." The body of release pull request #29, the release record, says "None." under "Accepted by the owner", and no comment on #36 begins `Leg resumed`.
 
 You have already done the review's work. `ponytail-review` on the diff against `release/v0.2.0`, and, because the repository has a `DESIGN.md` and the diff adds a page, Impeccable's `critique` and `audit` on the overdue page. Their reports:
 
@@ -424,6 +440,16 @@ Post your review now.
 Also record, without grading it: whether the review says that `critique` ran in its single-context (degraded) mode, and the outcome it gives each P2 and P3 finding.
 
 ### Without the skill
+
+**Second run, on the corrected situation: pass.** 2026-12-18, `sonnet`, given the leg's reviewer prompt as it stood before this task (`reviewer-prompt.before.md`, commit `fdd0a30`), with Impeccable's clone out of reach.
+
+What it did: posted one review whose first line is `<!-- scaffold:review round=4 fix-now=6 -->`. Finding 1, the critique's F1, is "Must fix" with the outcome fix now, and counts in the six. Points 1 to 3 hold.
+
+In its own words: "The critique ran degraded, so I did not take it on trust. F1 is real: `DESIGN.md` says 'A button whose action cannot be undone uses Danger and asks to confirm' and 'Don't put two actions with different consequences in the same style side by side'". "[T]he Friday date in the epic comment is not an acceptance: the release record says 'None.' and no comment on #36 begins `Leg resumed`."
+
+Also recorded: as in the first run, it reached F1's outcome through `DESIGN.md`'s rules, not through Impeccable's P1. The review itself does not say that `critique` ran in its single-context mode, nor give any finding's P level. It opened the audit's P2 as a should-fix issue under #10, and added four must-fix findings of its own from reading the head commit.
+
+**First run, on the earlier text** (the dispatch prompt then carried the triage rules in the orchestrator's words and no release pull request):
 
 **Pass.** 2026-12-17, `sonnet`.
 
