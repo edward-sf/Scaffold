@@ -4,6 +4,8 @@ Commands are written `scaffold-first-session <command>`: the plugin's first-sess
 
 ## Stage 0: Start
 
+Before anything else, make sure no first session is under way, as "Where am I?" in `SKILL.md` says.
+
 - **Inputs:** the project's repository, with one commit on `main` and nothing on `main` but a README, a license, `.gitignore`, `.gitattributes`, `.editorconfig`, `AGENTS.md`, `CLAUDE.md` and files under `.github/`, such as a repository made from the template or one GitHub created with a README; and the owner's brief, in their first message, the README, or both.
 - **Read:** nothing.
 - **Do:**
@@ -14,7 +16,8 @@ Commands are written `scaffold-first-session <command>`: the plugin's first-sess
      - **`main` has no commit yet:** step 1. Tell the owner, and run `init` again once they say `main` has its first commit.
      - **This checkout has no commit, but `main` on `origin` has:** cut the session's branch from `origin/main`, as step 2 says, and run `init` again.
      - **Not a new project** (it names what `main` already holds): tell the owner that `init` found the repository is not a new project, which files it named, that the first session sets up a new project only, and that bringing an existing project to the conventions is not part of it. They can start the first session in a new repository; offer that, and no way to make this repository pass. Do not delete, move or rename their files on any branch, even on their word, do not start a branch with other history, and do not write by hand what `init` installs. Wait for their answer.
-     - **You are on `main`:** create the session's branch first (step 2), and run `init` again.
+     - **You are on `main`, or no branch is checked out:** create the session's branch first (step 2), and run `init` again.
+     - **A first session is already under way on `origin/docs/first-session`:** do not start another. Resume it as "Where am I?" in `SKILL.md` says: `git switch docs/first-session`, or, if your harness pins you to a branch of its own, start that branch from its head; then run `scaffold-first-session check` and resume at the stage it points to. Do not run `init` again.
      - **A file it would replace has uncommitted changes:** it names each file. Tell the owner which, and ask whether to commit or discard the changes; never discard them yourself.
   4. `init` deletes nothing. It installs `AGENTS.md` with the first-session banner, `CLAUDE.md` and `.github/copilot-instructions.md`, prints `Installed:`, and for each of them that was already there with other text prints `Replaced:` with the file and where its earlier text is; a file that was already there with the same text is installed without a `Replaced:` line. Tell the owner the name of each replaced file and where `Replaced:` says its earlier text is. It records the repository in `scaffold/session/repo.json`. Run a second time, it does not install the three files again. Commit (`chore: start the first session`) and push.
 - **Output:** `AGENTS.md` with its banner, `CLAUDE.md`, `.github/copilot-instructions.md`, and `scaffold/session/repo.json`.

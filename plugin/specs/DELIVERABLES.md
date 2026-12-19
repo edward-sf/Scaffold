@@ -27,7 +27,7 @@ A lifecycle file is the plugin's: it is written by `render` and compared with th
 | `F-DEPENDABOT` | Dependabot configuration | `.github/dependabot.yml` is a baseline file. |
 | `F-HYGIENE` | Repository hygiene files | `.editorconfig`, `.gitattributes` and `.gitignore` exist and keep every line the default branch's file has, in order, or the plugin's copy has where the branch has none. |
 | `F-MARKERS` | No unwritten sections | No tracked file outside `scaffold/` contains a Scaffold marker. |
-| `F-PATHS` | Nothing outside the allowed paths | Every tracked file is a root markdown file, a license, a hygiene dotfile, or under `docs/`, `.github/` or `scaffold/`, and `.github/workflows/` holds only `pr-conventions.yml`, `secret-scan.yml` and `codeql.yml`. |
+| `F-PATHS` | Nothing outside the allowed paths | Every tracked file the session's branch added, that is every tracked file that was not already tracked where the branch started, is a root markdown file, a license, a hygiene dotfile, or under `docs/`, `.github/` or `scaffold/`, and none of them is in `.github/workflows/` unless it is `pr-conventions.yml`, `secret-scan.yml` or `codeql.yml`. A file that was already tracked where the branch started is the project's own and is not judged. Where the check cannot read where the branch started, and some tracked file is outside these paths, the item is UNVERIFIED, as the baseline items are. |
 | `G-LABELS` | Labels | Every label the manifest calls for exists with its description. |
 | `G-MILESTONE` | Milestone v1.0.0 | The milestone in the lock exists, is titled `v1.0.0` and has the manifest's description. |
 | `G-EPICS` | Phase epics | Each phase's epic has the expected title, body, milestone and maintainer as assignee, and at least the expected labels. |

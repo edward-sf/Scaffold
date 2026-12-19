@@ -202,7 +202,8 @@ class Init(unittest.TestCase):
         self.assertIn('the default branch "main" has no commit yet; the repository\'s owner gives it its first commit '
                       "(adding a README on GitHub is enough), then run init again", self.stderr)
         self.assertNotIn("cannot push", self.stderr)
-        self.assertFalse(fresh.repo.exists()); self.assertEqual(Git(fresh.root).run("status", "--porcelain").stdout, before)
+        self.assertFalse(fresh.repo.exists())
+        self.assertEqual(Git(fresh.root).run("status", "--porcelain").stdout, before)
 
     def test_a_checkout_with_no_commit_whose_origin_has_main_is_refused_with_the_fix(self):
         fresh = Paths(self.checkout_without_a_commit(self.bare))      # self.bare holds main with commits
@@ -263,8 +264,9 @@ class Init(unittest.TestCase):
     def test_without_gh_repo_the_origin_names_the_repository(self):
         self.git.run("remote", "set-url", "origin", "https://github.com/acme/widget.git")
         self.git.run("remote", "set-url", "--push", "origin", str(self.bare))          # pushes go to the local bare, not GitHub
-        with unittest.mock.patch.object(Git, "branch_files", return_value=["README.md"]):   # github.com is not reachable here
-            self.assertEqual(self.init(FakeGitHub("acme", "widget"), env={}), 0)
+        with unittest.mock.patch.object(Git, "branch_files", return_value=["README.md"]), \
+                unittest.mock.patch.object(Git, "origin_branch_holds", return_value=None):   # github.com is not reachable
+            self.assertEqual(self.init(FakeGitHub("acme", "widget"), env={}), 0, self.stderr)
         self.assertEqual(load_repo(self.p), RepoIdentity("acme", "widget", False, "main"))
 
     def test_refuses_a_gh_repo_that_is_not_the_origin(self):
@@ -274,8 +276,9 @@ class Init(unittest.TestCase):
         self.assertEqual(self.init(fake), 2)
         self.assertIn("GH_REPO names octo/demo, but origin is acme/widget on GitHub", self.stderr)
         self.assertEqual(fake.calls, []); self.assertFalse(self.p.repo.exists())
-        with unittest.mock.patch.object(Git, "branch_files", return_value=["README.md"]):
-            self.assertEqual(self.init(FakeGitHub("Acme", "Widget"), env={"GH_REPO": "Acme/Widget"}), 0)
+        with unittest.mock.patch.object(Git, "branch_files", return_value=["README.md"]), \
+                unittest.mock.patch.object(Git, "origin_branch_holds", return_value=None):
+            self.assertEqual(self.init(FakeGitHub("Acme", "Widget"), env={"GH_REPO": "Acme/Widget"}), 0, self.stderr)
 
     def test_a_push_check_that_times_out_says_to_check_the_network(self):
         timed_out = f"{PUSH_CHECK_TIMED_OUT} after 60 seconds"
@@ -290,6 +293,84 @@ class Init(unittest.TestCase):
         with captured() as (_, err):
             self.assertEqual(init(self.p, gh_missing, {"GH_REPO": "octo/demo"}), 2)
         self.assertIn("the GitHub CLI (gh) is not installed", err.getvalue())
+
+    def test_a_checkout_with_no_origin_remote_is_refused_for_that_and_not_for_main(self):
+        self.git.run("remote", "remove", "origin")
+        before = self.git.run("status", "--porcelain").stdout
+        self.assertEqual(self.init(), 2)
+        self.assertEqual(self.stderr, "first-session: this directory is not a checkout of octo/demo: it has no origin "
+                                      "remote; run init in a clone of the repository\n")
+        self.assertFalse(self.p.repo.exists()); self.assertEqual(self.git.run("status", "--porcelain").stdout, before)
+
+    def test_init_refuses_where_no_branch_is_checked_out(self):
+        self.git.run("checkout", "-q", "--detach", "main")
+        self.assertEqual(self.init(), 2)
+        self.assertIn("no branch is checked out (HEAD is detached); create the session's branch first, for example: "
+                      "git switch -c docs/first-session", self.stderr)
+        self.assertFalse(self.p.repo.exists())
+        self.assertNotIn("scaffold:banner", (self.p.root / "AGENTS.md").read_text())
+
+    def test_replaced_says_on_main_only_where_the_text_replaced_is_main_s(self):
+        (self.p.root / "AGENTS.md").write_text("the session's branch's own guide\n"); self.commit_all()
+        self.assertEqual(self.init(), 0)
+        self.assertIn("Replaced: AGENTS.md (the earlier text is in this branch's history)", self.out())
+        self.assertNotIn("Replaced: AGENTS.md (the earlier text is on main)", self.out())
+
+    def test_files_that_were_already_on_main_are_not_judged_by_f_paths(self):
+        from firstsession.check_files import Status, check_files
+        from firstsession.state import Lock
+        for rel in ("README", ".github/workflows/ci.yml", ".github/SECURITY.md"):
+            (self.p.root / rel).parent.mkdir(parents=True, exist_ok=True); (self.p.root / rel).write_text("x\n")
+        self.push(); self.git.run("merge", "-q", "--ff-only", "main")       # the session's branch is cut from main
+        self.assertEqual(self.init(), 0)
+        def paths_item():
+            self.git.run("add", "-A")
+            return [r for r in check_files(self.p, None, load_repo(self.p), Lock(), {}, self.git.ls_files())
+                    if r.id == "F-PATHS"][0]
+        self.assertEqual((paths_item().status, paths_item().detail), (Status.PASS, ""))
+        (self.p.root / "Makefile").write_text("all:\n")
+        r = paths_item()
+        self.assertEqual((r.status, r.detail), (Status.FAIL, "outside the allowed paths: Makefile"))
+        self.git.run("commit", "-qm", "chore: the session's work")
+        self.git.run("checkout", "-q", "--orphan", "other"); self.git.run("commit", "-qm", "unrelated")
+        r = paths_item()
+        self.assertEqual(r.status, Status.UNVERIFIED)
+        self.assertEqual(r.detail, "this branch shares no history with main; cut the session's branch from main")
+
+    def session_on_origin(self) -> None:
+        """Run init on docs/first-session, commit its work and push the branch to origin."""
+        self.assertEqual(self.init(), 0)
+        self.commit_all("chore: start the first session"); self.git.run("push", "-q", "origin", "docs/first-session")
+
+    def clone(self, *switch: str) -> Paths:
+        """A fresh clone of origin, switched with `git switch <switch>`."""
+        root = Path(self.tmp.name) / "clone"; shutil.rmtree(root, ignore_errors=True)
+        subprocess.run(["git", "clone", "-q", str(self.bare), str(root)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(root), "switch", "-q", *switch], check=True, capture_output=True)
+        return Paths(root)
+
+    def test_init_refuses_to_start_a_second_session_beside_one_under_way_on_origin(self):
+        self.session_on_origin()
+        fresh = self.clone("-c", "claude/a-new-session", "origin/main")
+        before = Git(fresh.root).run("status", "--porcelain").stdout
+        self.assertEqual(self.init(paths=fresh), 2)
+        self.assertIn("a first session is already under way on origin/docs/first-session; resume it there "
+                      "(git switch docs/first-session), or start your own branch from its head, then run check",
+                      self.stderr)
+        self.assertFalse(fresh.repo.exists())
+        self.assertEqual(Git(fresh.root).run("status", "--porcelain").stdout, before)
+        self.assertNotIn("scaffold:banner", (fresh.root / "AGENTS.md").read_text())
+
+    def test_init_on_the_session_s_own_branch_or_one_cut_from_its_head_is_not_refused(self):
+        self.session_on_origin()
+        self.assertEqual(self.init(), 0)                                  # the session's own branch, a second time
+        self.assertEqual(self.init(paths=self.clone("docs/first-session")), 0, self.stderr)
+        resumed = self.clone("-c", "claude/resumed", "origin/docs/first-session")
+        self.assertEqual(self.init(paths=resumed), 0, self.stderr)
+
+    def test_init_is_not_refused_where_origin_has_no_session_branch(self):
+        fresh = self.clone("-c", "claude/a-new-session", "origin/main")
+        self.assertEqual(self.init(paths=fresh), 0, self.stderr)
 
 
 class BranchFiles(unittest.TestCase):

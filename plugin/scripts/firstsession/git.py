@@ -110,15 +110,51 @@ class Git:
         cannot be read, for example because it was never fetched."""
         return self._file_at(self._default_ref(branch), rel)
 
-    def start_file(self, branch: str, rel: str) -> bytes | None:
-        """The bytes of `rel` as the checked-out branch found it: at the merge base of `HEAD` and `<branch>` (read as
-        `branch_file` reads it); None if the file was not there. Raises GitError where `<branch>` cannot be read, and
-        NoSharedHistory where it shares no history with `HEAD`."""
+    def _start(self, branch: str) -> str:
+        """The commit the checked-out branch started from: the merge base of `HEAD` and `<branch>`, read as
+        `branch_file` reads it. Raises GitError where `<branch>` cannot be read, and NoSharedHistory where it shares
+        no history with `HEAD`."""
         ref = self._default_ref(branch)
         base = self.run("merge-base", "HEAD", ref)
         if base.returncode != 0 or not base.stdout.strip():
             raise NoSharedHistory(f"HEAD and {branch} have no commit in common")
-        return self._file_at(base.stdout.strip(), rel)
+        return base.stdout.strip()
+
+    def start_file(self, branch: str, rel: str) -> bytes | None:
+        """The bytes of `rel` as the checked-out branch found it: at the merge base of `HEAD` and `<branch>` (read as
+        `branch_file` reads it); None if the file was not there. Raises GitError where `<branch>` cannot be read, and
+        NoSharedHistory where it shares no history with `HEAD`."""
+        return self._file_at(self._start(branch), rel)
+
+    def start_paths(self, branch: str) -> set[str]:
+        """The paths tracked at the commit the checked-out branch started from, as `start_file` finds it. Raises as
+        `start_file` does."""
+        result = self.run("ls-tree", "-r", "-z", "--name-only", self._start(branch))
+        if result.returncode != 0:
+            raise GitError(result.stderr.strip() or "git ls-tree failed")
+        return {path for path in result.stdout.split("\0") if path}
+
+    def has_origin(self) -> bool:
+        """True if the repository has a remote named `origin`, wherever it points."""
+        return self.run("remote", "get-url", "origin").returncode == 0
+
+    def origin_branch_holds(self, branch: str, rel: str) -> str | None:
+        """The ref `origin/<branch>` is fetched to, where `origin` has that branch and its head holds the file `rel`;
+        None where it has no such branch or the branch has no such file. Reads `origin` as `branch_files` does, and
+        raises GitError where it cannot be read."""
+        listed = self._network("ls-remote", "--exit-code", "origin", f"refs/heads/{branch}")
+        if listed.returncode == 2:                                      # origin answered: it has no such branch
+            return None
+        ref = f"refs/remotes/origin/{branch}"
+        fetched = listed if listed.returncode != 0 else self._network(
+            "fetch", "-q", "origin", f"+refs/heads/{branch}:{ref}")
+        if fetched.returncode != 0:
+            raise GitError(((fetched.stderr or fetched.stdout).strip().splitlines() or ["git failed"])[0])
+        return ref if self.run("cat-file", "-e", f"{ref}:{rel}").returncode == 0 else None
+
+    def descends_from(self, ref: str) -> bool:
+        """True if `HEAD` is `ref` or has it among its ancestors."""
+        return self.run("merge-base", "--is-ancestor", ref, "HEAD").returncode == 0
 
     def has_commit(self) -> bool:
         """True if the checkout has at least one commit (HEAD names one)."""

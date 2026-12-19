@@ -367,5 +367,14 @@ class _Checker:
         return _verdict([f"unwritten sections at {', '.join(found)}"] if found else [])
 
     def allowed_paths(self) -> _Verdict:
+        """Only what the session's branch added is judged: a path tracked where the branch started is the project's
+        own. A tracked path that is allowed needs no reading of that start."""
         outside = [path for path in self.tracked if not _allowed(path)]
-        return _verdict([f"outside the allowed paths: {', '.join(outside)}"] if outside else [])
+        if not outside:
+            return _verdict([])
+        try:
+            held = self.git.start_paths(self.branch)
+        except GitError as e:
+            return _verdict([], [self.unread_branch(e)])
+        added = [path for path in outside if path not in held]
+        return _verdict([f"outside the allowed paths: {', '.join(added)}"] if added else [])

@@ -36,7 +36,7 @@ Do not link to anything under `scaffold/session/` from any of these files, becau
 - `F-CONTRIBUTING`, `F-SECURITY`, `F-PR-TEMPLATE`: the file exists and keeps all the fixed text of its template, with the product's name filled in.
 - `F-MARKERS`: no tracked file outside `scaffold/` contains a marker. The detail names each `path:line`.
 - `F-README`, `F-LICENSE` and `F-HYGIENE`: described in their sections below.
-- `F-PATHS`: every tracked file is a root markdown file, a license, one of the three hygiene files, or under `docs/`, `.github/` or `scaffold/`, and `.github/workflows/` holds only `pr-conventions.yml`, `secret-scan.yml` and `codeql.yml`.
+- `F-PATHS`: every tracked file the session's branch added is a root markdown file, a license, one of the three hygiene files, or under `docs/`, `.github/` or `scaffold/`, and none of them is in `.github/workflows/` unless it is `pr-conventions.yml`, `secret-scan.yml` or `codeql.yml`. A file that was already tracked where the branch started is the project's own and is not judged.
 
 ## README
 

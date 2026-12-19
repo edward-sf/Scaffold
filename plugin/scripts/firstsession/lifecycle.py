@@ -24,6 +24,8 @@ SKELETONS = {"AGENTS.md": "project/AGENTS.md", "CLAUDE.md": "project/CLAUDE.md",
 NEW_PROJECT_FILES = ("README", "README.md", "LICENSE", "LICENSE.md", "LICENSE.txt", ".gitignore", ".gitattributes",
                      ".editorconfig", "AGENTS.md", "CLAUDE.md")
 LISTED_PATHS = 10
+SESSION_BRANCH = "docs/first-session"         # the branch a first session works on, unless its harness names another
+NEW_BRANCH = f"git switch -c {SESSION_BRANCH}"
 PRIVATE_ON_FREE = """\
 On the GitHub Free plan, GitHub offers rulesets, secret scanning and push protection, and code scanning only to
 public repositories. If GitHub declines any of them for this private repository, the first session records it as
@@ -52,6 +54,10 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
     if origin is not None and "/".join(origin).lower() != f"{owner}/{name}".lower():   # GitHub ignores letter case
         _error(f"GH_REPO names {owner}/{name}, but origin is {origin[0]}/{origin[1]} on GitHub; set GH_REPO to the "
                "repository this checkout belongs to, or unset it")
+        return 2
+    if not git.has_origin():
+        _error(f"this directory is not a checkout of {owner}/{name}: it has no origin remote; run init in a clone of "
+               "the repository")
         return 2
     try:
         answer = GitHub(owner, name, runner).request("GET", "")
@@ -89,9 +95,7 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
     try:
         on_main = git.branch_files("main")
     except GitError as e:
-        _error(f'could not read "main" from origin: {e}; check the network and that this agent can read the '
-               "repository, then run init again")
-        return 2
+        return _unreadable("main", e)
     if on_main is None:
         _error('the default branch "main" has no commit yet; the repository\'s owner gives it its first commit '
                "(adding a README on GitHub is enough), then run init again")
@@ -107,19 +111,33 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
         _error('this checkout has no commit, but "main" on origin has; cut the session\'s branch from it, for example: '
                "git switch -c docs/first-session origin/main")
         return 2
-    if git.current_branch() == "main":
-        _error('you are on "main"; create the session\'s branch first, for example: git switch -c docs/first-session')
+    branch = git.current_branch()
+    if branch == "main":
+        _error(f'you are on "main"; create the session\'s branch first, for example: {NEW_BRANCH}')
+        return 2
+    if branch is None:
+        _error("no branch is checked out (HEAD is detached); create the session's branch first, for example: "
+               f"{NEW_BRANCH}")
         return 2
     if not paths.repo.exists():
+        try:
+            under_way = git.origin_branch_holds(SESSION_BRANCH, paths.repo.relative_to(paths.root).as_posix())
+        except GitError as e:
+            return _unreadable(SESSION_BRANCH, e)
+        if under_way is not None and not git.descends_from(under_way):
+            _error(f"a first session is already under way on origin/{SESSION_BRANCH}; resume it there "
+                   f"(git switch {SESSION_BRANCH}), or start your own branch from its head, then run check")
+            return 2
         unsaved = git.uncommitted(*SKELETONS)
         if unsaved:
             for path in unsaved:
                 _error(f"{path} has uncommitted changes; commit or discard them, then run init again")
             return 2
+        earlier = {path: (paths.root / path).read_bytes() for path in SKELETONS if (paths.root / path).is_file()}
         replaced = install_skeletons(paths)
         print(f"Installed: {', '.join(SKELETONS)}")
         for path in replaced:
-            where = "on main" if path in on_main else "in this branch's history"
+            where = "on main" if _main_text(git, path) == earlier.get(path) else "in this branch's history"
             print(f"Replaced: {path} (the earlier text is {where})")
     paths.session.mkdir(parents=True, exist_ok=True)
     private = bool(data.get("private"))
@@ -141,6 +159,20 @@ def install_skeletons(paths: Paths) -> list[str]:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(paths.templates / template, target)
     return replaced
+
+
+def _unreadable(branch: str, error: GitError) -> int:
+    _error(f'could not read "{branch}" from origin: {error}; check the network and that this agent can read the '
+           "repository, then run init again")
+    return 2
+
+
+def _main_text(git: Git, rel: str) -> bytes | None:
+    """The bytes of `rel` on `main` as just fetched; None where `main` has no such file or cannot be read."""
+    try:
+        return git.branch_file("main", rel)
+    except GitError:
+        return None
 
 
 def _is_inside(path: Path, folder: Path) -> bool:
