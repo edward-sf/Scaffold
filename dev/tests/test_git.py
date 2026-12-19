@@ -13,7 +13,8 @@ def new_repo(root: Path) -> Git:
     """An empty repository at root with a local identity and no signing."""
     root.mkdir(parents=True, exist_ok=True)
     g = Git(root); g.run("init", "-q")
-    for key, value in (("user.name", "Scaffold Tests"), ("user.email", "tests@example.invalid"), ("commit.gpgsign", "false")):
+    for key, value in (("user.name", "Scaffold Tests"), ("user.email", "tests@example.invalid"),
+                       ("commit.gpgsign", "false")):
         g.run("config", key, value)
     return g
 
@@ -95,7 +96,8 @@ class BranchFileFromOrigin(unittest.TestCase):
             g = new_repo(root / "work"); g.run("switch", "-q", "-c", "main")
             (root / "work/a").mkdir(); (root / "work/a/f").write_bytes(b"one\n")
             g.run("add", "-A"); g.run("commit", "-qm", "first")
-            g.run("remote", "add", "origin", str(bare)); self.assertEqual(g.run("push", "-q", "origin", "main").returncode, 0)
+            g.run("remote", "add", "origin", str(bare))
+            self.assertEqual(g.run("push", "-q", "origin", "main").returncode, 0)
             self.assertEqual(g.run("fetch", "-q", "origin").returncode, 0)
             (root / "work/a/f").write_bytes(b"two\n")                               # the working tree moves on
             self.assertEqual(g.branch_file("main", "a/f"), b"one\n")

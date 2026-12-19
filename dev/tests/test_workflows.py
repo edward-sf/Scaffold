@@ -13,13 +13,15 @@ class Workflows(unittest.TestCase):
     def write(self, name, text): (self.root / ".github/workflows" / name).write_text(text)
 
     def on(self, block, name="scan.yml"):
-        self.write(name, f"name: Scan\n\n{block}\npermissions:\n  contents: read\n\njobs:\n  scan:\n    name: Secret scan\n"
+        self.write(name, f"name: Scan\n\n{block}\npermissions:\n  contents: read\n\njobs:\n  scan:\n"
+                         "    name: Secret scan\n"
                          "    runs-on: ubuntu-latest\n")
         return runs_on_release_pull_requests(self.root, "Secret scan")
 
     def test_job_names_are_the_jobs_own_names_or_their_keys_and_nothing_else(self):
         self.write("a.yml", "name: One\njobs:\n  a:\n    name: \"Two\"\n    runs-on: x\n    steps:\n"
-                            "      - name: 'Three'\n        run: x\n  b:\n    runs-on: x\n    steps:\n      - name: Five\n"
+                            "      - name: 'Three'\n        run: x\n  b:\n    runs-on: x\n    steps:\n"
+                            "      - name: Five\n"
                             "  c:\n    name: Six  # a comment\n")
         self.write("b.yaml", "name: Four\njobs:\n  d:\n    name: Seven\n")
         self.write("c.txt", "name: Ignored\njobs:\n  e:\n    name: Ignored\n")
@@ -47,7 +49,8 @@ class Workflows(unittest.TestCase):
     def test_forms_with_no_branches_filter_run_on_every_pull_request(self):
         for block in ("on: pull_request\n", "on: [push, pull_request]\n", 'on: ["pull_request"]\n',
                       "on:\n  - push\n  - pull_request\n",
-                      "on:\n  pull_request:\n", "on:\n  push:\n  pull_request:\n    types: [opened, synchronize, reopened]\n",
+                      "on:\n  pull_request:\n",
+                      "on:\n  push:\n  pull_request:\n    types: [opened, synchronize, reopened]\n",
                       "on:\n  pull_request:\n    types:\n      - opened\n      - synchronize\n",
                       "on:\n  pull_request: # always\n"):
             with self.subTest(block):
@@ -60,7 +63,8 @@ class Workflows(unittest.TestCase):
                 self.assertEqual(self.on(block)[0], False)
 
     def test_a_branches_list_must_match_release_v0_0_0(self):
-        for pattern, matches in (("main", False), ('"release/**"', True), ("'release/*'", True), ("release/v0.0.0", True),
+        for pattern, matches in (("main", False), ('"release/**"', True), ("'release/*'", True),
+                                 ("release/v0.0.0", True),
                                  ('"**"', True), ("release/v*", True), ("release/v1.*", False), ('"*"', False),
                                  ('"*/*/*"', False), ("releases/**", False), ('"release/v?.0.0"', None),
                                  ('"release/v[0-9].0.0"', None)):

@@ -351,7 +351,7 @@ class _Checker:
             except GitError as e:
                 unread = [self.unread_branch(e)]
                 continue
-            of = f"on {self.branch}"
+            of = "where this branch started"
             if base is None:
                 base, of = self.plugin_copy("baseline", rel), "in the plugin's copy"
             if _lost_lines(base, (self.p.root / rel).read_bytes()):

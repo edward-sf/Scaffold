@@ -189,10 +189,6 @@ def cmd_check(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
         return usage_error(str(e))
     results = run(paths, GitHub(repo.owner, repo.name, runner), pr=args.pr)
     print(report.markdown(results, repo) if args.format == "markdown" else report.text(results, repo))
-    step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if step_summary:
-        with open(step_summary, "a", encoding="utf-8") as f:
-            f.write(report.markdown(results, repo) + "\n")
     return exit_code(results)
 
 

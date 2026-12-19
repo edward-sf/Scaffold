@@ -150,7 +150,8 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
 
 
 def install_skeletons(paths: Paths) -> list[str]:
-    """Write the three skeletons into the project, replacing what is there; the paths that were there with other text."""
+    """Write the three skeletons into the project, replacing what is there; return the paths that were there with
+    other text."""
     replaced = []
     for path, template in SKELETONS.items():
         target = paths.root / path

@@ -49,7 +49,8 @@ class Conventions(AppliedInstance, unittest.TestCase):
             raise FileNotFoundError("gh")
         def no_net(argv, stdin):
             return 1, "", "no route"
-        for runner, wanted, other in ((no_gh, "gh auth login", "gh auth status"), (no_net, "gh auth status", "gh auth login")):
+        for runner, wanted, other in ((no_gh, "gh auth login", "gh auth status"),
+                                      (no_net, "gh auth status", "gh auth login")):
             detail = self.res(GitHub("octo", "demo", runner))["C-MERGE-SETTINGS"].detail
             self.assertIn(wanted, detail); self.assertNotIn(other, detail); self.assertNotIn("expected form", detail)
 
@@ -181,7 +182,8 @@ class Conventions(AppliedInstance, unittest.TestCase):
 
     def test_a_changed_pr_conventions_workflow_differs_from_the_plugin_s_copy(self):
         wf = self.p.root / ".github/workflows/pr-conventions.yml"; wf.write_text(wf.read_text() + "\n# edited\n")
-        self.assertIn(".github/workflows/pr-conventions.yml differs from the plugin's copy", self.res()["C-WORKFLOWS"].detail)
+        self.assertIn(".github/workflows/pr-conventions.yml differs from the plugin's copy",
+                      self.res()["C-WORKFLOWS"].detail)
 
     # -- the secret scan: asked for by job name and by trigger, never by its bytes ------------------------
 
@@ -216,7 +218,8 @@ class Conventions(AppliedInstance, unittest.TestCase):
     def test_the_job_may_be_in_any_workflow_file(self):
         text = self.scan_text()
         self.scan_becomes(text.replace("name: Secret scan", "name: Scan"))
-        (self.p.root / ".github/workflows/scan.yaml").write_text(text.replace("name: Secret scan", 'name: "Secret scan"'))
+        (self.p.root / ".github/workflows/scan.yaml").write_text(text.replace("name: Secret scan",
+                                                                              'name: "Secret scan"'))
         self.assertEqual([r.status.name for r in self.both()], ["PASS", "PASS"])
 
     def test_a_secret_scan_that_runs_only_on_pull_requests_into_main_fails_both_checks(self):
@@ -236,12 +239,19 @@ class Conventions(AppliedInstance, unittest.TestCase):
                 self.scan_becomes(text)
 
     def test_the_branches_may_be_listed_one_per_line(self):
-        self.scan_becomes(self.scan_text().replace('branches: [main, "release/**"]',
-                                                   'branches:\n      - main\n      - "release/**"'))
+        text = self.scan_text()
+        self.assertIn("  pull_request:\n\n", text)                       # the template's bare trigger
+        listed = text.replace("  pull_request:\n\n",
+                              '  pull_request:\n    branches:\n      - main\n      - "release/**"\n\n')
+        self.assertIn('    branches:\n      - main\n      - "release/**"\n', listed)
+        self.scan_becomes(listed)
         self.assertEqual([r.status.name for r in self.both()], ["PASS", "PASS"])
+        self.scan_becomes(listed.replace('      - "release/**"\n', ""))             # main alone: release is left out
+        self.assertEqual([r.status.name for r in self.both()], ["FAIL", "FAIL"])
 
     def test_a_branches_ignore_filter_is_unverified(self):
-        self.scan_becomes(self.scan_text().replace("  pull_request:\n", '  pull_request:\n    branches-ignore: ["docs/**"]\n'))
+        self.scan_becomes(self.scan_text().replace("  pull_request:\n",
+                                                   '  pull_request:\n    branches-ignore: ["docs/**"]\n'))
         for r in self.both():
             self.assertEqual(r.status.name, "UNVERIFIED")
             self.assertIn(f'could not tell whether "Secret scan" runs on pull requests into release branches; '
@@ -279,7 +289,8 @@ class Conventions(AppliedInstance, unittest.TestCase):
         self.assertIn("keep exactly one", r.detail)
 
     def test_a_stale_conventions_line_above_the_real_one_is_a_problem(self):
-        self.agents_edit("Workflow conventions: Scaffold 2\n", "Workflow conventions: Scaffold 1\nWorkflow conventions: Scaffold 2\n")
+        self.agents_edit("Workflow conventions: Scaffold 2\n",
+                         "Workflow conventions: Scaffold 1\nWorkflow conventions: Scaffold 2\n")
         r = self.res()["C-VERSION"]
         self.assertEqual(r.status, Status.FAIL)
         self.assertIn("2 lines", r.detail)
@@ -296,8 +307,10 @@ class Conventions(AppliedInstance, unittest.TestCase):
         self.assertNotIn("task tier", detail)
 
     def test_a_malformed_tier_line_does_not_hide_the_other_tiers_names(self):
-        self.agents_edit("- **Release tier:** `PR Conventions`, `Secret scan`", "- **Release tier:** `PR Conventions` plus `Secret scan`")
-        self.agents_edit("- **Task tier:** `PR Conventions`, `Secret scan`", "- **Task tier:** `PR Conventions`, `Secret scan`, `Test`")
+        self.agents_edit("- **Release tier:** `PR Conventions`, `Secret scan`",
+                         "- **Release tier:** `PR Conventions` plus `Secret scan`")
+        self.agents_edit("- **Task tier:** `PR Conventions`, `Secret scan`",
+                         "- **Task tier:** `PR Conventions`, `Secret scan`, `Test`")
         self.assertIn('does not require "Test"', self.res()["C-RULESET-RELEASE"].detail)
 
     def test_a_ruleset_that_hides_its_bypass_actors_is_unverified(self):

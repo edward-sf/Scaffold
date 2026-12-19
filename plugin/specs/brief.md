@@ -12,7 +12,7 @@ Before you ask anything, copy the brief word for word into `scaffold/session/bri
 
 Keep the owner's exact words. The research stage tests what they proposed, the ADR quotes it, and a later session that resumes the work has only this file, not your conversation.
 
-No marker tells a template's README from a brief. Read `README.md`: what it says about the project the owner wants is part of the brief; what it says only about the template the repository was made from is not. When you play the brief back, say which you took it to be, so that the owner can correct you.
+No marker tells a template's README from a brief. Read `README.md`: what it says about the project the owner wants is part of the brief; what it says only about the template the repository was made from is not. When you play the brief back, say which parts you took as the brief and which as the template's, so that the owner can correct you.
 
 As the stage goes on, add to the same file each question you asked with the owner's answer in their own words, then the playback as the owner confirmed it, and last, under a `## Confirmation` heading, the owner's words confirming it. Commit and push the file, because a session can end at any time and the next one starts from what is pushed.
 

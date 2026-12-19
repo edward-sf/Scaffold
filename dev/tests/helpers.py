@@ -68,7 +68,8 @@ def commit_on_main(p: Paths, *rels: str, merge: bool = False) -> None:
     root, index = p.root, p.root / ".git" / "scratch-index"
     env = {**os.environ, "GIT_INDEX_FILE": str(index)}
     def run(*args: str, **kw) -> str:
-        return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True, env=env, **kw).stdout.strip()
+        return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True, env=env,
+                              **kw).stdout.strip()
     run("read-tree", "main")
     for rel in rels:
         blob = run("hash-object", "-w", rel)

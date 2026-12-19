@@ -49,7 +49,8 @@ class FirstSessionSkill(unittest.TestCase):
         self.assertLess(refused.index("make no commit and do not run `render` again"),
                         refused.index("run `git pull --ff-only origin <the branch they changed>`"))
         pull = refused.index("run `git pull --ff-only origin <the branch they changed>`")
-        for phrase in ["does not descend from", "what the pull printed", "make their change again on top of the pushed head",
+        for phrase in ["does not descend from", "what the pull printed",
+                       "make their change again on top of the pushed head",
                        "never force"]:
             self.assertIn(phrase, refused[pull:], phrase)
         stage4 = " ".join(self.cards()["Stage 4: Roadmap"].split())
@@ -78,7 +79,8 @@ class FirstSessionSkill(unittest.TestCase):
 
     def test_a_codeql_workflow_waiting_for_removal_resumes_at_stage_6(self):
         resume = self.section("Where am I?")
-        self.assertIn('| `F-CODEQL` failing with "remove it, code scanning cannot run here" | Stage 6, step 6 |', resume)
+        self.assertIn('| `F-CODEQL` failing with "remove it, code scanning cannot run here" | Stage 6, step 6 |',
+                      resume)
         self.assertLess(resume.index("`F-CODEQL` failing"), resume.index("any other `F-` item"))
         stage_6 = self.cards()["Stage 6: GitHub setup"]
         self.assertIn("6. Last, and only if code scanning is not available, remove `codeql.yml`", stage_6)
@@ -104,8 +106,9 @@ class FirstSessionSkill(unittest.TestCase):
     def test_the_baseline_rule_says_the_pull_request_conventions_workflow_is_not_a_baseline_file(self):
         rule = next(" ".join(l.split()) for l in self.skill.splitlines()
                     if l.startswith("- **Change no baseline file that was already on `main`.**"))
-        self.assertIn("The pull request conventions workflow, `.github/workflows/pr-conventions.yml`, is not a baseline "
-                      "file: `render` writes the plugin's copy of it at Stage 4, and until then `F-PR-CONVENTIONS` fails "
+        self.assertIn("The pull request conventions workflow, `.github/workflows/pr-conventions.yml`, is not a "
+                      "baseline file: `render` writes the plugin's copy of it at Stage 4, and until then "
+                      "`F-PR-CONVENTIONS` fails "
                       "on any other copy, which is expected.", rule)
 
     def test_the_brief_has_no_marker_and_an_existing_licence_is_put_to_the_owner(self):
@@ -153,7 +156,8 @@ class FirstSessionSkill(unittest.TestCase):
     def test_stage_1_exits_only_on_the_owners_recorded_confirmation(self):
         card = self.cards()["Stage 1: Brief"]
         do, exit_text = card.split("**Do:**")[1].split("**Output:**")[0], card.split("**Exit:**")[1]
-        for phrase in ["verbatim", "`## Confirmation`", "`scaffold/session/brief.md`", "Only once you have the owner's words"]:
+        for phrase in ["verbatim", "`## Confirmation`", "`scaffold/session/brief.md`",
+                       "Only once you have the owner's words"]:
             self.assertIn(phrase, do)
         for phrase in ["`## Confirmation`", "wait"]:
             self.assertIn(phrase, exit_text)
@@ -183,7 +187,8 @@ class Readmes(unittest.TestCase):
     def test_the_repository_is_the_plugin_s_and_no_longer_a_template_s(self):
         readme = (ROOT / "README.md").read_text()
         self.assertFalse(readme.startswith("<!--"))
-        for phrase in ["`scaffold:first-session`", "`scaffold:leg`", "`scaffold:release`", "`scaffold:design-foundation`",
+        for phrase in ["`scaffold:first-session`", "`scaffold:leg`", "`scaffold:release`",
+                       "`scaffold:design-foundation`",
                        "/plugin marketplace add edward-sf/Scaffold", "claude.ai/customize/plugins"]:
             self.assertIn(phrase, readme, phrase)
         self.assertFalse((ROOT / "plugin/README.md").exists())
@@ -194,21 +199,24 @@ class Readmes(unittest.TestCase):
         self.assertIn("name: Tool tests", tests)
         self.assertNotIn("is_template", tests)
         conventions = (ROOT / ".github/workflows/pr-conventions.yml").read_text()
-        self.assertNotIn("release/v", conventions)
-        self.assertNotIn("BASE_REF", conventions)
-        self.assertEqual(conventions, (ROOT / "dev/tests/fixtures/template/.github/workflows/pr-conventions.yml").read_text())
+        for step in ("Validate PR title (Conventional Commits)", "Validate head branch naming convention"):
+            self.assertIn(f"- name: {step}", conventions)
+        self.assertNotIn("release/", conventions)
+        self.assertNotIn("Validate base branch", conventions); self.assertNotIn("BASE_REF", conventions)
 
     def test_no_living_document_names_a_path_that_moved(self):
         moved = ("scaffold/dev/", "scaffold/first-session", "scaffold/firstsession", "scaffold/templates",
                  "scaffold/specs", "scaffold/PLAYBOOK.md", "plugin/README.md")
-        documents = [ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "dev/README.md", ROOT / "dev/skill-tests/tooling/README.md",
+        documents = [ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "dev/README.md",
+                     ROOT / "dev/skill-tests/tooling/README.md",
                      *(ROOT / "plugin/skills").rglob("*.md"), *(ROOT / "plugin/specs").glob("*.md")]
         for f in documents:
             for gone in (*moved, "PLAYBOOK", "the playbook", "test_playbook"):
                 self.assertNotIn(gone, f.read_text(), f"{f.relative_to(ROOT)}: {gone}")
         # The scenario files and the hand-off note keep the records of past runs, which say what was then true; only
         # the parts that say where things are must name the paths as they are now.
-        for f in [*(ROOT / "dev/skill-tests").glob("*.md"), ROOT / "dev/plans/2026-12-17-scaffold-plugin-handoff/README.md"]:
+        for f in [*(ROOT / "dev/skill-tests").glob("*.md"),
+                  ROOT / "dev/plans/2026-12-17-scaffold-plugin-handoff/README.md"]:
             text = f.read_text().split("\n### Runs\n")[0]
             for gone in moved:
                 self.assertNotIn(gone, text, f"{f.relative_to(ROOT)}: {gone}")
@@ -218,21 +226,23 @@ class Readmes(unittest.TestCase):
         for phrase in ["`scaffold:first-session`", "`scaffold-check`", "Workflow conventions: Scaffold 2",
                        "superpowers", "ponytail", "impeccable", "claude-plugins-official", "DietrichGebert/ponytail",
                        "pbakaus/impeccable", "/plugin install scaffold@scaffold", "/reload-plugins",
-                       "extraKnownMarketplaces", "claude --plugin-dir ./plugin", "Python 3.11",
+                       "extraKnownMarketplaces", "claude --plugin-dir <clone>/plugin", "Python 3.11",
                        "written but not yet proven", "has not yet been installed from this repository",
                        "has not yet run a release from start to finish",
                        "Until the branch that adds it is merged",
-                       "edward-sf/scaffold-template", "does not need the plugin, and the plugin does not need the template",
+                       "edward-sf/scaffold-template",
+                       "does not need the plugin, and the plugin does not need the template",
                        "[`dev/README.md`](dev/README.md)"]:
             self.assertIn(phrase, text, phrase)
         self.assertLess(text.index("`scaffold:first-session`"), text.index("`scaffold:leg`"))
         self.assertIn("`scaffold:adopt`", text)
         for phrase in ["any step its credential is refused for", "a new repository that holds only a README",
-                       "/plugin marketplace add edward-sf/Scaffold` and `/plugin install scaffold@scaffold` commands work only once",
+                       "/plugin marketplace add edward-sf/Scaffold` and `/plugin install scaffold@scaffold` commands "
+                       "work only once",
                        "one whole first session was run with it against a fake GitHub in a rehearsal",
                        "stopped at Gate 1", "Neither rehearsal has run against live GitHub"]:
             self.assertIn(phrase, text, phrase)
-        self.assertEqual(text.count("claude --plugin-dir ./plugin"), 1)
+        self.assertEqual(text.count("claude --plugin-dir <clone>/plugin"), 1)
         self.assertNotIn("has been rehearsed", text)
         self.assertNotIn("is still to come", text)
         self.assertNotIn("`scaffold:adopt`, which will", text)
@@ -256,7 +266,8 @@ class Readmes(unittest.TestCase):
                        "only the plugin's directory into a user's plugin cache",
                        "asking for the first session in plain words",
                        "which permission a credential needs before GitHub accepts a push that changes a workflow file",
-                       "the `workflow` scope for a personal access token and the Workflows permission for a fine-grained token or a GitHub App",
+                       "the `workflow` scope for a personal access token and the Workflows permission for a "
+                       "fine-grained token or a GitHub App",
                        "whether GitHub deletes a release branch after its release pull request merges",
                        "whether a merge commit then takes its title and message from the pull request",
                        "the exact labels GitHub's settings page gives the default commit message options"]:

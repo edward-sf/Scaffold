@@ -10,7 +10,8 @@ from firstsession.git import Git
 from dev.tests.helpers import FIXTURES, LOCK, REPO, commit_on_main, fixture_manifest, make_instance
 from firstsession.cli import main
 from firstsession.manifest import Area
-from firstsession.render import BASELINE, DERIVED, HYGIENE, INSTALL_ONCE, LIFECYCLE, TemplateError, fill, render_all, roadmap
+from firstsession.render import (BASELINE, DERIVED, HYGIENE, INSTALL_ONCE, LIFECYCLE, TemplateError, fill, render_all,
+                                 roadmap)
 from firstsession.state import Lock, RepoIdentity, save_lock
 
 
@@ -47,7 +48,8 @@ class Render(unittest.TestCase):
 
     def test_codeowners_names_the_maintainer_not_the_owner(self):
         org = RepoIdentity("octo-org", "demo", False, "main")
-        text = fill((Path(__file__).resolve().parents[2] / "plugin/templates/CODEOWNERS").read_text(), fixture_manifest(), org)
+        text = fill((Path(__file__).resolve().parents[2] / "plugin/templates/CODEOWNERS").read_text(),
+                    fixture_manifest(), org)
         self.assertIn("* @octo-maintainer", text)
         self.assertNotIn("octo-org", text)
 
@@ -60,14 +62,16 @@ class Render(unittest.TestCase):
     def test_three_phases_chain(self):
         m = fixture_manifest()
         mid = dataclasses.replace(m.phases[1], version="v0.2.0", name="Returns",
-                                  issues=(dataclasses.replace(m.phases[1].issues[0], key="returns", title="Return a tool"),))
+                                  issues=(dataclasses.replace(m.phases[1].issues[0], key="returns",
+                                                              title="Return a tool"),))
         text = roadmap(dataclasses.replace(m, phases=(m.phases[0], mid, m.phases[1])), REPO, Lock())
         self.assertIn('    M2 --> M3["v1.0.0\\nRelease"]', text); self.assertIn("**3 vertical phases**", text)
 
     def test_special_characters_are_kept(self):
         m = fixture_manifest(); title = 'Reserve a `tool` "now" | é'
         issue = dataclasses.replace(m.phases[0].issues[1], title=title)
-        m = dataclasses.replace(m, phases=(dataclasses.replace(m.phases[0], issues=(m.phases[0].issues[0], issue)), m.phases[1]))
+        m = dataclasses.replace(m, phases=(dataclasses.replace(m.phases[0], issues=(m.phases[0].issues[0], issue)),
+                                           m.phases[1]))
         self.assertIn(f"— {title}\n", roadmap(m, REPO, LOCK))
 
     def test_chart_labels_escape_quotes_and_entities(self):
@@ -80,14 +84,16 @@ class Render(unittest.TestCase):
     def test_bug_report_description_takes_any_project_name(self):
         m = fixture_manifest(); name = "Lendwell: tools #2"
         m = dataclasses.replace(m, project=dataclasses.replace(m.project, name=name))
-        text = fill((Path(__file__).resolve().parents[2] / "plugin/templates/ISSUE_TEMPLATE/bug_report.yml").read_text(), m, REPO)
+        template = Path(__file__).resolve().parents[2] / "plugin/templates/ISSUE_TEMPLATE/bug_report.yml"
+        text = fill(template.read_text(), m, REPO)
         self.assertIn(f"\ndescription: >-\n  Report a bug in {name}\nlabels:", text)
 
     def test_render_all(self):
         m = fixture_manifest(); m = dataclasses.replace(m, areas=(*m.areas, Area("cafe", "Café ☕ and 🔧 repairs")))
         with tempfile.TemporaryDirectory() as d:
             p = make_instance(Path(d)); written = render_all(m, REPO, LOCK, p)
-            self.assertEqual(sorted(written), sorted([*DERIVED, *LIFECYCLE, *INSTALL_ONCE]))   # baseline files are on main
+            # The baseline files are on main, so none is written.
+            self.assertEqual(sorted(written), sorted([*DERIVED, *LIFECYCLE, *INSTALL_ONCE]))
             self.assertEqual((p.root / ".github/CODEOWNERS").read_text().splitlines()[-1], "* @octo-maintainer")
             bug_report = (p.root / ".github/ISSUE_TEMPLATE/bug_report.yml").read_text(encoding="utf-8")
             self.assertIn('        - "booking: Catalogue, reservations and returns"', bug_report)

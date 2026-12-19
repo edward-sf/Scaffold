@@ -10,7 +10,7 @@ You write all three in Stage 5, from `docs/PRODUCT.md`, the ADR, the roadmap and
 
 ### AGENTS.md
 
-Keep the banner. `AGENTS.md` starts with a block between `<!-- scaffold:banner -->` and `<!-- scaffold:banner-end -->` saying that the first session is pending. Leave that block exactly as it is, at the top of the file, and write the guide below it. Until the first session ends, any agent that opens the repository has to learn from the banner that a first session is under way and that the `scaffold:first-session` skill comes first. `finish` removes the banner in the same commit that removes `scaffold/session/`, and the check reads the file without it.
+Keep the banner. `AGENTS.md` starts with a block between `<!-- scaffold:banner -->` and `<!-- scaffold:banner-end -->` saying that the first session is under way. Leave that block exactly as it is, at the top of the file, and write the guide below it. Until the first session ends, any agent that opens the repository has to learn from the banner that a first session is under way and that the `scaffold:first-session` skill comes first. `finish` removes the banner in the same commit that removes `scaffold/session/`, and the check reads the file without it.
 
 Below the banner, write:
 
@@ -59,7 +59,7 @@ Below it you may add up to five notes that only Claude Code needs, such as which
 - `F-AGENTS`: `AGENTS.md`, read without its banner, has a heading with content for each section in the table below, and mentions `docs/PRODUCT.md`, `docs/ROADMAP.md`, `docs/adr/`, `CONTRIBUTING.md` and `SECURITY.md`. Outside fenced code and not indented it has exactly one line `Workflow conventions: Scaffold 2` (a second line of the form `Workflow conventions: Scaffold <N>` is a problem), exactly one line starting `- **Task tier:**` and exactly one starting `- **Release tier:**`. Each tier line is its label, a space, and backticked check names separated by `, ` (a last ` and ` is accepted) and nothing else, and names `` `PR Conventions` `` and `` `Secret scan` ``. A malformed or repeated line is reported, quoting the line.
 - `F-CLAUDE`: `CLAUDE.md` has a line that is exactly `@AGENTS.md`.
 - `F-COPILOT`: `.github/copilot-instructions.md` mentions `AGENTS.md` and has at least three non-blank lines.
-- `F-MARKERS`: no marker is left in any file outside `scaffold/`, so the marker line in `.github/copilot-instructions.md` must be gone. The banner in `AGENTS.md` is not a marker and stays.
+- `F-MARKERS`: no marker is left in any tracked file outside `scaffold/session/`, so the marker line in `.github/copilot-instructions.md` must be gone. The banner in `AGENTS.md` is not a marker and stays.
 
 | Section of `AGENTS.md` | Heading keywords |
 | :--- | :--- |

@@ -23,7 +23,7 @@ DERIVED = {                                   # always overwritten
     ".github/CODEOWNERS": "CODEOWNERS",
     ".github/ISSUE_TEMPLATE/config.yml": "ISSUE_TEMPLATE/config.yml",
     ".github/ISSUE_TEMPLATE/bug_report.yml": "ISSUE_TEMPLATE/bug_report.yml"}
-INSTALL_ONCE = {                              # written only when the destination does not exist
+INSTALL_ONCE = {                              # written where missing, or still the file the branch started from
     "CONTRIBUTING.md": "CONTRIBUTING.md", "SECURITY.md": "SECURITY.md",
     ".github/PULL_REQUEST_TEMPLATE.md": "PULL_REQUEST_TEMPLATE.md"}
 
@@ -89,7 +89,8 @@ def roadmap(m: Manifest, repo: RepoIdentity, lock: Lock) -> str:
 
 
 def fill(template_text: str, m: Manifest, repo: RepoIdentity) -> str:
-    """Replace `{{owner}}`, `{{repo}}`, `{{name}}`, `{{maintainer}}` and `{{areas}}`; raise TemplateError on any other token."""
+    """Replace `{{owner}}`, `{{repo}}`, `{{name}}`, `{{maintainer}}` and `{{areas}}`; raise TemplateError on any other
+    token."""
     values = {"owner": repo.owner, "repo": repo.name, "name": m.project.name,
               "maintainer": m.project.maintainer,
               "areas": "\n".join("        - " + json.dumps(f"{a.name}: {a.description}", ensure_ascii=False)

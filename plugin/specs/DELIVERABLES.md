@@ -19,14 +19,14 @@ A lifecycle file is the plugin's: it is written by `render` and compared with th
 | `F-CONTRIBUTING` | Contributing guide | `CONTRIBUTING.md` exists and keeps all the fixed text of its template. |
 | `F-SECURITY` | Security policy | `SECURITY.md` exists and keeps all the fixed text of its template. |
 | `F-CODEOWNERS` | Code owners | `.github/CODEOWNERS` is exactly the file the tool renders. |
-| `F-ISSUE-TEMPLATES` | Issue templates | `config.yml` and `bug_report.yml` are exactly the files the tool renders, and `feature_request.yml` is a baseline file, which is the default branch's file where the branch has one and otherwise the plugin's copy. |
+| `F-ISSUE-TEMPLATES` | Issue templates | `config.yml` and `bug_report.yml` are exactly the files the tool renders, and `feature_request.yml` is a baseline file, which is the file the session's branch started with where it started with one, and otherwise the plugin's copy. |
 | `F-PR-TEMPLATE` | Pull request template | `.github/PULL_REQUEST_TEMPLATE.md` exists and keeps all the fixed text of its template. |
 | `F-PR-CONVENTIONS` | PR conventions check | `.github/workflows/pr-conventions.yml` is a lifecycle file, which is the plugin's: it equals the plugin's copy byte for byte. |
 | `F-SECRET-SCAN` | Secret scan workflow | `.github/workflows/secret-scan.yml` is a baseline file, and some workflow defines a job named `Secret scan` that runs on pull requests into release branches. |
 | `F-CODEQL` | CodeQL workflow | `.github/workflows/codeql.yml` is a baseline file, or, where code scanning is not available, the file is absent and the reason is shown. |
 | `F-DEPENDABOT` | Dependabot configuration | `.github/dependabot.yml` is a baseline file. |
-| `F-HYGIENE` | Repository hygiene files | `.editorconfig`, `.gitattributes` and `.gitignore` exist and keep every line the default branch's file has, in order, or the plugin's copy has where the branch has none. |
-| `F-MARKERS` | No unwritten sections | No tracked file outside `scaffold/` contains a Scaffold marker. |
+| `F-HYGIENE` | Repository hygiene files | `.editorconfig`, `.gitattributes` and `.gitignore` exist and keep every line, in order, of the file the session's branch started with, or of the plugin's copy where the branch started without one. |
+| `F-MARKERS` | No unwritten sections | No tracked file outside `scaffold/session/` contains a Scaffold marker; the project's own files elsewhere under `scaffold/` are read too. |
 | `F-PATHS` | Nothing outside the allowed paths | Every tracked file the session's branch added, that is every tracked file that was not already tracked where the branch started, is a root markdown file, a license, a hygiene dotfile, or under `docs/`, `.github/` or `scaffold/`, and none of them is in `.github/workflows/` unless it is `pr-conventions.yml`, `secret-scan.yml` or `codeql.yml`. A file that was already tracked where the branch started is the project's own and is not judged. Where the check cannot read where the branch started, and some tracked file is outside these paths, the item is UNVERIFIED, as the baseline items are. |
 | `G-LABELS` | Labels | Every label the manifest calls for exists with its description. |
 | `G-MILESTONE` | Milestone v1.0.0 | The milestone in the lock exists, is titled `v1.0.0` and has the manifest's description. |

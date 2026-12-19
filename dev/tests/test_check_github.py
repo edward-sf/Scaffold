@@ -12,13 +12,15 @@ from firstsession.state import RepoIdentity
 
 class CheckGitHub(AppliedInstance, unittest.TestCase):
     def res(self, **kw):
-        return {r.id: r for r in check_github(kw.get("gh", client(self.fake)), kw.get("m", self.m), self.repo, kw.get("lock", self.lock), kw.get("unavailable", {}), kw.get("pr", 7),
+        return {r.id: r for r in check_github(kw.get("gh", client(self.fake)), kw.get("m", self.m), self.repo,
+                                               kw.get("lock", self.lock), kw.get("unavailable", {}), kw.get("pr", 7),
                                                adr_path=kw.get("adr_path", "docs/adr/0001-stack.md"))}
 
     def answer(self, path_prefix, status, data):
         """Make the fake answer GETs whose path starts with `path_prefix` with (status, data)."""
         handle = self.fake.handle
-        self.fake.handle = lambda m, p, b: (status, data) if m == "GET" and p.startswith(path_prefix) else handle(m, p, b)
+        self.fake.handle = lambda m, p, b: ((status, data) if m == "GET" and p.startswith(path_prefix)
+                                            else handle(m, p, b))
 
     def test_fully_applied_repo_passes(self):
         self.assertEqual([r for r in self.res().values() if r.status is not Status.PASS], [])
@@ -28,7 +30,8 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
 
     def test_drift_is_a_failure(self):
         self.fake.issues[3]["body"] = "edited"; self.assertEqual(self.res()["G-SUB-ISSUES"].status, Status.FAIL)
-        self.fake.labels["area:booking"]["description"] = "x"; self.assertEqual(self.res()["G-LABELS"].status, Status.FAIL)
+        self.fake.labels["area:booking"]["description"] = "x"
+        self.assertEqual(self.res()["G-LABELS"].status, Status.FAIL)
 
     def test_milestone_drift(self):
         self.fake.milestones[1]["description"] = "edited"
@@ -38,16 +41,21 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
         adr = self.p.root / "docs/adr/0001-stack.md"; adr.rename(adr.with_name("0001-other.md"))
         r = {x.id: x for x in run(self.p, client(self.fake))}["G-EPICS"]
         self.assertEqual(r.status, Status.FAIL); self.assertIn("#1 has a different body", r.detail)
-        self.assertEqual(self.res(adr_path=None)["G-EPICS"].detail, "no docs/adr/0001-*.md to compare epic bodies against")
+        self.assertEqual(self.res(adr_path=None)["G-EPICS"].detail,
+                         "no docs/adr/0001-*.md to compare epic bodies against")
 
     def test_a_failed_read_keeps_the_failures_found(self):
         self.fake.issues[3]["body"] = "edited"; self.fake.refuse.add(("GET", "issues/6"))
         r = self.res()["G-SUB-ISSUES"]
-        self.assertEqual(r.status, Status.FAIL); self.assertIn("#3 has a different body", r.detail); self.assertIn("#6", r.detail)
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("#3 has a different body", r.detail)
+        self.assertIn("#6", r.detail)
         self.fake.refuse.add(("GET", "issues/"))
         lock = dataclasses.replace(self.lock, issues={k: v for k, v in self.lock.issues.items() if k != "v1.0.0"})
         r = self.res(lock=lock)["G-EPICS"]
-        self.assertEqual(r.status, Status.FAIL); self.assertIn("not created yet: v1.0.0", r.detail); self.assertIn("HTTP 403", r.detail)
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("not created yet: v1.0.0", r.detail)
+        self.assertIn("HTTP 403", r.detail)
 
     def test_a_later_gh_error_affects_only_its_item(self):
         self.fake.fail_after[("GET", "issues/")] = 0
@@ -61,7 +69,8 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
         lock = dataclasses.replace(self.lock, issues={k: v for k, v in self.lock.issues.items() if k != "v1.0.0"})
         r = self.res(gh=None, pr=None, lock=lock)
         self.assertEqual({id: x.status for id, x in r.items() if x.status is not Status.UNVERIFIED},
-                         {"G-EPICS": Status.FAIL, "G-SUB-ISSUES": Status.FAIL, "G-VULN-REPORTING": Status.NOT_AVAILABLE, "G-PR": Status.FAIL})
+                         {"G-EPICS": Status.FAIL, "G-SUB-ISSUES": Status.FAIL,
+                          "G-VULN-REPORTING": Status.NOT_AVAILABLE, "G-PR": Status.FAIL})
         self.assertIn("GitHub could not be reached", r["G-LABELS"].detail)
         r = self.res(gh=None, m=None)
         self.assertEqual({id for id, x in r.items() if x.detail == "the roadmap manifest is missing or invalid; "
@@ -71,15 +80,19 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
     def test_unreadable_repository(self):
         self.fake.refuse.add(("GET", ""))
         r = self.res()
-        self.assertEqual({x.status for x in r.values()}, {Status.UNVERIFIED}); self.assertIn("HTTP 403", r["G-LABELS"].detail)
+        self.assertEqual({x.status for x in r.values()}, {Status.UNVERIFIED})
+        self.assertIn("HTTP 403", r["G-LABELS"].detail)
 
     def test_unlinked_sub_issue(self):
         self.fake.sub_issues[1].remove(2)
-        self.assertEqual((self.res()["G-SUB-ISSUES"].status, self.res()["G-SCAFFOLD-ISSUE"].status), (Status.FAIL, Status.FAIL))
+        self.assertEqual((self.res()["G-SUB-ISSUES"].status, self.res()["G-SCAFFOLD-ISSUE"].status),
+                         (Status.FAIL, Status.FAIL))
 
     def test_ruleset_detail_names_what_is_missing(self):
         self.fake.rulesets[1]["rules"] = [r for r in self.fake.rulesets[1]["rules"] if r["type"] != "non_fast_forward"]
-        r = self.res()["G-RULESET"]; self.assertEqual(r.status, Status.FAIL); self.assertIn("non_fast_forward", r.detail)
+        r = self.res()["G-RULESET"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("non_fast_forward", r.detail)
 
     def release(self): return next(r for r in self.fake.rulesets.values() if r["name"] == "Protect release branches")
 
@@ -90,11 +103,15 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
         cases = {
             "no non_fast_forward rule": lambda r: r["rules"].pop(0),
             "has a deletion rule": lambda r: r["rules"].append({"type": "deletion"}),
-            "does not include refs/heads/release/*": lambda r: r["conditions"]["ref_name"].update(include=["~DEFAULT_BRANCH"]),
+            "does not include refs/heads/release/*":
+                lambda r: r["conditions"]["ref_name"].update(include=["~DEFAULT_BRANCH"]),
             "allows the merge methods": lambda r: r["rules"][1]["parameters"].update(allowed_merge_methods=["rebase"]),
-            "requires conversation resolution": lambda r: r["rules"][1]["parameters"].update(required_review_thread_resolution=True),
-            "enforced when the branch is created": lambda r: r["rules"][2]["parameters"].update(do_not_enforce_on_create=False),
-            "excludes refs/heads/release/*": lambda r: r["conditions"]["ref_name"].update(exclude=["refs/heads/release/*"]),
+            "requires conversation resolution":
+                lambda r: r["rules"][1]["parameters"].update(required_review_thread_resolution=True),
+            "enforced when the branch is created":
+                lambda r: r["rules"][2]["parameters"].update(do_not_enforce_on_create=False),
+            "excludes refs/heads/release/*":
+                lambda r: r["conditions"]["ref_name"].update(exclude=["refs/heads/release/*"]),
         }
         for expected, edit in cases.items():
             with self.subTest(expected):
@@ -143,7 +160,9 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
 
     def test_ruleset_excluding_the_default_branch_fails(self):
         self.fake.rulesets[1]["conditions"]["ref_name"]["exclude"] = ["refs/heads/main"]
-        r = self.res()["G-RULESET"]; self.assertEqual(r.status, Status.FAIL); self.assertIn("excludes the default branch", r.detail)
+        r = self.res()["G-RULESET"]
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn("excludes the default branch", r.detail)
 
     def test_refused_read_is_unverified(self):
         self.fake.refuse.add(("GET", "vulnerability-alerts"))
@@ -171,9 +190,11 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
 
     def test_404_is_off_only_for_dependabot_alerts(self):
         self.answer("rulesets", *NOT_FOUND); self.answer("private-vulnerability-reporting", *NOT_FOUND)
-        r = self.res(); self.assertEqual((r["G-RULESET"].status, r["G-VULN-REPORTING"].status), (Status.UNVERIFIED, Status.UNVERIFIED))
+        r = self.res()
+        self.assertEqual((r["G-RULESET"].status, r["G-VULN-REPORTING"].status), (Status.UNVERIFIED, Status.UNVERIFIED))
         self.answer("rulesets", 200, []); self.answer("private-vulnerability-reporting", 200, {"enabled": False})
-        r = self.res(); self.assertEqual((r["G-RULESET"].status, r["G-VULN-REPORTING"].status), (Status.FAIL, Status.FAIL))
+        r = self.res()
+        self.assertEqual((r["G-RULESET"].status, r["G-VULN-REPORTING"].status), (Status.FAIL, Status.FAIL))
 
     def test_security_feature_not_returned_is_unverified(self):
         self.fake.repo_settings["security_and_analysis"].pop("secret_scanning_push_protection")
@@ -218,7 +239,8 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
     def test_the_pr_targets_the_default_branch(self):
         self.fake.pulls[7]["base"]["ref"] = "develop"
         r = self.res()["G-PR"]
-        self.assertEqual((r.status, r.detail), (Status.FAIL, 'the base branch is "develop", not the default branch "main"'))
+        self.assertEqual((r.status, r.detail),
+                         (Status.FAIL, 'the base branch is "develop", not the default branch "main"'))
         del self.fake.pulls[7]["base"]
         self.assertEqual(self.res()["G-PR"].status, Status.FAIL)
         self.repo = RepoIdentity("octo", "demo", False, "develop"); self.fake.pulls[7]["base"] = {"ref": "develop"}
@@ -229,7 +251,8 @@ class CheckGitHub(AppliedInstance, unittest.TestCase):
         r = self.res()["G-PR"]; self.assertEqual(r.status, Status.FAIL); self.assertIn("#7 is closed", r.detail)
         self.fake.pulls[7]["head"]["ref"] = "claude/x"
         detail = self.res()["G-PR"].detail
-        self.assertIn("gh api -X POST repos/octo/demo/git/refs", detail); self.assertIn("scaffold-first-session record pr <number>", detail)
+        self.assertIn("gh api -X POST repos/octo/demo/git/refs", detail)
+        self.assertIn("scaffold-first-session record pr <number>", detail)
         del self.fake.pulls[7]["head"]["sha"]
         detail = self.res()["G-PR"].detail; self.assertNotIn("sha=None", detail); self.assertIn("head commit", detail)
 

@@ -13,7 +13,8 @@ from firstsession.state import RepoIdentity
 def answer(fake, method, prefix, status, message):
     """Make the fake answer `method` requests whose path starts with `prefix` with (status, {"message": message})."""
     handle = fake.handle
-    fake.handle = lambda m, p, b: (status, {"message": message}) if m == method and p.startswith(prefix) else handle(m, p, b)
+    fake.handle = lambda m, p, b: ((status, {"message": message}) if m == method and p.startswith(prefix)
+                                   else handle(m, p, b))
 
 
 def add_github_extras(fake):
@@ -90,7 +91,11 @@ class ApplySettings(unittest.TestCase):
         self.assertEqual(([c for c in fake.calls if c[0] != "GET"], out.actions), ([], []))
 
     def test_changed_ruleset_is_put_back(self):
-        fake = FakeGitHub(); self.go(fake); fake.rulesets[1]["enforcement"] = "disabled"; fake.calls.clear(); self.go(fake)
+        fake = FakeGitHub()
+        self.go(fake)
+        fake.rulesets[1]["enforcement"] = "disabled"
+        fake.calls.clear()
+        self.go(fake)
         self.assertIn(("PUT", "rulesets/1"), [(m, p) for m, p, b in fake.calls])
 
     def test_refused_steps_continue_with_owner_instructions(self):
@@ -156,8 +161,10 @@ class ApplySettings(unittest.TestCase):
         self.assertEqual(out.refusals, []); self.assertIn(("POST", "rulesets"), writes(fake))
 
     def test_a_ruleset_declined_for_the_plan_is_not_available_only_on_a_private_repo(self):
-        upgrade, public = "Upgrade to a paid plan to use rulesets.", "Make this repository PUBLIC to enable this feature."
-        cases = [(True, "POST", 403, upgrade, True), (True, "POST", 422, public, True), (True, "PUT", 403, upgrade, True),
+        upgrade = "Upgrade to a paid plan to use rulesets."
+        public = "Make this repository PUBLIC to enable this feature."
+        cases = [(True, "POST", 403, upgrade, True), (True, "POST", 422, public, True),
+                 (True, "PUT", 403, upgrade, True),
                  (True, "POST", 403, "Resource not accessible by integration", False),
                  (True, "POST", 422, "Validation Failed", False), (False, "POST", 403, upgrade, False)]
         for private, method, status, message, unavailable in cases:

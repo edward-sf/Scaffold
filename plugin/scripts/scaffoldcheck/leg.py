@@ -149,7 +149,8 @@ class _Leg:
             if why is None:
                 try:
                     for p in found:
-                        n = _field(_object(p, "a pull request in the list"), "number", int, "a pull request in the list")
+                        n = _field(_object(p, "a pull request in the list"), "number", int,
+                                   "a pull request in the list")
                         if "merged_at" not in p or not isinstance(p["merged_at"], (str, type(None))):
                             raise _Unreadable(f"#{n} has no usable `merged_at`")
                     found = [p for p in found if p["merged_at"]]

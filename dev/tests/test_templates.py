@@ -48,14 +48,16 @@ class Templates(unittest.TestCase):
             self.assertIn(phrase, text)
 
     def test_contributing_links_prs_by_the_closes_and_refs_rule(self):
-        bullet = next(line for line in (self.T / "CONTRIBUTING.md").read_text().splitlines() if "**Linking PRs:**" in line)
+        bullet = next(line for line in (self.T / "CONTRIBUTING.md").read_text().splitlines()
+                      if "**Linking PRs:**" in line)
         for phrase in ["The pull request that completes a sub-issue uses `Closes #<number>`",
                        "the earlier one uses `Refs #<number>`"]:
             self.assertIn(phrase, bullet)
 
     def test_ruleset_template_checks_match_the_jobs(self):
         r = json.loads((self.T / "protect-main.json").read_text())
-        ctx = [c["context"] for x in r["rules"] if x["type"] == "required_status_checks" for c in x["parameters"]["required_status_checks"]]
+        ctx = [c["context"] for x in r["rules"] if x["type"] == "required_status_checks"
+               for c in x["parameters"]["required_status_checks"]]
         self.assertEqual(ctx, ["PR Conventions", "Secret scan"])
 
     def test_contributing_states_conventions_version_2(self):

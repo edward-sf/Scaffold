@@ -259,7 +259,7 @@ class Instance:
         self.clock += 60
 
     def env(self) -> dict[str, str]:
-        env = {k: v for k, v in os.environ.items() if k not in TOKENS and k != "GITHUB_STEP_SUMMARY"}
+        env = {k: v for k, v in os.environ.items() if k not in TOKENS}
         env["PATH"] = f"{rehearse.SHIM.parent}{os.pathsep}{env['PATH']}"
         env.update(FAKE_GH_STATE=str(self.dest / "gh-state.json"), GH_REPO=f"{OWNER}/{NAME}",
                    GH_HOST=rehearse.GH_HOST, GH_CONFIG_DIR=str(self.dest / "gh-config"),
@@ -341,7 +341,8 @@ def stage3_proposed(i: Instance) -> None:
 
 
 def stage3_approved(i: Instance) -> None:
-    i.tool("record", "gate", "1", "--by", IDENTITY[0], "--text", "Django and PostgreSQL look right to me. Approved, go ahead.")
+    i.tool("record", "gate", "1", "--by", IDENTITY[0], "--text",
+           "Django and PostgreSQL look right to me. Approved, go ahead.")
     adr = i.repo / "docs/adr/0001-stack.md"
     adr.write_text(adr.read_text().replace("**Status:** Proposed", "**Status:** Accepted"))
     i.commit("docs: accept ADR-0001 after Gate 1")

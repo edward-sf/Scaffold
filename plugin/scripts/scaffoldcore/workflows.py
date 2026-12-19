@@ -1,8 +1,8 @@
 """What the tools ask of a project's workflow files, read without a YAML parser (the standard library has none).
 
-`job_names` lists the names of the checks the workflows define: the jobs'. `runs_on_release_pull_requests` tells whether the workflow that
-holds a named job runs on a pull request into a release branch. It reads only the forms the conventions use and
-answers None for anything else, so it never guesses that a check runs.
+`job_names` lists the names of the checks the workflows define: the jobs'. `runs_on_release_pull_requests` tells
+whether the workflow that holds a named job runs on a pull request into a release branch. It reads only the forms the
+conventions use and answers None for anything else, so it never guesses that a check runs.
 """
 
 from __future__ import annotations
@@ -13,7 +13,8 @@ from pathlib import Path
 WORKFLOWS = ".github/workflows"
 RELEASE_BRANCH = "release/v0.0.0"      # a branch a release pull request targets: the pattern "release/**" matches it
 _KEY = re.compile(r"^(\s*)([\w-]+|\"[\w-]+\"|'[\w-]+'):(?:\s+(.*?))?\s*$")
-_INDICATORS = "&*|>!%@`{"          # an unquoted value that starts with one of these is an alias, a block scalar, ... : not read
+# An unquoted value that starts with one of these is an alias, a block scalar, ... : not read.
+_INDICATORS = "&*|>!%@`{"
 _GLOB_SPECIAL = frozenset("!?+[]{}")   # a branch pattern that holds one of these is not read: its meaning is not plain
 
 
@@ -61,7 +62,8 @@ def _job_names(text: str) -> set[str]:
             seen.add(_scalar(key.group(2)))
         if key is not None and not _scalar(key.group(3)) and body:
             inner = _indent(body[0])
-            own = [m.group(1) for line in body if _indent(line) == inner and (m := re.match(r"\s*name:\s*(.*?)\s*$", line))]
+            own = [m.group(1) for line in body
+                   if _indent(line) == inner and (m := re.match(r"\s*name:\s*(.*?)\s*$", line))]
             if len(own) > 1 or (own and _scalar(own[0])[:1] in _INDICATORS and own[0][:1] not in "\"'"):
                 name = ""                                            # a name twice, or one that is not plainly a name
             else:
@@ -78,11 +80,11 @@ def job_names(root: Path) -> set[str]:
 
 
 def runs_on_release_pull_requests(root: Path, job: str) -> tuple[bool | None, str | None]:
-    """Whether the workflow file that holds a job whose check name is `<job>` runs on pull requests into `release/v0.0.0`,
-    and that file's path relative to `root`. True where its `on:` has `pull_request` with no `branches` filter, or
-    a `branches:` list one of whose patterns matches (`**` matches anything, `*` anything but `/`). False where it
-    has no `pull_request` trigger or a list that does not match. None where it cannot tell, and (None, None) where
-    no file holds the job."""
+    """Whether the workflow file that holds a job whose check name is `<job>` runs on pull requests into
+    `release/v0.0.0`, and that file's path relative to `root`. True where its `on:` has `pull_request` with no
+    `branches` filter, or a `branches:` list one of whose patterns matches (`**` matches anything, `*` anything but
+    `/`). False where it has no `pull_request` trigger or a list that does not match. None where it cannot tell, and
+    (None, None) where no file holds the job."""
     for path in _files(root):
         text = _text(path)
         if job in _job_names(text):

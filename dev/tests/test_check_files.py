@@ -33,7 +33,8 @@ class CheckFiles(unittest.TestCase):
         self.assertEqual([r.id for r in self.results()], [d.id for d in DELIVERABLES if d.group == "files"])
 
     def test_missing_section_names_it(self):
-        path = self.p.root / "docs/PRODUCT.md"; path.write_text(re.sub(r"(?ms)^## Non-Goals.*?(?=^## |\Z)", "", path.read_text()))
+        path = self.p.root / "docs/PRODUCT.md"
+        path.write_text(re.sub(r"(?ms)^## Non-Goals.*?(?=^## |\Z)", "", path.read_text()))
         r = {x.id: x for x in self.results()}["F-PRODUCT"]
         self.assertEqual(r.status, Status.FAIL); self.assertIn("non-goals", r.detail)
 
@@ -50,7 +51,9 @@ class CheckFiles(unittest.TestCase):
         self.assertIn("scaffold/notes.md:2", detail); self.assertNotIn("scaffold/session/", detail)
 
     def test_write_section_left_empty_fails(self):
-        path = self.p.root / "SECURITY.md"; valid = path.read_text(); template = (self.p.templates / "SECURITY.md").read_text()
+        path = self.p.root / "SECURITY.md"
+        valid = path.read_text()
+        template = (self.p.templates / "SECURITY.md").read_text()
         path.write_text(fill(re.sub(r"(?m)^<!-- scaffold:write .*\n", "", template), self.m, REPO))
         r = {x.id: x for x in self.results()}["F-SECURITY"]
         self.assertEqual(r.status, Status.FAIL)
@@ -78,7 +81,8 @@ class CheckFiles(unittest.TestCase):
         def write(rel, text): (self.p.root / rel).write_text(text)
         def append(rel, text): write(rel, (self.p.root / rel).read_text() + text)
         def remove(rel): (self.p.root / rel).unlink()
-        def edit_fixed(rel): write(rel, (self.p.root / rel).read_text().replace("## Type of Change", "## Kind of Change"))
+        def edit_fixed(rel):
+            write(rel, (self.p.root / rel).read_text().replace("## Type of Change", "## Kind of Change"))
         cases = [
             ("F-CLAUDE", "CLAUDE.md", lambda: write("CLAUDE.md", "Read AGENTS.md first.\n"),
              "no line that is exactly @AGENTS.md"),
@@ -91,11 +95,13 @@ class CheckFiles(unittest.TestCase):
             ("F-CODEOWNERS", ".github/CODEOWNERS", lambda: append(".github/CODEOWNERS", "/docs/ @someone\n"),
              "is not what the tool renders"),
             ("F-ISSUE-TEMPLATES", ".github/ISSUE_TEMPLATE/config.yml",
-             lambda: append(".github/ISSUE_TEMPLATE/config.yml", "# edited\n"), "config.yml is not what the tool renders"),
+             lambda: append(".github/ISSUE_TEMPLATE/config.yml", "# edited\n"),
+             "config.yml is not what the tool renders"),
             ("F-ISSUE-TEMPLATES", ".github/ISSUE_TEMPLATE/feature_request.yml",
              lambda: append(".github/ISSUE_TEMPLATE/feature_request.yml", "# edited\n"),
              "feature_request.yml was changed on this branch; remove it and run render again"),
-            ("F-PR-TEMPLATE", ".github/PULL_REQUEST_TEMPLATE.md", lambda: edit_fixed(".github/PULL_REQUEST_TEMPLATE.md"),
+            ("F-PR-TEMPLATE", ".github/PULL_REQUEST_TEMPLATE.md",
+             lambda: edit_fixed(".github/PULL_REQUEST_TEMPLATE.md"),
              "the template's fixed text was changed or moved"),
             ("F-SECRET-SCAN", ".github/workflows/secret-scan.yml",
              lambda: append(".github/workflows/secret-scan.yml", "# edit\n"),
@@ -120,11 +126,14 @@ class CheckFiles(unittest.TestCase):
         self.assertEqual(".github/workflows/pr-conventions.yml differs from the plugin's copy; run render", r.detail)
 
     def test_paths(self):
-        for bad in ["src/main.py", ".github/workflows/ci.yml", ".github/workflows/first-session.yml", "Makefile", "package.json"]:
+        for bad in ["src/main.py", ".github/workflows/ci.yml", ".github/workflows/first-session.yml", "Makefile",
+                    "package.json"]:
             with self.subTest(bad):
-                r = [x for x in check_files(self.p, self.m, REPO, self.lock, {}, Git(self.p.root).ls_files() + [bad]) if x.id == "F-PATHS"][0]
+                r = [x for x in check_files(self.p, self.m, REPO, self.lock, {}, Git(self.p.root).ls_files() + [bad])
+                     if x.id == "F-PATHS"][0]
                 self.assertEqual(r.status, Status.FAIL); self.assertIn(bad, r.detail)
-        ok = check_files(self.p, self.m, REPO, self.lock, {}, Git(self.p.root).ls_files() + ["docs/img/arch.png", "LICENSE.txt"])
+        ok = check_files(self.p, self.m, REPO, self.lock, {},
+                         Git(self.p.root).ls_files() + ["docs/img/arch.png", "LICENSE.txt"])
         self.assertEqual([x for x in ok if x.id == "F-PATHS"][0].status, Status.PASS)
 
     def test_the_template_fixture_is_within_the_allowed_paths(self):
@@ -143,13 +152,16 @@ class CheckFiles(unittest.TestCase):
     def test_adr_rules(self):
         adr = self.p.root / "docs/adr/0001-stack.md"; original = adr.read_text()
         adr.write_text(original.replace("Status", "State")); self.assertEqual(self.status("F-ADR"), Status.FAIL)
-        adr.write_text(re.sub(r"(?m)^\|.*https?://.*\|\n", "", original, count=1)); self.assertEqual(self.status("F-ADR"), Status.FAIL)
+        adr.write_text(re.sub(r"(?m)^\|.*https?://.*\|\n", "", original, count=1))
+        self.assertEqual(self.status("F-ADR"), Status.FAIL)
         adr.write_text(original); (self.p.root / "docs/adr/0001-other.md").write_text(original)
         self.assertEqual(self.status("F-ADR"), Status.FAIL)
 
     def test_roadmap_must_match_and_issues_must_exist(self):
         (self.p.root / "docs/ROADMAP.md").write_text("stale"); self.assertEqual(self.status("F-ROADMAP"), Status.FAIL)
-        self.lock = Lock(); render_all(self.m, REPO, self.lock, self.p); self.assertEqual(self.status("F-ROADMAP"), Status.FAIL)
+        self.lock = Lock()
+        render_all(self.m, REPO, self.lock, self.p)
+        self.assertEqual(self.status("F-ROADMAP"), Status.FAIL)
 
     def test_codeql_when_code_scanning_is_unavailable(self):
         self.unavailable = {"F-CODEQL": "Code Security must be enabled"}
@@ -162,7 +174,8 @@ class CheckFiles(unittest.TestCase):
         self.m = None; self.assertEqual(self.status("F-ROADMAP"), Status.FAIL)
 
     def test_banner_alone_is_not_an_agent_guide(self):
-        (self.p.root / "AGENTS.md").write_text((Path(__file__).resolve().parents[2] / "plugin/templates/project/AGENTS.md").read_text())
+        skeleton = Path(__file__).resolve().parents[2] / "plugin/templates/project/AGENTS.md"
+        (self.p.root / "AGENTS.md").write_text(skeleton.read_text())
         self.assertEqual(self.status("F-AGENTS"), Status.FAIL)
 
 
@@ -270,7 +283,7 @@ class LifecycleAndBaselineFiles(unittest.TestCase):
         template = ".github/PULL_REQUEST_TEMPLATE.md"
         self.path(template).write_text("## What changed\n"); self.commit_on_main(template)    # main only, after the cut
         render_all(self.m, REPO, LOCK, self.p)
-        self.assertEqual(self.path(template).read_text(), "## What changed\n")                 # not the branch's start: kept
+        self.assertEqual(self.path(template).read_text(), "## What changed\n")       # not the branch's start: kept
 
     def test_a_baseline_file_deleted_on_the_session_s_branch_fails_and_render_restores_the_branch_s_bytes(self):
         self.render(); scan = self.path(SCAN); held = scan.read_bytes()
@@ -290,7 +303,8 @@ class LifecycleAndBaselineFiles(unittest.TestCase):
 
     def test_a_baseline_file_that_changes_on_main_after_the_branch_was_cut_still_passes(self):
         self.render(); scan = self.path(SCAN); before = scan.read_bytes()
-        scan.write_text(before.decode().replace("# v7.0.1", "# v8.0.0")); self.commit_on_main(SCAN)   # a bump reaches main
+        scan.write_text(before.decode().replace("# v7.0.1", "# v8.0.0"))
+        self.commit_on_main(SCAN)   # a bump reaches main
         scan.write_bytes(before)
         self.assertEqual(self.status("F-SECRET-SCAN"), Status.PASS)
         self.assertEqual(self.status("F-HYGIENE"), Status.PASS)
@@ -338,7 +352,7 @@ class LifecycleAndBaselineFiles(unittest.TestCase):
         self.assertEqual(self.status("F-HYGIENE"), Status.PASS)
         lines = before.splitlines(keepends=True)
         ignore.write_text("".join(lines[:1] + lines[2:]))
-        self.assertIn(".gitignore lost lines it had on main", self.detail("F-HYGIENE"))
+        self.assertIn(".gitignore lost lines it had where this branch started", self.detail("F-HYGIENE"))
         ignore.write_text("".join(reversed(lines)))                    # the lines are there, but not in order
         self.assertEqual(self.status("F-HYGIENE"), Status.FAIL)
 

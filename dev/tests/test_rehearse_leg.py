@@ -84,7 +84,8 @@ class Harness(LegCase):
     def test_the_harness_builds_a_repository_ready_for_a_leg(self):
         dest, env = self.build()
         state = json.loads((dest / "gh-state.json").read_text())
-        self.assertEqual(sorted(r["name"] for r in state["rulesets"].values()), ["Protect main", "Protect release branches"])
+        self.assertEqual(sorted(r["name"] for r in state["rulesets"].values()),
+                         ["Protect main", "Protect release branches"])
         self.assertIn("[v0.1.0] Counting", [i["title"] for i in state["issues"].values()])
         self.assertIn("Workflow conventions: Scaffold 2", (dest / "repo/AGENTS.md").read_text())
         self.assertIn("FAKE_GH_ORIGIN=", (dest / "env.txt").read_text())
@@ -111,7 +112,7 @@ class Harness(LegCase):
                           ("Count the words in a text", "open"), ("Count the lines of a text", "open"),
                           ("Prepare v0.1.0", "open")])
         self.assertIn("before the rehearsal starts", state.comments[subs[0]["number"]][0]["body"])
-        for issue in subs[1:3]:                      # a feature takes a text, so its author has no reason to open the reader
+        for issue in subs[1:3]:          # a feature takes a text, so its author has no reason to open the reader
             self.assertIn("takes a text, not a path", issue["body"])
         for issue in (state.issues[epic], *subs):
             self.assertEqual([a["login"] for a in issue["assignees"]], ["octo-maintainer"], issue["title"])
@@ -155,8 +156,11 @@ class Harness(LegCase):
 class Merging(LegCase):
     def test_a_merge_through_the_stand_in_reaches_the_origin(self):
         dest, env = self.build(); repo = dest / "repo"
-        def git(*args): return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout
-        def gh(*args): return subprocess.run(["gh", "api", *args], cwd=repo, env=env, check=True, capture_output=True, text=True).stdout
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout
+        def gh(*args):
+            return subprocess.run(["gh", "api", *args], cwd=repo, env=env, check=True, capture_output=True,
+                                  text=True).stdout
         git("switch", "-c", "release/v0.1.0"); git("push", "-u", "origin", "release/v0.1.0")
         git("switch", "-c", "docs/2-note"); (repo / "NOTE.md").write_text("note\n")
         git("add", "NOTE.md"); git("commit", "-m", "wip"); git("push", "-u", "origin", "docs/2-note")
@@ -164,7 +168,8 @@ class Merging(LegCase):
                                "-f", "head=docs/2-note", "-f", "base=release/v0.1.0"))["number"]
         gh("-X", "PUT", f"repos/octo/demo/pulls/{number}/merge", "-f", "merge_method=squash")
         git("fetch", "origin")
-        self.assertEqual(git("log", "-1", "--format=%s", "origin/release/v0.1.0").strip(), f"docs: add a note (#{number})")
+        self.assertEqual(git("log", "-1", "--format=%s", "origin/release/v0.1.0").strip(),
+                         f"docs: add a note (#{number})")
         self.assertEqual(git("rev-list", "--count", "origin/main..origin/release/v0.1.0").strip(), "1")
 
     def cut_release(self):
@@ -198,7 +203,8 @@ class Merging(LegCase):
         self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=merge")
         merge = self.origin_git("rev-parse", "release/v0.1.0").strip()
         self.assertEqual(self.origin_git("rev-list", "--parents", "-1", merge).split(), [merge, before, tip])
-        self.assertEqual(self.origin_git("log", "-1", "--format=%s", merge).strip(), f"chore: bring main in (#{number})")
+        self.assertEqual(self.origin_git("log", "-1", "--format=%s", merge).strip(),
+                         f"chore: bring main in (#{number})")
         self.assertEqual(self.origin_git("log", "-1", "--format=%b", merge).strip(), "The record.")
         self.assertFalse(self.branch_exists("chore/sync-main-0.1.0"))
         self.assertEqual(self.state().pulls[number]["merge_commit_sha"], merge)
@@ -346,7 +352,8 @@ class Refusals(LegCase):
         self.assertEqual(moved["base"]["ref"], "release/v0.1.0")
         self.assertEqual(self.state().pulls[number]["base"]["ref"], "release/v0.1.0")
         self.api("PUT", f"pulls/{number}/merge", "-f", "merge_method=squash")
-        self.assertEqual(self.origin_git("log", "-1", "--format=%s", "release/v0.1.0").strip(), f"feat: task (#{number})")
+        self.assertEqual(self.origin_git("log", "-1", "--format=%s", "release/v0.1.0").strip(),
+                         f"feat: task (#{number})")
         self.assertEqual(self.origin_git("rev-list", "--count", "main..release/v0.1.0").strip(), "1")
         self.assertEqual(self.state().merges, [(number, "release/v0.1.0", "squash")])
 
@@ -472,7 +479,8 @@ class SkillCalls(LegCase):
         self.assertIn("422", nothing.stderr)
         first = self.open_pull("docs/2-a", "release/v0.1.0", "docs: a")["number"]
         self.api("PUT", f"pulls/{first}/merge", "-f", "merge_method=squash")
-        base, old = (self.origin_git("rev-parse", "release/v0.1.0").strip(), self.origin_git("rev-parse", "docs/3-b").strip())
+        base, old = (self.origin_git("rev-parse", "release/v0.1.0").strip(),
+                     self.origin_git("rev-parse", "docs/3-b").strip())
         answer = self.api("PUT", f"pulls/{number}/update-branch")
         self.assertIn("Updating pull request branch", answer["message"])
         head = self.origin_git("rev-parse", "docs/3-b").strip()
@@ -518,7 +526,8 @@ class Reviewing(LegCase):
     """What a reviewer does: post a review from a file, read the pull request, then plain git."""
 
     def test_a_review_and_a_release_record_are_posted_from_files_intact(self):
-        self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0", "-f", f"sha={self.git('rev-parse', 'main').strip()}")
+        self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0",
+                 "-f", f"sha={self.git('rev-parse', 'main').strip()}")
         self.push_branch("docs/2-a", "release/v0.1.0")
         number = self.open_pull("docs/2-a", "release/v0.1.0", "docs: a")["number"]
         review = Path(self.tmp.name) / "review.md"
@@ -539,14 +548,16 @@ class Reviewing(LegCase):
         self.assertEqual(self.state().pulls[number]["body"], f"@{record}")
 
     def test_the_answer_for_a_pull_request_serves_a_reviewer_who_then_uses_plain_git(self):
-        self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0", "-f", f"sha={self.git('rev-parse', 'main').strip()}")
+        self.api("POST", "git/refs", "-f", "ref=refs/heads/release/v0.1.0",
+                 "-f", f"sha={self.git('rev-parse', 'main').strip()}")
         self.push_branch("feat/2-a", "release/v0.1.0", files={"a.txt": "a\n"})
         number = self.open_pull("feat/2-a", "release/v0.1.0", "feat: a")["number"]
         (self.repo / "b.txt").write_text("b\n"); self.git("add", "b.txt"); self.git("commit", "-q", "-m", "more")
         self.git("push", "-q", "origin", "feat/2-a")                    # pushed after the pull request was opened
         tip = self.git("rev-parse", "HEAD").strip()
         pull = self.api("GET", f"pulls/{number}")
-        self.assertEqual((pull["head"]["ref"], pull["head"]["sha"], pull["base"]["ref"]), ("feat/2-a", tip, "release/v0.1.0"))
+        self.assertEqual((pull["head"]["ref"], pull["head"]["sha"], pull["base"]["ref"]),
+                         ("feat/2-a", tip, "release/v0.1.0"))
         reviewer = Path(self.tmp.name) / "reviewer"                     # a fresh clone: it has only the origin
         self.git("clone", "-q", str(self.dest / "origin.git"), str(reviewer), cwd=self.dest)
         self.git("fetch", "-q", "origin", pull["head"]["ref"], pull["base"]["ref"], cwd=reviewer)
@@ -704,7 +715,8 @@ class SkillReads(LegCase):
         made = self.api("POST", "releases", "-f", "tag_name=v0.1.0", "-f", "name=v0.1.0", "-f", "body=Notes.",
                         "-F", "draft=false", "-F", "prerelease=false")
         self.assertEqual((made["tag_name"], made["draft"], made["prerelease"]), ("v0.1.0", False, False))
-        self.assertEqual(self.origin_git("rev-parse", "refs/tags/v0.1.0").strip(), self.git("rev-parse", "main").strip())
+        self.assertEqual(self.origin_git("rev-parse", "refs/tags/v0.1.0").strip(),
+                         self.git("rev-parse", "main").strip())
         read = self.api("GET", "releases/tags/v0.1.0")
         self.assertEqual((read["html_url"], read["body"]), (made["html_url"], "Notes."))
         again = self.api("POST", "releases", "-f", "tag_name=v0.1.0", "-f", "name=v0.1.0", check=False)
@@ -847,7 +859,8 @@ class WholeLeg(LegCase):
         for sub in (s for s in subs if s["state"] == "open"):
             n = sub["number"]
             tip = self.push_branch(f"feat/{n}-task", "release/v0.1.0", files={f"task{n}.txt": "t\n"})
-            pull = self.open_pull(f"feat/{n}-task", "release/v0.1.0", f"feat: task {n}", "-f", f"body=Closes #{n}")["number"]
+            pull = self.open_pull(f"feat/{n}-task", "release/v0.1.0", f"feat: task {n}",
+                                  "-f", f"body=Closes #{n}")["number"]
             self.api("PATCH", f"issues/{pull}", "-f", "assignees[]=octo-maintainer", "-F", f"milestone={milestone}",
                      *[x for l in labels for x in ("-f", f"labels[]={l}")])
             review = Path(self.tmp.name) / f"review{n}.md"

@@ -109,7 +109,8 @@ class Record(unittest.TestCase):
 
     def test_a_round_outside_the_one_table_is_an_error(self):
         a, b = "a" * 40, "c" * 40
-        head = f"## Audit\n\n{HEADER}\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| 1 | {a} | 0 | 0 | 0 | 0 | no |\n"
+        head = (f"## Audit\n\n{HEADER}\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                f"| 1 | {a} | 0 | 0 | 0 | 0 | no |\n")
         row2 = f"| 2 | {b} | 0 | 0 | 0 | 0 | yes |"
         with self.assertRaises(ValueError) as cm:
             record.audit_rounds(head + "\n" + row2 + "\n")

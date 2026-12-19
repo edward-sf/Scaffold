@@ -1,4 +1,4 @@
-"""scaffoldcore.agentsmd and scaffoldcore.gh: the one reader of AGENTS.md's conventions lines and the one `gh` call."""
+"""scaffoldcore.agentsmd: the one reader of AGENTS.md's conventions lines."""
 
 import re
 import unittest

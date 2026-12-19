@@ -34,7 +34,7 @@ Do not link to anything under `scaffold/session/` from any of these files, becau
 ## What the check looks for
 
 - `F-CONTRIBUTING`, `F-SECURITY`, `F-PR-TEMPLATE`: the file exists and keeps all the fixed text of its template, with the product's name filled in.
-- `F-MARKERS`: no tracked file outside `scaffold/` contains a marker. The detail names each `path:line`.
+- `F-MARKERS`: no tracked file outside `scaffold/session/` contains a marker; the project's own files elsewhere under `scaffold/` are read too. The detail names each `path:line`.
 - `F-README`, `F-LICENSE` and `F-HYGIENE`: described in their sections below.
 - `F-PATHS`: every tracked file the session's branch added is a root markdown file, a license, one of the three hygiene files, or under `docs/`, `.github/` or `scaffold/`, and none of them is in `.github/workflows/` unless it is `pr-conventions.yml`, `secret-scan.yml` or `codeql.yml`. A file that was already tracked where the branch started is the project's own and is not judged.
 
@@ -143,7 +143,7 @@ Copyright (c) 2026 Lendwell contributors
 
 ## Hygiene files
 
-**Where they go.** `.editorconfig`, `.gitattributes` and `.gitignore` at the root. Each ships with a base that suits any stack.
+**Where they go.** `.editorconfig`, `.gitattributes` and `.gitignore` at the root. Each is the repository's own file where the repository had one, and otherwise the plugin's copy, which `render` installs; either is the file's base.
 
 **Required content.** Extend the three files for the language and framework the ADR chose, keeping their base lines:
 
@@ -157,7 +157,7 @@ Lines for the chosen language and framework are allowed now, because the ADR has
 
 **The bar.** Each added line serves the chosen language and framework, or protects a secret the stack will produce. No line names a tool not chosen yet.
 
-**What the check looks for.** `F-HYGIENE` passes when the three files exist.
+**What the check looks for.** `F-HYGIENE` passes when the three files exist and each keeps every line, in order, of the file the session's branch started with, or of the plugin's copy where the branch started without one.
 
 **Example.** Lendwell's ADR, in this example, chose a language whose build tool writes to `dist/` and keeps downloaded dependencies in `.deps/`, so `.gitignore` gains:
 

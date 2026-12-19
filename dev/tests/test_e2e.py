@@ -32,9 +32,9 @@ def sourced_env(dest: Path) -> dict[str, str]:
 
 
 def child_env(base: dict[str, str], dest: Path) -> dict[str, str]:
-    """base for the tool and git: nothing that would let a real gh authenticate or find GitHub, no job summary to
-    append to, and no git configuration but the repository's own."""
-    env = {name: value for name, value in base.items() if name not in TOKENS and name != "GITHUB_STEP_SUMMARY"}
+    """base for the tool and git: nothing that would let a real gh authenticate or find GitHub, and no git
+    configuration but the repository's own."""
+    env = {name: value for name, value in base.items() if name not in TOKENS}
     return {**env, "GH_HOST": "fake.invalid", "GH_CONFIG_DIR": str(dest / "gh-config"), **NO_GIT_CONFIG}
 
 
@@ -84,14 +84,14 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(gh, str(DEV / "fakegh/gh"))                           # never the real gh
         repo = dest / "repo"
 
-        def run(*argv: str) -> subprocess.CompletedProcess:
-            return subprocess.run(argv, cwd=repo, env=env, capture_output=True, text=True)
+        def run(*argv: str, cwd: Path = repo) -> subprocess.CompletedProcess:
+            return subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True)
 
-        def tool(*args: str) -> subprocess.CompletedProcess:
-            return run(str(TOOL), *args)
+        def tool(*args: str, cwd: Path = repo) -> subprocess.CompletedProcess:
+            return run(str(TOOL), *args, cwd=cwd)
 
-        def expect(code: int, *args: str) -> subprocess.CompletedProcess:
-            done = tool(*args)
+        def expect(code: int, *args: str, cwd: Path = repo) -> subprocess.CompletedProcess:
+            done = tool(*args, cwd=cwd)
             self.assertEqual(done.returncode, code, f"first-session {' '.join(args)}\n{done.stdout}{done.stderr}")
             return done
 
@@ -117,7 +117,12 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("create  issue", expect(0, "plan").stdout)
         expect(0, "record", "gate", "2", "--text", "Approved.")
         expect(0, "apply")
-        expect(0, "render")
+        subdirectory = repo / ".github/workflows"                              # a command run from below the root
+        roadmap = (repo / "docs/ROADMAP.md").read_text()
+        self.assertIn("docs/ROADMAP.md", expect(0, "render", cwd=subdirectory).stdout)
+        self.assertNotEqual((repo / "docs/ROADMAP.md").read_text(), roadmap)    # now with the issues' links
+        self.assertEqual(sorted(p.name for p in subdirectory.iterdir()),
+                         ["codeql.yml", "pr-conventions.yml", "secret-scan.yml"])
         body = dest / "pr-body.md"                                              # outside the repository
         body.write_text("Establishes the product's direction.\n")
         opened = run(gh, "api", "-X", "POST", "repos/octo/demo/pulls", "-f", f"title={TITLE}",

@@ -6,7 +6,7 @@ These are the working notes of the session that carried out `../2026-12-18-templ
 
 ## Where the plan stands
 
-Every task is complete and was reviewed, with the fixes its review asked for. Each commit below is in this repository unless the row says otherwise.
+Every task is complete and was reviewed, with the fixes its review asked for. These notes call the session that carried out the plan, and gave each task to an implementer and a reviewer, "the controller". Each commit below is in this repository unless the row says otherwise.
 
 | Task | State | Commits | Still owed |
 | :--- | :--- | :--- | :--- |
@@ -19,7 +19,7 @@ Every task is complete and was reviewed, with the fixes its review asked for. Ea
 | 7: this repository as the plugin's alone, and its documents | Complete after one fix round | `f1cc64b`, `a31d3f6` | Nothing of its own |
 | 8: two rehearsals of a first session with the skill (from an empty repository and from the template), and the three changes they led to | Complete after one fix round | `90eb696`, `2def737`, `f33d039` | The rehearsal from the template stopped at Gate 1 and has not been run past it; `dev/README.md`, owed item 6 |
 | 9: the template's own repository, `edward-sf/scaffold-template` | Complete. Its commits are in that repository, not here | `c09944a` and `2ae61ff` there, after the owner's first commit `81091fc` | The owner's steps below |
-| 10: hand over | This commit (`docs(dev): say what is owed after the split`): the owed list, this folder, a paragraph in the earlier hand-off's `README.md`, and four corrections to the template rehearsal's note | The commit that adds this folder | The review of the plan's whole range, the pull request's description and the message to the owner, which the controller of the session does; see below |
+| 10: hand over | This commit (`docs(dev): say what is owed after the split`): the owed list, this folder, a paragraph in the earlier hand-off's `README.md`, and four corrections to the template rehearsal's note | The commit that adds this folder | Nothing of its own: its review has since approved it. Beyond it, the controller owes the pull request's description and the message to the owner, the account of this plan's outcome that the controller sends the owner when it ends. The review of the plan's whole range has been done, and the commits after this one make the fixes it asked for |
 
 `ledger.md` is the log of the run, copied here when the plan's last review was done. Every decision is on a line beginning `Ruling:`, with its reason and its cost; every finding left for later is on a line containing `minor (deferred)`; a line beginning `Task <N>: complete` closes a task. The ledger summarises each review. The reviews themselves were not kept, nor were the briefs (the plan holds them), the reports or the diffs reviewed. The controller writes the outcome of the review of the plan's whole range into the ledger once it is done.
 
@@ -27,7 +27,7 @@ The review of the whole branch against both plans is still owed. It comes after 
 
 ## What a later session should know first
 
-- **Until pull request 4 is merged,** the plugin is run from a clone of this repository with `claude --plugin-dir ./plugin`. The marketplace is not yet on `main`.
+- **Until pull request 4 is merged,** the plugin is run from a clone of this repository: Claude Code is started in the project's repository with `claude --plugin-dir <clone>/plugin`. The marketplace is not yet on `main`.
 - **A first session's credential needs permission to change workflow files** from Stage 4 on, because `render` writes the pull request conventions workflow and Stage 4 commits and pushes it. Before the split the first session needed that permission only at its very end. `plugin/skills/first-session/refused-and-unavailable.md` says what the session does when GitHub refuses the push: it drops its unpushed commit, and the owner runs `render` on the branch. Which permission GitHub asks for was not checked; `dev/README.md` lists it among the facts not yet verified.
 - **`dev/tests/fixtures/template/` is a copy, made by hand, of the eleven files of `edward-sf/scaffold-template`.** No test reads the template's repository. When the template changes, copy its files again.
 - **`Secret scan` must run on pull requests into release branches.** The first-session tool reads the secret-scan workflow file to check this, and where it cannot read the trigger it reports the item as unverified; it never passes on a guess. The template's own `secret-scan.yml` runs on every pull request. A project whose scan runs only on pull requests into `main` would never be able to merge a task pull request.

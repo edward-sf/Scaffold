@@ -42,7 +42,8 @@ class Record(unittest.TestCase):
         self.assertEqual(load_unavailable(self.p), {})
 
     def test_unavailable_only_on_a_private_repository(self):
-        self.assertEqual(main(["record", "unavailable", "G-RULESET", "--text", "Upgrade to GitHub Pro"], paths=self.p), 2)
+        self.assertEqual(main(["record", "unavailable", "G-RULESET", "--text", "Upgrade to GitHub Pro"],
+                              paths=self.p), 2)
         self.assertIn("octo/demo is public", self.err.getvalue()); self.assertEqual(load_unavailable(self.p), {})
 
     def test_unavailable_only_for_the_settings_items_and_codeql(self):

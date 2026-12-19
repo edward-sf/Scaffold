@@ -4,8 +4,9 @@
 It takes the tool's calls and the `gh api [options] <path>` an agent types by hand, with -X/--method,
 -f/--raw-field, -F/--field, --input, -i/--include, -q/--jq (which needs the program jq) and -H/--header (accepted and
 ignored). As in gh, the method is GET, or POST when a field or an input is given; fields make up a JSON body, except
-that they go to the query string of a GET or of a request whose body is an input. A field named key[subkey]... nests objects in the body, as in gh.
-A field named key[], given more than once, makes the list key; that works only at the top level of the body.
+that they go to the query string of a GET or of a request whose body is an input. A field named key[subkey]... nests
+objects in the body, as in gh. A field named key[], given more than once, makes the list key; that works only at the
+top level of the body.
 The path is under repos/, with or without a leading slash, and may name the repository as {owner}/{repo}. The one
 other command is `gh pr ready <number> [--undo]`, which clears the draft flag of an open pull request, or sets it with
 `--undo`: REST has no endpoint for either. Anything else exits 2 with one line saying what is not supported.

@@ -105,8 +105,13 @@ class WorkflowFiles(unittest.TestCase):
                          ["codeql.yml", "pr-conventions.yml", "secret-scan.yml", "tests.yml"])
 
     def test_the_pr_conventions_workflow_is_the_general_form(self):
-        self.assertEqual((WF / "pr-conventions.yml").read_text(),
-                         (ROOT / "dev/tests/fixtures/template/.github/workflows/pr-conventions.yml").read_text())
+        """The title and head-branch steps only: no release branches, and no check of the base branch. It is not
+        held equal to the template's copy, which may change on its own."""
+        conventions = (WF / "pr-conventions.yml").read_text()
+        for step in ("Validate PR title (Conventional Commits)", "Validate head branch naming convention"):
+            self.assertIn(f"      - name: {step}\n", conventions)
+        self.assertNotIn("release/", conventions)
+        self.assertNotIn("Validate base branch", conventions); self.assertNotIn("BASE_REF", conventions)
 
     def test_the_agent_guide_and_claude_md(self):
         agents = (ROOT / "AGENTS.md").read_text()

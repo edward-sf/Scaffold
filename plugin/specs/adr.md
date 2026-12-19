@@ -8,7 +8,7 @@ ADR-0001 records which stack the product uses and why, traced to the product's r
 
 The file is `docs/adr/0001-<slug>.md`, where the slug names the decision in a few lowercase words joined by hyphens, for example `docs/adr/0001-single-service-relational-database.md`. Keep exactly one file that matches `docs/adr/0001-*.md`.
 
-You write it in Stage 3 from the confirmed playback in `scaffold/session/brief.md` and the notes in `scaffold/session/research.md`. Do not link to either file, or to anything else under `scaffold/`, because `finish` removes that directory; quote or summarise what you need instead.
+You write it in Stage 3 from the confirmed playback in `scaffold/session/brief.md` and the notes in `scaffold/session/research.md`. Do not link to either file, or to anything else under `scaffold/session/`, because `finish` removes that directory; quote or summarise what you need instead.
 
 ### Header
 

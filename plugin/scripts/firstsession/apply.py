@@ -16,8 +16,8 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 from urllib.parse import quote
 
-from .desired import (MERGE_SETTINGS, MILESTONE_TITLE, RELEASE_RULESET_NAME, RULESET_NAME, epic_body, epic_labels, epic_title,
-                      issue_body, issue_labels, labels, ruleset)
+from .desired import (MERGE_SETTINGS, MILESTONE_TITLE, RELEASE_RULESET_NAME, RULESET_NAME, epic_body, epic_labels,
+                      epic_title, issue_body, issue_labels, labels, ruleset)
 from .github import GitHub, Response
 from .manifest import Manifest
 from .paths import Paths

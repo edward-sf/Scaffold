@@ -36,7 +36,8 @@ class Specs(unittest.TestCase):
             file, anchor = ref.split("#"); self.assertIn(anchor, anchors(SPECS / file), ref)
 
     def test_checked_documents_list_the_keywords_the_check_uses(self):
-        for doc, spec in {"product": "product.md", "adr": "adr.md", "agents": "agents.md", "readme": "documents.md"}.items():
+        specs = {"product": "product.md", "adr": "adr.md", "agents": "agents.md", "readme": "documents.md"}
+        for doc, spec in specs.items():
             text = (SPECS / spec).read_text().lower()
             for section, keywords in REQUIRED[doc].items():
                 self.assertIn(keywords[0], text, f"{spec}: {section}")
@@ -110,7 +111,8 @@ class Specs(unittest.TestCase):
         for phrase in ["`CONTRIBUTING.md` and `SECURITY.md`", "filled into their fixed text",
                        "`F-CONTRIBUTING` and `F-SECURITY` pass", "After `finish`", "ordinary edit"]:
             self.assertIn(phrase, brief)
-        fixed = section("documents.md", "Required content").split("### Fixed text and marked places")[1].split("\n### ")[0]
+        fixed = section("documents.md", "Required content").split("### Fixed text and marked places")[1]
+        fixed = fixed.split("\n### ")[0]
         for phrase in ["renames the product", "the one change to fixed text that is allowed"]:
             self.assertIn(phrase, fixed)
 
@@ -184,16 +186,19 @@ class Specs(unittest.TestCase):
     def test_agents_spec_lets_an_agent_merge_main_into_an_open_release_branch(self):
         """`scaffold:release` merges the pull request that brings `main` into another open release branch; a rule
         that let agents merge task pull requests only would forbid it."""
-        rule = "a pull request that brings `main` into an open release branch, inside that branch's leg or, after a release, on the maintainer's word"
+        rule = ("a pull request that brings `main` into an open release branch, inside that branch's leg or, after a "
+                "release, on the maintainer's word")
         for part in ("Required content", "4. Git, Branch and Pull Request Workflow"):    # the second is the example's
             text = " ".join(section("agents.md", part).split())
-            self.assertIn("Agents merge pull requests only into a release branch and only through the `scaffold` plugin", text, part)
+            self.assertIn("Agents merge pull requests only into a release branch and only through the `scaffold` "
+                          "plugin", text, part)
             self.assertIn(rule, text, part)
             self.assertNotIn("Agents merge task pull requests only inside a leg", text, part)
 
     def test_roadmap_spec_names_the_new_keys_and_sub_issues(self):
         text = (SPECS / "roadmap.md").read_text()
-        for name in ("`maintainer`", "`ui`", "`prepare-v0-1-0`", "`design-foundation`", *(f"`{g}`" for g in DESIGN_GATES)):
+        for name in ("`maintainer`", "`ui`", "`prepare-v0-1-0`", "`design-foundation`",
+                     *(f"`{g}`" for g in DESIGN_GATES)):
             self.assertIn(name, text, name)
         for phrase in ["task tier", "release tier", "`Protect release branches`"]:
             self.assertIn(phrase, text, phrase)

@@ -67,7 +67,8 @@ class CliApply(unittest.TestCase):
         save_unavailable(self.p, {id: "quoted from GitHub" for id in refused + ("F-CODEQL",)})
         fake = FakeGitHub(); fake.refuse |= {("POST", "rulesets"), ("PATCH", ""), ("PUT", "vulnerability-alerts")}
         self.assertEqual(main(["apply"], paths=self.p, runner=fake.runner), 0)
-        self.assertEqual(load_unavailable(self.p), {id: "quoted from GitHub" for id in refused})   # code scanning runs here
+        # code scanning runs here
+        self.assertEqual(load_unavailable(self.p), {id: "quoted from GitHub" for id in refused})
 
     def test_apply_on_a_private_repository_lists_what_github_declined(self):
         save_repo(self.p, RepoIdentity("octo", "demo", True, "main"))

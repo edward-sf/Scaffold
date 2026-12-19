@@ -72,7 +72,8 @@ class Options(ShimCase):
         call = self.call("api", "-X", "PATCH", "repos/octo/demo/issues/1", "-f", "labels[]=a", "-f", "labels[]=b",
                          "-F", "ids[]=3", "-f", "title=t")
         self.assertEqual(call[2], {"labels": ["a", "b"], "ids": [3], "title": "t"})
-        self.assertEqual(self.call("api", "repos/octo/demo/issues", "-X", "GET", "-f", "labels[]=a", "-f", "labels[]=b")[1],
+        self.assertEqual(self.call("api", "repos/octo/demo/issues", "-X", "GET", "-f", "labels[]=a",
+                                   "-f", "labels[]=b")[1],
                          "issues?labels%5B%5D=a&labels%5B%5D=b")
 
     def test_fields_go_to_the_query_of_a_get_or_beside_an_input(self):
@@ -172,10 +173,13 @@ class PrReady(ShimCase):
                 self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
 
     def test_each_refusal_names_what_was_rejected(self):
-        for argv, said in ((["pr", "merge", "9"], "`gh pr merge` is not supported; only `gh api` and `gh pr ready <number>` are"),
-                           (["issue", "list"], "`gh issue` is not supported; only `gh api` and `gh pr ready <number>` are"),
+        for argv, said in ((["pr", "merge", "9"],
+                            "`gh pr merge` is not supported; only `gh api` and `gh pr ready <number>` are"),
+                           (["issue", "list"],
+                            "`gh issue` is not supported; only `gh api` and `gh pr ready <number>` are"),
                            (["pr", "ready"], "gh pr ready needs a pull request number"),
-                           (["pr", "ready", "9", "--web"], "gh pr ready takes one pull request number and --undo only, not `9 --web`")):
+                           (["pr", "ready", "9", "--web"],
+                            "gh pr ready takes one pull request number and --undo only, not `9 --web`")):
             with self.subTest(argv=argv):
                 done = self.gh(*argv)
                 self.assertEqual(done.stderr, f"fake gh: {said}\n")
@@ -221,7 +225,8 @@ class OwnerSteps(ShimCase):
         for name in ("protect-main.json", "protect-release.json"):
             shutil.copy(TEMPLATES / name, self.dir / "scaffold/session" / name)
         updates = [(item, (RULESET_UPDATE_STEP[0].replace("{file}", file), ""))
-                   for item, file in (("G-RULESET", "protect-main.json"), ("G-RULESET-RELEASE", "protect-release.json"))]
+                   for item, file in (("G-RULESET", "protect-main.json"),
+                                      ("G-RULESET-RELEASE", "protect-release.json"))]
         for item, (command, _) in [*OWNER_STEPS.items(), *updates]:
             with self.subTest(item=item, command=command):
                 done = self.owner_gh(command)

@@ -38,7 +38,8 @@ class PythonFloor(unittest.TestCase):
 
     def test_the_entry_scripts_are_python(self):
         for s in ENTRY_SCRIPTS:
-            self.assertTrue((ROOT / s).read_text().startswith("#!") and "python" in (ROOT / s).read_text().splitlines()[0], s)
+            text = (ROOT / s).read_text()
+            self.assertTrue(text.startswith("#!") and "python" in text.splitlines()[0], s)
 
     def test_every_python_source_parses_on_the_oldest_supported_python(self):
         python = shutil.which(FLOOR)

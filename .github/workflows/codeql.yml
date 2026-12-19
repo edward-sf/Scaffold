@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The scaffold sub-issue adds the project's languages here.
+        # The languages CodeQL analyses in this repository.
         language: [actions]
     steps:
       - name: Checkout repository

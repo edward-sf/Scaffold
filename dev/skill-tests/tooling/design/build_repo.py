@@ -685,7 +685,8 @@ def build_repo() -> Path:
 def build_designed() -> Path:
     """repo-designed/: v0.1.0 published with its design foundation; the leg for v0.2.0, #36 in its gate."""
     c = Checkout("repo-designed")
-    status = "> **Status:** pre-release. `v0.1.0` is published, with reservations; `v0.2.0`, which adds returns, is in progress."
+    status = ("> **Status:** pre-release. `v0.1.0` is published, with reservations; `v0.2.0`, which adds returns, "
+              "is in progress.")
     files = documents(ui_manifest_text(), WRITTEN_UI, status)
     files.update(SKELETON)
     files.update(DESIGNED_PAGES)

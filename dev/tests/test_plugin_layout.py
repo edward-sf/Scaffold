@@ -57,7 +57,8 @@ class PluginLayout(unittest.TestCase):
 
     def test_readme_says_what_the_script_offers_and_what_is_still_to_come(self):
         text = " ".join((ROOT / "README.md").read_text().split())
-        self.assertIn("`scaffold-check` has two subcommands. `scaffold-check conventions` reads the repository and GitHub", text)
+        self.assertIn("`scaffold-check` has two subcommands. `scaffold-check conventions` reads the repository and "
+                      "GitHub", text)
         self.assertIn("`scaffold-check leg --release vX.Y.Z` reports whether a release leg is ready", text)
         for id in ("L-RELEASE-PR", "L-TASK-METADATA", "L-TASK-REVIEWS", "L-ISSUES-CLOSED", "L-ISSUE-METADATA",
                    "L-AUDIT", "L-RELEASE-TIER"):
@@ -69,7 +70,8 @@ class PluginLayout(unittest.TestCase):
         self.assertIn("- `scaffold:release`: after the owner has merged a release pull request, tag the release", text)
         self.assertNotIn("- `scaffold:release`: the steps after the owner's merge.", text)
         self.assertNotIn("The three skills are still to come.", text)
-        self.assertIn("- `scaffold:design-foundation`: once per product with a user interface, lay its design foundation"
+        self.assertIn("- `scaffold:design-foundation`: once per product with a user interface, lay its design "
+                      "foundation"
                       " with Impeccable", text)
         self.assertNotIn("Still to come", text)
         self.assertTrue(text.index("- `scaffold:first-session`:") < text.index("- `scaffold:leg`:"))
@@ -132,14 +134,17 @@ class PluginLayout(unittest.TestCase):
         self.assertNotIn(-1, at, "a step's heading is missing")
         self.assertEqual(at, sorted(at), "the steps are out of order")
         flat = " ".join(skill.split())
-        self.assertIn("Each step needs the owner's approval in this session, asked for on its own, after the merge.", flat)
+        self.assertIn("Each step needs the owner's approval in this session, asked for on its own, after the merge.",
+                      flat)
         self.assertIn("**No draft release ahead of the GitHub Release's approval.**", flat)
         self.assertRegex(skill, r"(?m)^## A release candidate$")
         self.assertIn("A release candidate merges nothing, closes nothing and publishes no advisory.", flat)
-        self.assertIn("the record's audit table ends with a row whose Clean is `yes` and whose Commit is the pull request's `head.sha`", flat,
+        self.assertIn("the record's audit table ends with a row whose Clean is `yes` and whose Commit is the pull "
+                      "request's `head.sha`", flat,
                       "the merged head is the audited commit")
         self.assertIn("(no tag, no advisory, no GitHub Release)", flat, "rule 3 covers every step")
-        self.assertIn("but it is never asked for before the advisories", flat, "the GitHub Release follows the advisories")
+        self.assertIn("but it is never asked for before the advisories", flat,
+                      "the GitHub Release follows the advisories")
         commands = (release / "commands.md").read_text()
         self.assertIn("`git ls-remote --tags origin refs/tags/vX.Y.Z`", commands, "the exact name, not a glob")
         self.assertNotIn("'refs/tags/vX.Y.Z*'", commands, "a glob that also matches release candidates")
@@ -158,8 +163,10 @@ class PluginLayout(unittest.TestCase):
         self.assertIn("${CLAUDE_SKILL_DIR}/foundation-task.md", skill)
         self.assertTrue((foundation / "rebuilds.md").is_file())
         self.assertIn("${CLAUDE_SKILL_DIR}/rebuilds.md", skill)
-        self.assertNotIn("Rebuild <surface> in the approved design", skill, "the rebuild issues are opened as rebuilds.md says")
-        self.assertNotIn("and do not ask again", " ".join(skill.split()), "a standing pause is raised with the owner again, as in the leg")
+        self.assertNotIn("Rebuild <surface> in the approved design", skill,
+                         "the rebuild issues are opened as rebuilds.md says")
+        self.assertNotIn("and do not ask again", " ".join(skill.split()),
+                         "a standing pause is raised with the owner again, as in the leg")
         for command in ("init", "shape", "document", "live", "generate", "bolder", "quieter", "colorize", "overdrive"):
             self.assertIn(f"`{command}`", skill, command)
         flat = " ".join(skill.split())
@@ -173,12 +180,14 @@ class PluginLayout(unittest.TestCase):
                        "which reviews and audits will not ask to change before then"):
             self.assertIn(phrase, flat, phrase)
         task = " ".join((foundation / "foundation-task.md").read_text().split())
-        for phrase in ("Never add to or change `.impeccable/critique/ignore.md`", "links to the direction they approved",
+        for phrase in ("Never add to or change `.impeccable/critique/ignore.md`",
+                       "links to the direction they approved",
                        "into the root `PRODUCT.md`", "## The rebuild, only where the owner chose a new look over pages "
                        "that already ship", "`DESIGN.md`'s `## Layout` section", "keep that surface looking as it did",
                        "do not ask them to confirm it again"):
             self.assertIn(phrase, task, phrase)
-        rebuilds = " ".join((foundation / "rebuilds.md").read_text().split()) if (foundation / "rebuilds.md").is_file() else ""
+        rebuilds = (" ".join((foundation / "rebuilds.md").read_text().split())
+                    if (foundation / "rebuilds.md").is_file() else "")
         for phrase in ("`Rebuild <surface> in the approved design`", "This rebuild is taken before any other task that "
                        "changes <surface>.", "open only those that are missing",
                        "Opened on the owner's choice of a new look at the design foundation's gate"):
@@ -254,7 +263,8 @@ class PluginLayout(unittest.TestCase):
         for prompt in (review, audit):
             self.assertIn("or is the owner's own approval", prompt)
             self.assertIn("not for the owner's choice of a look", prompt)
-        self.assertIn("and the approval comment on the design-foundation sub-issue names it", read("leg/release-record.md"))
+        self.assertIn("and the approval comment on the design-foundation sub-issue names it",
+                      read("leg/release-record.md"))
         self.assertIn("where its scope or the step that opened it says", read("leg/SKILL.md"))
         self.assertIn("Do not assume they are there", read("leg/SKILL.md"))
         self.assertIn("a comment on the design-foundation sub-issue its scope names also names it",
@@ -296,6 +306,28 @@ class PluginLayout(unittest.TestCase):
                 self.assertTrue(quoted, f"{f.relative_to(ROOT)}: a description holding ': ' or ' #' is quoted")
             if quoted and value[0] == "'":
                 self.assertNotIn("'", value[1:-1].replace("''", ""), f"{f.relative_to(ROOT)}: a lone ' in quotes")
+
+    REACHES_DEV = re.compile(r"(?m)^\s*(?:import\s+dev\b|from\s+dev\b)|[\"'](?:\.\./)*dev/|/\s*[\"']dev[\"']")
+
+    def test_the_pattern_for_reaching_into_dev_catches_every_form(self):
+        for text in ("import dev", "import dev.fake_github", "from dev import fake_github", "from dev.tests import x",
+                     "    from dev.tests.helpers import REPO", 'ROOT / "dev"', "ROOT / 'dev' / 'tests'",
+                     'Path("dev/fake_github.py")', "open('../dev/rehearse')", 'f"{root}/" "dev/x"'):
+            self.assertRegex(text, self.REACHES_DEV, text)
+        for text in ("import devtools", "from development import x", "# a dev environment", '"devops"',
+                     'labels = ["area:devops"]', '"dev_environment"', "dev/README.md says"):
+            self.assertNotRegex(text, self.REACHES_DEV, text)
+
+    def test_nothing_under_plugin_imports_from_dev_or_reaches_into_it(self):
+        """The suite puts the repository's root on the path, so such an import would pass every test and fail in
+        every installed plugin, where dev/ is absent. The entry scripts are Python files without the extension."""
+        scripts = ROOT / "plugin/scripts"
+        files = [*(ROOT / "plugin").rglob("*.py"), *(f for f in scripts.iterdir() if f.is_file() and not f.suffix)]
+        self.assertGreater(len(files), 20)
+        for f in files:
+            text = f.read_text(encoding="utf-8")
+            if f.suffix or text.startswith("#!/usr/bin/env python3"):
+                self.assertNotRegex(text, self.REACHES_DEV, f.relative_to(ROOT))
 
     GH_PR_OR_ISSUE = re.compile(r"gh pr(?![\w-])(?!\s+ready\b)|gh issue(?![\w-])")
 

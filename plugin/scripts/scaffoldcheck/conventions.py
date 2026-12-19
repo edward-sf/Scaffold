@@ -16,7 +16,8 @@ from scaffoldcheck.report import Findings, Result, Status
 from scaffoldcore import agentsmd
 from scaffoldcore.workflows import secret_scan_findings
 
-TEMPLATES = Path(__file__).resolve().parents[2] / "templates"   # the plugin's own copies: rulesets, merge settings, lifecycle files
+# The plugin's own copies: rulesets, merge settings, lifecycle files.
+TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
 PR_CONVENTIONS = ".github/workflows/pr-conventions.yml"
 MAIN, RELEASE = "Protect main", "Protect release branches"
 _ABSENT = object()
@@ -118,7 +119,8 @@ def _workflows(root: Path) -> Result:
 
 
 def _ruleset(id: str, name: str, data_file: str, tier: list[str], banned: str, banned_why: str, gh: GitHub,
-             listed: Any, listed_why: str | None, private: bool | None, *, other: str, unreadable: str | None) -> Result:
+             listed: Any, listed_why: str | None, private: bool | None, *, other: str,
+             unreadable: str | None) -> Result:
     result = _ruleset_result(id, name, data_file, tier, banned, banned_why, gh, listed, listed_why, private, other)
     if unreadable and result.status is not Status.FAIL:
         why = f"the tier line is not known, so the required checks were not compared: {unreadable}"

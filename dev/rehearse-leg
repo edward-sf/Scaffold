@@ -119,7 +119,8 @@ def first_session(repo: Path, fake: FakeGitHub) -> None:
     save_repo(paths, IDENTITY_OF_REPO)
     outcome = reconcile(GitHub(fake.owner, fake.repo, fake.runner), manifest, IDENTITY_OF_REPO, paths, dry_run=False)
     if outcome.refusals or outcome.unavailable:
-        raise HarnessFailed(f"the fake GitHub refused part of the first session: {outcome.refusals} {outcome.unavailable}")
+        raise HarnessFailed(f"the fake GitHub refused part of the first session: {outcome.refusals} "
+                            f"{outcome.unavailable}")
     lock = load_lock(paths)
     scaffold_done(fake, lock.issues["scaffold"].number)
     render_all(manifest, IDENTITY_OF_REPO, lock, paths)

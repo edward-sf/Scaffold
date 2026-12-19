@@ -182,9 +182,15 @@ Every branch above but the release branch targets the release branch.""",
 - `fix(booking): keep queue order when two coordinators reorder`
 - `chore(devops): prepare v0.3.0`
 - `chore(devops): release v0.3.0`""",
-    "documents.md#contributing-invariants": """5. The change keeps the invariants in `AGENTS.md`: no double-booking (1), confirmed means durable (2), and contact details stay inside the library (3).""",
-    "documents.md#contributing-compatibility": """From `v1.0.0`, a reservation link or export a library relies on keeps working across minor releases; a change that breaks one waits for `v2.0.0`.""",
-    "documents.md#security-intro": """Lendwell holds members' names, phone numbers and addresses for community tool libraries. This policy says how to report a vulnerability and which guarantees are in scope.""",
+    "documents.md#contributing-invariants": ("5. The change keeps the invariants in `AGENTS.md`: no double-booking "
+                                              "(1), confirmed means durable (2), and contact details stay inside the "
+                                              "library (3)."),
+    "documents.md#contributing-compatibility": ("From `v1.0.0`, a reservation link or export a library relies on "
+                                                "keeps working across minor releases; a change that breaks one waits "
+                                                "for `v2.0.0`."),
+    "documents.md#security-intro": ("Lendwell holds members' names, phone numbers and addresses for community tool "
+                                    "libraries. This policy says how to report a vulnerability and which guarantees "
+                                    "are in scope."),
     "documents.md#security-invariants": """1. **No double-booking.** The database's exclusion constraint rejects overlapping reservations; nothing bypasses it.
 2. **Confirmed means durable.** A reservation is confirmed only after its transaction commits.
 3. **Contact details stay inside the library.** Only the volunteers and coordinators of a member's own library see that member's contact details, in any page, export or email.""",

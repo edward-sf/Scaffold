@@ -23,11 +23,13 @@ class ApplyIssues(unittest.TestCase):
         self.assertEqual([(a.kind, a.target) for a in out.actions], [
             ("create", 'label "epic"'), ("create", 'label "area:devops"'), ("create", 'label "area:booking"'),
             ("create", 'milestone "v1.0.0"'),
-            ("create", 'issue "[v0.1.0] Foundation"'), ("create", 'issue "Scaffold the repository, dev environment and CI"'),
+            ("create", 'issue "[v0.1.0] Foundation"'),
+            ("create", 'issue "Scaffold the repository, dev environment and CI"'),
             ("create", 'issue "Reserve a tool"'), ("create", 'issue "Prepare v0.1.0"'),
             ("create", 'issue "[v1.0.0] Release"'), ("create", 'issue "Prepare v1.0.0"'),
             ("link", '"Scaffold the repository, dev environment and CI" under "[v0.1.0] Foundation"'),
-            ("link", '"Reserve a tool" under "[v0.1.0] Foundation"'), ("link", '"Prepare v0.1.0" under "[v0.1.0] Foundation"'),
+            ("link", '"Reserve a tool" under "[v0.1.0] Foundation"'),
+            ("link", '"Prepare v0.1.0" under "[v0.1.0] Foundation"'),
             ("link", '"Prepare v1.0.0" under "[v1.0.0] Release"')])
         self.assertEqual(writes(fake), [])
 
@@ -103,7 +105,9 @@ class ApplyIssues(unittest.TestCase):
     def test_removed_entry_is_reported_not_closed(self):
         fake = FakeGitHub(); _, lock = run(fake); fake.calls.clear()
         trimmed = dataclasses.replace(fixture_manifest(), phases=(
-            dataclasses.replace(fixture_manifest().phases[0], issues=fixture_manifest().phases[0].issues[:1] + fixture_manifest().phases[0].issues[2:]),
+            dataclasses.replace(fixture_manifest().phases[0],
+                                issues=(fixture_manifest().phases[0].issues[:1]
+                                        + fixture_manifest().phases[0].issues[2:])),
             fixture_manifest().phases[1]))
         out, _ = run(fake, m=trimmed, lock=lock)
         self.assertEqual(out.orphans, ["#3 Reserve a tool"])
@@ -113,7 +117,8 @@ class ApplyIssues(unittest.TestCase):
         fake = FakeGitHub(); _, lock = run(fake); m = fixture_manifest()
         foundation, release = m.phases
         reserve = foundation.issues[1]
-        moved = dataclasses.replace(m, phases=(dataclasses.replace(foundation, issues=foundation.issues[:1] + foundation.issues[2:]),
+        kept = foundation.issues[:1] + foundation.issues[2:]
+        moved = dataclasses.replace(m, phases=(dataclasses.replace(foundation, issues=kept),
                                                dataclasses.replace(release, issues=release.issues + (reserve,))))
         fake.calls.clear()
         out, _ = run(fake, m=moved, lock=lock)
@@ -135,6 +140,7 @@ class ApplyIssues(unittest.TestCase):
     def test_special_characters_survive(self):
         m = fixture_manifest(); title = 'Reserve a `tool` "now" | é'
         issue = dataclasses.replace(m.phases[0].issues[1], title=title)
-        m = dataclasses.replace(m, phases=(dataclasses.replace(m.phases[0], issues=(m.phases[0].issues[0], issue)), m.phases[1]))
+        m = dataclasses.replace(m, phases=(dataclasses.replace(m.phases[0], issues=(m.phases[0].issues[0], issue)),
+                                           m.phases[1]))
         fake = FakeGitHub(); run(fake, m=m)
         self.assertEqual(fake.issues[3]["title"], title)

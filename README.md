@@ -6,7 +6,7 @@ Scaffold is a Claude Code plugin, `scaffold`, for starting a software project fr
 
 ## What it offers
 
-The plugin works in a repository whose `AGENTS.md` holds the line `Workflow conventions: Scaffold 2`, which the first session writes. It has four skills:
+The plugin has four skills. The first session sets up a new project's repository and writes the line `Workflow conventions: Scaffold 2` into its `AGENTS.md`; the other three skills, for releases and the design foundation, work only in a repository whose `AGENTS.md` holds that line.
 
 - `scaffold:first-session`: set up a new project's repository, in nine stages, from the owner's brief idea to a reviewed docs pull request and a configured GitHub repository.
 - `scaffold:leg`: start, resume or carry on one leg of a release, from cutting the release branch to a release pull request marked ready for the owner to merge. It has each sub-issue built as a task pull request, reviewed by a fresh agent and merged into the release branch, and audits the whole release until an audit round is clean.
@@ -29,7 +29,7 @@ The full list, with how each item is checked, is in [`plugin/specs/DELIVERABLES.
 - the `Protect main` and `Protect release branches` rulesets; merge settings that squash with the pull request title and commit messages, make merge commits with the pull request title and body, allow no rebase merging and delete merged branches; and GitHub's security features, wherever GitHub offers them to the repository;
 - one docs pull request carrying the files above, opened after the GitHub setup, with a readiness report that covers both.
 
-The session ends with one commit that removes its own working state, the folder `scaffold/session/` and the banner at the top of `AGENTS.md`. It deletes nothing else, and it changes no baseline file (a check or settings file every project keeps) that was already on `main`.
+The session ends with one commit that removes its own working state, the folder `scaffold/session/` and the banner at the top of `AGENTS.md`. Of the baseline files (the check and settings files every project keeps) that were already on `main`, it adds lines for the chosen stack to the three hygiene files, `.editorconfig`, `.gitattributes` and `.gitignore`; it removes `.github/workflows/codeql.yml` only where GitHub has answered that code scanning is not available to the repository; and it leaves the others as it found them. It replaces the pull request conventions workflow, `.github/workflows/pr-conventions.yml`, with the plugin's copy, and tells you so. It deletes nothing else.
 
 ## What the first session needs
 
@@ -81,7 +81,7 @@ Claude Code installs them with this plugin. The `scaffold` marketplace lists tho
 
 Then run `/reload-plugins`, or start a new session.
 
-**To try the plugin from a clone** of this repository without installing it, start Claude Code there with `claude --plugin-dir ./plugin`. Until the branch that adds the plugin is merged, this is how to run it. The plugin loads only if its three dependencies are installed and enabled, or are also passed with their own `--plugin-dir` flag.
+**To try the plugin from a clone** of this repository without installing it, start Claude Code in the project's repository, not in the clone, and give it the path of the clone's `plugin/` directory: `claude --plugin-dir <clone>/plugin`. Until the branch that adds the plugin is merged, this is how to run it on a project. The plugin loads only if its three dependencies are installed and enabled, or are also passed with their own `--plugin-dir` flag.
 
 **For cloud sessions,** the plugins turned on for your Claude account are loaded. Loading the plugin in a cloud session works only once the branch that adds the plugin is merged to `main`; until then a cloud session cannot load it, and the clone route above is for a local session. Turn on `scaffold`, `superpowers`, `ponytail` and `impeccable` there, at claude.ai/customize/plugins; add the marketplace of any of them that is not listed there, `edward-sf/Scaffold` for `scaffold`. A dependency counts as met when it is also turned on for your account, or installed from its marketplace. Cloud sessions do not add the marketplaces a repository lists in `extraKnownMarketplaces`, so a repository setting does not install the plugin there.
 
