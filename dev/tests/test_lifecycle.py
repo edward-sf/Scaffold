@@ -376,8 +376,9 @@ class Init(unittest.TestCase):
         r = paths_item()
         self.assertEqual(r.status, Status.UNVERIFIED)
         self.assertEqual(r.detail, "this branch shares no history with main, or this clone is shallow and lacks the "
-                                   "commits they share; where the clone is shallow, run git fetch --unshallow origin "
-                                   "first, and where it is not, cut the session's branch from main")
+                                   "commits they share; git rev-parse --is-shallow-repository tells which: where it "
+                                   "prints true, run git fetch --unshallow origin first, and where it prints false, "
+                                   "cut the session's branch from main")
 
     def session_on_origin(self) -> None:
         """Run init on docs/first-session, commit its work and push the branch to origin."""

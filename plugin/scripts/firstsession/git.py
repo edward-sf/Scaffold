@@ -34,11 +34,12 @@ class NoSharedHistory(GitError):
 
 def unreadable_reason(error: GitError, branch: str, then: str) -> str:
     """What to tell the reader where `branch` could not be read: fetching helps where its ref is missing, and
-    does not where the checked-out branch shares no history with it, or where a shallow clone lacks the shared commits. `then` is what they run again."""
+    does not where the checked-out branch shares no history with it, or where a shallow clone lacks the shared
+    commits. `then` is what they run again."""
     if isinstance(error, NoSharedHistory):
         return (f"this branch shares no history with {branch}, or this clone is shallow and lacks the commits they "
-                f"share; where the clone is shallow, run git fetch --unshallow origin first, and where it is not, cut "
-                f"the session's branch from {branch}")
+                f"share; git rev-parse --is-shallow-repository tells which: where it prints true, run git fetch "
+                f"--unshallow origin first, and where it prints false, cut the session's branch from {branch}")
     return f"could not read {branch}; run git fetch origin and {then} again"
 
 

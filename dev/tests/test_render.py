@@ -116,9 +116,9 @@ class Render(unittest.TestCase):
         with self.assertRaisesRegex(TemplateError, "nope"): fill("x {{nope}} y", fixture_manifest(), REPO)
 
 
-SHALLOW = ("this branch shares no history with main, or this clone is shallow and lacks the commits they share; where "
-           "the clone is shallow, run git fetch --unshallow origin first, and where it is not, cut the session's "
-           "branch from main")
+SHALLOW = ("this branch shares no history with main, or this clone is shallow and lacks the commits they share; git "
+           "rev-parse --is-shallow-repository tells which: where it prints true, run git fetch --unshallow origin "
+           "first, and where it prints false, cut the session's branch from main")
 
 
 class RenderCommand(unittest.TestCase):
