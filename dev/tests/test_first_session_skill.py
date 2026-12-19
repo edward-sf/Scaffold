@@ -229,7 +229,8 @@ class Readmes(unittest.TestCase):
         self.assertIn("`scaffold:adopt`", text)
         for phrase in ["any step its credential is refused for", "a new repository that holds only a README",
                        "/plugin marketplace add edward-sf/Scaffold` and `/plugin install scaffold@scaffold` commands work only once",
-                       "The first session's tool has been run end to end against a fake GitHub"]:
+                       "one whole first session was run with it against a fake GitHub in a rehearsal",
+                       "stopped at Gate 1", "Neither rehearsal has run against live GitHub"]:
             self.assertIn(phrase, text, phrase)
         self.assertEqual(text.count("claude --plugin-dir ./plugin"), 1)
         self.assertNotIn("has been rehearsed", text)

@@ -1,7 +1,7 @@
 {
   "name": "scaffold",
   "version": "0.1.0",
-  "description": "Skills for running the first session of a new project, running a release leg, finishing a release after the owner's merge, and setting the design foundation, in a repository that follows Scaffold workflow conventions version 2.",
+  "description": "Runs the first session of a new project. Also has skills for running a release leg, finishing a release after the owner's merge, and setting the design foundation, in a repository that follows Scaffold workflow conventions version 2.",
   "author": {
     "name": "edward-sf"
   },

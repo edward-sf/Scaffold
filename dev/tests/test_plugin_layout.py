@@ -89,6 +89,12 @@ class PluginLayout(unittest.TestCase):
             for phrase in ("first session", "release leg", "after the owner's merge", "design foundation"):
                 self.assertIn(phrase, description, description)
             self.assertNotIn("made from the Scaffold template", description)
+        self.assertIn("first session", market["description"])
+        self.assertNotIn("template", market["description"])
+        self.assertIn("Runs the first session of a new project.", plugin["description"])
+        first, _, rest = plugin["description"].partition("Also has skills for")
+        self.assertNotIn("conventions", first)
+        self.assertIn("follows Scaffold workflow conventions version 2", rest)
 
     def test_no_skill_points_to_a_skill_that_is_not_planned(self):
         commands = (ROOT / "plugin/skills/leg/commands.md").read_text()
