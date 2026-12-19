@@ -26,7 +26,7 @@ As in Tasks 5 and 6: you cannot start subagents; the controller does. Three phas
 
 ## Writing
 
-Load `superpowers:writing-skills` with your Skill tool first (or read it at `/root/.claude/plugins/synced/53d8b88a-b50a-4f1a-bc85-ae8d52bb9b97_0c38023d-ac3b-4b82-af47-2c938ce3aef0/6ba53849-2ee0-4cf0-957e-31c122ea1dd1/skills/writing-skills/SKILL.md`).
+Load `superpowers:writing-skills` with your Skill tool first (or read it at `/root/.claude/plugins/synced/<uuid>_<uuid>/<uuid>/skills/writing-skills/SKILL.md`).
 
 The source for every rule is the approved design, `scaffold/dev/specs/2026-12-17-release-workflow-design.md`, section 7.7 in full, with 7.2 and 7.3 for where the interface loop joins the gate and the audit, 7.5 part 11 for the record, and 6.3 and the conventions plan's design gates (`product_context`, `direction`, `design_system`, `accessibility`, `evidence`; see `scaffold/firstsession/manifest.py`, `DESIGN_GATES`) for the sub-issue. The skill states the design's rules as instructions, adds none and drops none. Where the design is silent and the skill must say something, say the smallest thing and list it in your report.
 

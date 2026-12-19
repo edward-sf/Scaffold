@@ -41,7 +41,7 @@ You cannot start subagents (your working rules, and this session's nesting limit
 
 ## Writing the skill
 
-Load `superpowers:writing-skills` with your Skill tool before you write anything, and follow it for the skill's shape, its description (what triggers it, not a summary of its steps) and its length. If your Skill tool does not offer it, read `/root/.claude/plugins/synced/53d8b88a-b50a-4f1a-bc85-ae8d52bb9b97_0c38023d-ac3b-4b82-af47-2c938ce3aef0/6ba53849-2ee0-4cf0-957e-31c122ea1dd1/skills/writing-skills/SKILL.md`. Its rule that a skill is not written before a failing baseline is why Phase A comes first.
+Load `superpowers:writing-skills` with your Skill tool before you write anything, and follow it for the skill's shape, its description (what triggers it, not a summary of its steps) and its length. If your Skill tool does not offer it, read `/root/.claude/plugins/synced/<uuid>_<uuid>/<uuid>/skills/writing-skills/SKILL.md`. Its rule that a skill is not written before a failing baseline is why Phase A comes first.
 
 The source for every rule in the skill is the approved design, sections 6.1 to 6.5 and 7.1 to 7.5 and 7.8 of `scaffold/dev/specs/2026-12-17-release-workflow-design.md`. Read them in full before writing. The skill states the design's rules as instructions; it adds no rule the design does not have and drops none. Where the design is silent and the skill must say something, say the smallest thing and list it in your report as a decision for the controller.
 

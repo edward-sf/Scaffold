@@ -29,7 +29,7 @@ You cannot start subagents (your working rules, and this session's nesting limit
 
 ## Writing the skill
 
-Load `superpowers:writing-skills` with your Skill tool before you write the skill, and follow it. If your Skill tool does not offer it, read `/root/.claude/plugins/synced/53d8b88a-b50a-4f1a-bc85-ae8d52bb9b97_0c38023d-ac3b-4b82-af47-2c938ce3aef0/6ba53849-2ee0-4cf0-957e-31c122ea1dd1/skills/writing-skills/SKILL.md`.
+Load `superpowers:writing-skills` with your Skill tool before you write the skill, and follow it. If your Skill tool does not offer it, read `/root/.claude/plugins/synced/<uuid>_<uuid>/<uuid>/skills/writing-skills/SKILL.md`.
 
 The skill is the playbook, stage for stage, with the changes the brief lists and the facts below. Nothing else in the playbook's rules, stages, gates or exits changes; do not improve what was not asked for.
 

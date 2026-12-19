@@ -27,7 +27,7 @@ You cannot start subagents (your working rules, and this session's nesting limit
 
 ## Writing the skill
 
-Load `superpowers:writing-skills` with your Skill tool before you write anything, and follow it. If your Skill tool does not offer it, read `/root/.claude/plugins/synced/53d8b88a-b50a-4f1a-bc85-ae8d52bb9b97_0c38023d-ac3b-4b82-af47-2c938ce3aef0/6ba53849-2ee0-4cf0-957e-31c122ea1dd1/skills/writing-skills/SKILL.md`.
+Load `superpowers:writing-skills` with your Skill tool before you write anything, and follow it. If your Skill tool does not offer it, read `/root/.claude/plugins/synced/<uuid>_<uuid>/<uuid>/skills/writing-skills/SKILL.md`.
 
 The source for every rule is the approved design, `scaffold/dev/specs/2026-12-17-release-workflow-design.md`: section 7.6 in full; 6.1 for the release candidate and the merge commit; 7.4 steps 4 to 6 for a patch release and bringing `main` into an open release branch; 7.5 for the release record's parts, which the tag's message and the release notes are drawn from. Read `plugin/skills/leg/SKILL.md` and `plugin/skills/leg/release-record.md` first: the release skill starts where the leg skill ends, uses the same terms, and reads the record the leg skill wrote. The skill states the design's rules as instructions; it adds no rule the design does not have and drops none. Where the design is silent and the skill must say something, say the smallest thing and list it in your report for the controller.
 
