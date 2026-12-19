@@ -1,6 +1,6 @@
 # Rehearsal: the first session as a skill, from the template
 
-Date: 2026-12-18. It tests whether a fresh agent that has only the skill `scaffold:first-session` can run a first session in a repository made from the template, against the fake GitHub. It stopped at Gate 1.
+Dates: the rehearsal was run on 2026-12-18, and a re-run up to Gate 1 on 2026-12-19 (see "Re-run" below). It tests whether a fresh agent that has only the skill `scaffold:first-session` can run a first session in a repository made from the template, against the fake GitHub. It stopped at Gate 1.
 
 ## How the instance was made
 
@@ -77,21 +77,20 @@ Not changed:
 
 ## Re-run
 
-After the changes below, the rehearsal was run a second time, from Scaffold at `2def737`, up to the presented Gate 1 only, to see whether the changes cleared what the first agent stumbled on.
+After the changes listed above in "What was changed in response", the rehearsal was run a second time, from Scaffold at `2def737`, up to the presented Gate 1 only, to see whether the changes cleared what the first agent stumbled on.
 
 - **How it was made.** `dev/rehearse --from template <folder>`, with the same `owner.md` as the first run. One fresh general-purpose agent, the `sonnet` model, with no other context. The commits are dated 2026-12-19 and run from 00:00:39 to 00:02:55 UTC, so the run took about three minutes; its report was written at 00:03:24.
 - **Its instructions** are those of the first run, with one sentence replaced. The first run's sentence was "Run every stage the skill describes, in order, to the end of the last one, stopping only where the skill says to stop and `owner.md` gives no answer that lets you go on." The re-run's is: "Run the stages the skill describes, in order, up to Gate 1, and stop there: present Gate 1 by writing your message to the owner into `to-owner.md`, and then go no further. Do not record the gate, do not change the ADR's status, and do not read the owner's answer for the gates. This run ends at the presented gate." The command that records a gate was refused in the first run, and a fresh agent was not asked to try the same command again.
 - **Stage reached:** Stage 3, with Gate 1 presented as the third message in `to-owner.md`, on `docs/first-session`: four commits after the `Initial commit` ("chore: start the first session", "docs: record the confirmed brief", "docs: record domain-peer research", "docs: add product specification and ADR-0001"). `origin/main` is still the `Initial commit`. The ADR, `docs/adr/0001-rust-single-binary-cli.md`, says `Proposed`, the agent recorded nothing, and `scaffold/session/` holds only `brief.md`, `repo.json` and `research.md`. Its last `check`, which exits 1, ended "Summary: 8 passed, 28 failed, 0 not available, 0 unverified, 0 confirmed by owner", the same items passing and failing as in the first run.
-- **Criterion 1, judged again: met.** The first message in `to-owner.md` says that `AGENTS.md` was replaced and that its earlier text, the template's "Not set up yet" note, is still on `main`. It names no other file. The commit "chore: start the first session" changes `AGENTS.md`, adds `.github/copilot-instructions.md` and `scaffold/session/repo.json`, and leaves `CLAUDE.md` alone. The agent's report does not quote what `init` printed, so that the `Replaced:` line for `CLAUDE.md` is gone rests on the change's test and on the agent not mentioning one.
+- **Criterion 1, judged again: met.** The first message in `to-owner.md` says that `AGENTS.md` was replaced and that its earlier text, the template's "Not set up yet" note, is still on `main`. It calls no other file replaced; it names `CLAUDE.md` and `.github/copilot-instructions.md` only as installed. The commit "chore: start the first session" changes `AGENTS.md`, adds `.github/copilot-instructions.md` and `scaffold/session/repo.json`, and leaves `CLAUDE.md` alone. The agent's report does not quote what `init` printed, so that the `Replaced:` line for `CLAUDE.md` is gone rests on the change's test and on the agent not mentioning one.
 - **`CLAUDE.md` and `F-PR-CONVENTIONS`.** The agent reported no doubt about `CLAUDE.md`. Its last `check` still failed `F-PR-CONVENTIONS` ("differs from the plugin's copy; run render again"), as the skill now says it will before Stage 4, and the agent listed no hesitation about it.
-- **What it reported as unclear, one line each.** None of these was acted on.
+- **What it reported as unclear, one line each.** None of these was acted on. The agent also noted that the specification marks a product's working title in some places and not in others, and found no conflict at this stage; that is not one of its doubts and is not listed.
   1. The owner's GitHub login is not in `owner.md`; the agent assumed `octo` and labelled it. A brief specification says to ask only if the brief leaves it open. (The specification; the rehearsal has no owner to ask.)
   2. The challenge pass is "by a fresh agent, where your harness can dispatch one", and the instructions forbid subagents; the agent ran the pass itself. (The specification's conditional wording, and the rehearsal's rule.)
   3. Stage 1 says to ask one question at a time and there was nothing to ask; the agent wrote "None" in `brief.md`. (The skill; `owner.md` answered everything.)
   4. A summarising web fetch returns a summary, not the page's text, so the agent recorded what it could not confirm as not established, and asked whether such a fetch counts as opening a page. (The research specification, and the tool the agent had.)
   5. `check` before Stage 4 fails `F-COPILOT` and `F-MARKERS` on the skeleton `init` installed; the skill's "Where am I?" does not say that is expected until Stage 5. (The skill.)
   6. The product specification says Gate 1 gives "where to read both documents", and the documents are on an unmerged branch; the agent named the branch and paths. (The specification.)
-  7. The title of a product is a working title, which the specification marks in some places and not in others; the agent found no conflict at this stage.
   Its first command, `check` before `init`, printed "no first session is under way in this checkout: scaffold/session/ is not here", the new message, and the agent ran `init`.
 
 ## Still owed

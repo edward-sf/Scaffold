@@ -2,6 +2,8 @@
 
 These are the working notes of the session that carried out `../2026-12-17-scaffold-plugin.md`. They were first copied here late on 2026-12-17, when that session was interrupted by a usage limit, and brought up to date when it ended on 2026-12-18. They are kept because the steps that remain need a session whose Skill tool offers the plugin's dependencies, which that session's did not. They are not part of the product. Remove this folder after the plan's final review.
 
+A second plan has since been carried out on the same branch. Its hand-off folder is `../2026-12-18-template-plugin-split-handoff/`. The repository's layout changed with it: what was under `scaffold/` is now under `plugin/` and `dev/`, so the paths in the notes below are those of the layout before that plan.
+
 ## Where the plan stands
 
 | Task | State | Still owed |
