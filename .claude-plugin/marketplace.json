@@ -1,0 +1,15 @@
+{
+  "name": "scaffold",
+  "description": "The Scaffold plugin: the first session of a new project, running a release leg, finishing a release after the owner's merge, and setting the design foundation.",
+  "owner": {
+    "name": "edward-sf"
+  },
+  "allowCrossMarketplaceDependenciesOn": ["claude-plugins-official", "ponytail", "impeccable"],
+  "plugins": [
+    {
+      "name": "scaffold",
+      "description": "Run the first session of a new project, run a release leg, finish a release after the owner's merge, and set the design foundation.",
+      "source": "./plugin"
+    }
+  ]
+}
