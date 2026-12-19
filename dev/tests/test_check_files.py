@@ -1,6 +1,7 @@
 import dataclasses
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -139,9 +140,15 @@ class CheckFiles(unittest.TestCase):
     def test_the_template_fixture_is_within_the_allowed_paths(self):
         """What a repository made from the template holds is within the paths a project may hold."""
         fixture = Path(__file__).resolve().parent / "fixtures/template"
+        root = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        shutil.copytree(fixture, root, dirs_exist_ok=True)
+        for args in (("init", "-q", "-b", "main"), ("add", "-A"),
+                     ("-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+                      "commit", "-qm", "Initial commit")):
+            subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
         tracked = sorted(str(f.relative_to(fixture)) for f in fixture.rglob("*") if f.is_file())
         self.assertEqual(len(tracked), 11)
-        r = [x for x in check_files(Paths(fixture), None, REPO, Lock(), {}, tracked) if x.id == "F-PATHS"][0]
+        r = [x for x in check_files(Paths(root), None, REPO, Lock(), {}, tracked) if x.id == "F-PATHS"][0]
         self.assertEqual(r.status, Status.PASS, r.detail)
 
     def test_license_may_be_absent_for_a_proprietary_project(self):
@@ -230,6 +237,9 @@ class CheckFiles(unittest.TestCase):
         self.assertEqual(self.status("F-AGENTS"), Status.FAIL)
 
 
+SHALLOW = ("this branch shares no history with main, or this clone is shallow and lacks the commits they share; where "
+           "the clone is shallow, run git fetch --unshallow origin first, and where it is not, cut the session's "
+           "branch from main")
 SCAN = ".github/workflows/secret-scan.yml"
 LIFECYCLE = ".github/workflows/pr-conventions.yml"
 
@@ -311,14 +321,64 @@ class LifecycleAndBaselineFiles(unittest.TestCase):
         scan.write_text(before.decode() + "\n# weakened\n")
         self.assertIn("was changed on this branch", self.detail("F-SECRET-SCAN"))
 
+    def own_workflow(self, rel=".github/workflows/ci.yml") -> Path:
+        """The owner's own workflow: on `main`, and so in the branch where the session's branch started."""
+        path = self.path(rel); path.write_text("name: ci\non: push\njobs: {}\n")
+        self.commit_on_main(rel, merge=True); self.render()
+        return path
+
+    def test_a_workflow_the_project_already_had_must_be_unchanged_on_the_branch(self):
+        ci = self.own_workflow(); before = ci.read_bytes()
+        self.assertEqual((self.status("F-PATHS"), self.detail("F-PATHS")), (Status.PASS, ""))
+        ci.write_bytes(before + b"# made to pass\n")
+        r = self.result("F-PATHS")
+        self.assertEqual(r.status, Status.FAIL)
+        self.assertIn(".github/workflows/ci.yml was in the project where this branch started and is not as it was "
+                      "there", r.detail)
+        self.assertIn("restore it with: git checkout ", r.detail)
+        self.assertNotIn("outside the allowed paths", r.detail)
+
+    def test_a_workflow_the_project_already_had_that_the_branch_deleted_is_named(self):
+        ci = self.own_workflow(); ci.unlink(); Git(self.p.root).run("add", "-A")
+        r = self.result("F-PATHS")
+        self.assertEqual(r.status, Status.FAIL); self.assertIn(".github/workflows/ci.yml", r.detail)
+
+    def test_the_restore_command_the_item_gives_works(self):
+        ci = self.own_workflow(); before = ci.read_bytes(); ci.write_bytes(b"changed\n")
+        self.path(".github/workflows/lint.yml").write_text("x\n"); self.commit_on_main(".github/workflows/lint.yml",
+                                                                                         merge=True)
+        self.path(".github/workflows/lint.yml").unlink(); Git(self.p.root).run("add", "-A")
+        detail = self.detail("F-PATHS")
+        command = detail.partition("with: ")[2]
+        self.assertTrue(command.startswith("git checkout "), detail)
+        done = subprocess.run(command, shell=True, cwd=self.p.root, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(ci.read_bytes(), before); Git(self.p.root).run("add", "-A")
+        self.assertEqual((self.status("F-PATHS"), self.detail("F-PATHS")), (Status.PASS, ""))
+
+    def test_the_workflows_the_plugin_owns_keep_their_own_items_and_are_not_judged_twice_by_the_path_check(self):
+        self.render()
+        self.path(SCAN).write_text("# weakened\n"); self.path(".github/workflows/codeql.yml").unlink()
+        with (self.p.root / LIFECYCLE).open("a") as f: f.write("# edit\n")
+        Git(self.p.root).run("add", "-A")
+        self.assertEqual((self.status("F-PATHS"), self.detail("F-PATHS")), (Status.PASS, ""))
+        self.assertEqual(self.status("F-SECRET-SCAN"), Status.FAIL)
+        self.assertEqual(self.status("F-PR-CONVENTIONS"), Status.FAIL)
+
+    def test_a_workflow_the_project_had_is_unverified_where_the_start_cannot_be_read(self):
+        self.own_workflow()
+        git = Git(self.p.root)
+        git.run("checkout", "-q", "--orphan", "other"); git.run("commit", "-q", "-m", "unrelated", "--allow-empty")
+        r = self.result("F-PATHS")
+        self.assertEqual(r.status, Status.UNVERIFIED); self.assertIn("shares no history with main", r.detail)
+
     def test_without_a_merge_base_the_default_branch_is_unreadable(self):
         self.render()
         git = Git(self.p.root)
         git.run("checkout", "-q", "--orphan", "other"); git.run("commit", "-q", "-m", "unrelated", "--allow-empty")
         self.assertEqual(self.status("F-SECRET-SCAN"), Status.UNVERIFIED)
-        self.assertIn("this branch shares no history with main; cut the session's branch from main",
-                      self.detail("F-SECRET-SCAN"))
-        self.assertNotIn("git fetch", self.detail("F-SECRET-SCAN"))
+        self.assertIn(SHALLOW, self.detail("F-SECRET-SCAN"))
+        self.assertNotIn("git fetch origin", self.detail("F-SECRET-SCAN"))
         self.assertIn("this branch shares no history with main", self.detail("F-HYGIENE"))
 
     def test_a_missing_baseline_file_is_installed_from_the_plugin_s_copy(self):

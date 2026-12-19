@@ -45,6 +45,12 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
     nothing unless every prerequisite holds; run again, it does not install the skeletons again. GH_REPO, when set,
     must name the same repository as a GitHub `origin`."""
     git = Git(paths.root)
+    if not git.has_origin():
+        where = _repository(env, git)
+        of = f"{where[0]}/{where[1]}" if where else "a GitHub repository"
+        _error(f"this directory is not a checkout of {of}: it has no origin remote; run init in a clone of the "
+               "repository")
+        return 2
     where = _repository(env, git)
     if where is None:
         _error("cannot tell which GitHub repository this is; set GH_REPO=owner/name")
@@ -54,10 +60,6 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
     if origin is not None and "/".join(origin).lower() != f"{owner}/{name}".lower():   # GitHub ignores letter case
         _error(f"GH_REPO names {owner}/{name}, but origin is {origin[0]}/{origin[1]} on GitHub; set GH_REPO to the "
                "repository this checkout belongs to, or unset it")
-        return 2
-    if not git.has_origin():
-        _error(f"this directory is not a checkout of {owner}/{name}: it has no origin remote; run init in a clone of "
-               "the repository")
         return 2
     try:
         answer = GitHub(owner, name, runner).request("GET", "")
@@ -112,6 +114,14 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
                "git switch -c docs/first-session origin/main")
         return 2
     branch = git.current_branch()
+    if not paths.repo.exists():
+        try:
+            under_way = git.origin_branch_holds(SESSION_BRANCH, paths.repo.relative_to(paths.root).as_posix())
+        except GitError as e:
+            return _unreadable(SESSION_BRANCH, e)
+        if under_way is not None and not git.descends_from(under_way):
+            _error(_under_way(git, branch, under_way))
+            return 2
     if branch == "main":
         _error(f'you are on "main"; create the session\'s branch first, for example: {NEW_BRANCH}')
         return 2
@@ -120,14 +130,6 @@ def init(paths: Paths, runner: Runner, env: Mapping[str, str]) -> int:
                f"{NEW_BRANCH}")
         return 2
     if not paths.repo.exists():
-        try:
-            under_way = git.origin_branch_holds(SESSION_BRANCH, paths.repo.relative_to(paths.root).as_posix())
-        except GitError as e:
-            return _unreadable(SESSION_BRANCH, e)
-        if under_way is not None and not git.descends_from(under_way):
-            _error(f"a first session is already under way on origin/{SESSION_BRANCH}; resume it there "
-                   f"(git switch {SESSION_BRANCH}), or start your own branch from its head, then run check")
-            return 2
         unsaved = git.uncommitted(*SKELETONS)
         if unsaved:
             for path in unsaved:
@@ -160,6 +162,22 @@ def install_skeletons(paths: Paths) -> list[str]:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(paths.templates / template, target)
     return replaced
+
+
+def _under_way(git: Git, branch: str | None, session: str) -> str:
+    """The refusal for a session already under way on `origin`, with the remedy that works from where the checkout is:
+    `session` is the ref `origin`'s session branch was fetched to, and `branch` the checked-out branch."""
+    start_over = "To start over instead, the owner deletes that branch on GitHub"
+    under_way = f"a first session is already under way on origin/{SESSION_BRANCH}"
+    if branch != SESSION_BRANCH:
+        return (f"{under_way}; resume it there (git switch {SESSION_BRANCH}), or start your own branch from its head, "
+                f"then run check. {start_over}")
+    if git.has_own_commits(session):
+        return (f"{under_way}, and this local {SESSION_BRANCH} has commits of its own that origin's lacks; start your "
+                f"own branch from origin's head (git switch -c <a-new-branch-name> origin/{SESSION_BRANCH}), then run "
+                f"check. {start_over}")
+    return (f"{under_way}, and this local {SESSION_BRANCH} does not hold it; put this branch on it "
+            f"(git switch -C {SESSION_BRANCH} origin/{SESSION_BRANCH}), then run check. {start_over}")
 
 
 def _unreadable(branch: str, error: GitError) -> int:

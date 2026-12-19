@@ -307,15 +307,20 @@ class PluginLayout(unittest.TestCase):
             if quoted and value[0] == "'":
                 self.assertNotIn("'", value[1:-1].replace("''", ""), f"{f.relative_to(ROOT)}: a lone ' in quotes")
 
-    REACHES_DEV = re.compile(r"(?m)^\s*(?:import\s+dev\b|from\s+dev\b)|[\"'](?:\.\./)*dev/|/\s*[\"']dev[\"']")
+    REACHES_DEV = re.compile(r"(?m)^\s*(?:import\s+dev\b|from\s+dev\b)|[\"'](?:\.\./)*dev/|[\"'](?:\.{1,2}/)+dev[\"']|[/,]\s*[\"']dev[\"']"
+                           r"|(?:import_module|__import__)\(\s*[\"']dev\b")
 
     def test_the_pattern_for_reaching_into_dev_catches_every_form(self):
         for text in ("import dev", "import dev.fake_github", "from dev import fake_github", "from dev.tests import x",
                      "    from dev.tests.helpers import REPO", 'ROOT / "dev"', "ROOT / 'dev' / 'tests'",
-                     'Path("dev/fake_github.py")', "open('../dev/rehearse')", 'f"{root}/" "dev/x"'):
+                     'Path("dev/fake_github.py")', "open('../dev/rehearse')", 'f"{root}/" "dev/x"',
+                     'importlib.import_module("dev.fake_github")', "import_module('dev')", '__import__("dev")',
+                     "__import__('dev.tests.helpers')", 'Path("../dev")', "'../../dev'", 'os.path.join(root, "dev")',
+                     'Path(root, "dev", "tests")'):
             self.assertRegex(text, self.REACHES_DEV, text)
         for text in ("import devtools", "from development import x", "# a dev environment", '"devops"',
-                     'labels = ["area:devops"]', '"dev_environment"', "dev/README.md says"):
+                     'labels = ["area:devops"]', '"dev_environment"', "dev/README.md says",
+                     'import_module("devtools")', '__import__("development")', '"../devops"', '"./developer"'):
             self.assertNotRegex(text, self.REACHES_DEV, text)
 
     def test_nothing_under_plugin_imports_from_dev_or_reaches_into_it(self):

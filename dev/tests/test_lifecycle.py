@@ -29,6 +29,18 @@ def captured():
         yield out, err
 
 
+UNDER_WAY = ("a first session is already under way on origin/docs/first-session; resume it there "
+             "(git switch docs/first-session), or start your own branch from its head, then run check. To start over "
+             "instead, the owner deletes that branch on GitHub")
+NOT_HELD = ("a first session is already under way on origin/docs/first-session, and this local docs/first-session "
+            "does not hold it; put this branch on it (git switch -C docs/first-session origin/docs/first-session), "
+            "then run check. To start over instead, the owner deletes that branch on GitHub")
+OWN_COMMITS = ("a first session is already under way on origin/docs/first-session, and this local docs/first-session "
+               "has commits of its own that origin's lacks; start your own branch from origin's head "
+               "(git switch -c <a-new-branch-name> origin/docs/first-session), then run check. To start over "
+               "instead, the owner deletes that branch on GitHub")
+
+
 class Init(unittest.TestCase):
     """init in a repository that is a new project: its main holds what GitHub or the template put there."""
 
@@ -317,6 +329,19 @@ class Init(unittest.TestCase):
                                       "remote; run init in a clone of the repository\n")
         self.assertFalse(self.p.repo.exists()); self.assertEqual(self.git.run("status", "--porcelain").stdout, before)
 
+    def test_a_checkout_with_no_origin_remote_and_no_gh_repo_is_refused_for_that_alone(self):
+        self.git.run("remote", "remove", "origin")
+        self.assertEqual(self.init(env={}), 2)
+        self.assertEqual(self.stderr, "first-session: this directory is not a checkout of a GitHub repository: it has "
+                                      "no origin remote; run init in a clone of the repository\n")
+        self.assertNotIn("GH_REPO", self.stderr); self.assertFalse(self.p.repo.exists())
+
+    def test_a_malformed_gh_repo_does_not_hide_the_missing_origin(self):
+        self.git.run("remote", "remove", "origin")
+        self.assertEqual(self.init(env={"GH_REPO": "demo"}), 2)
+        self.assertIn("it has no origin remote; run init in a clone of the repository", self.stderr)
+        self.assertNotIn("GH_REPO", self.stderr)
+
     def test_init_refuses_where_no_branch_is_checked_out(self):
         self.git.run("checkout", "-q", "--detach", "main")
         self.assertEqual(self.init(), 2)
@@ -350,7 +375,9 @@ class Init(unittest.TestCase):
         self.git.run("checkout", "-q", "--orphan", "other"); self.git.run("commit", "-qm", "unrelated")
         r = paths_item()
         self.assertEqual(r.status, Status.UNVERIFIED)
-        self.assertEqual(r.detail, "this branch shares no history with main; cut the session's branch from main")
+        self.assertEqual(r.detail, "this branch shares no history with main, or this clone is shallow and lacks the "
+                                   "commits they share; where the clone is shallow, run git fetch --unshallow origin "
+                                   "first, and where it is not, cut the session's branch from main")
 
     def session_on_origin(self) -> None:
         """Run init on docs/first-session, commit its work and push the branch to origin."""
@@ -369,9 +396,7 @@ class Init(unittest.TestCase):
         fresh = self.clone("-c", "claude/a-new-session", "origin/main")
         before = Git(fresh.root).run("status", "--porcelain").stdout
         self.assertEqual(self.init(paths=fresh), 2)
-        self.assertIn("a first session is already under way on origin/docs/first-session; resume it there "
-                      "(git switch docs/first-session), or start your own branch from its head, then run check",
-                      self.stderr)
+        self.assertIn(UNDER_WAY, self.stderr)
         self.assertFalse(fresh.repo.exists())
         self.assertEqual(Git(fresh.root).run("status", "--porcelain").stdout, before)
         self.assertNotIn("scaffold:banner", (fresh.root / "AGENTS.md").read_text())
@@ -386,6 +411,79 @@ class Init(unittest.TestCase):
     def test_init_is_not_refused_where_origin_has_no_session_branch(self):
         fresh = self.clone("-c", "claude/a-new-session", "origin/main")
         self.assertEqual(self.init(paths=fresh), 0, self.stderr)
+
+    def switch(self, paths: Paths, *args: str) -> None:
+        subprocess.run(["git", "-C", str(paths.root), *args], check=True, capture_output=True)
+
+    def test_a_fresh_clone_on_main_is_told_the_remedy_that_works_not_to_cut_a_branch_from_main(self):
+        self.session_on_origin()
+        fresh = self.clone("main")
+        self.assertEqual(self.init(paths=fresh), 2)
+        self.assertEqual(self.stderr, f"first-session: {UNDER_WAY}\n")
+        self.assertNotIn("create the session's branch first", self.stderr)
+        self.switch(fresh, "switch", "-q", "docs/first-session")             # the remedy, as given
+        self.assertEqual(self.init(paths=fresh), 0, self.stderr)
+
+    def test_a_detached_head_is_told_the_same(self):
+        self.session_on_origin()
+        fresh = self.clone("--detach", "origin/main")
+        self.assertEqual(self.init(paths=fresh), 2)
+        self.assertEqual(self.stderr, f"first-session: {UNDER_WAY}\n")
+
+    def test_a_branch_cut_from_main_by_the_old_advice_is_told_how_to_put_it_on_the_session(self):
+        self.session_on_origin()
+        fresh = self.clone("main")
+        self.switch(fresh, "switch", "-q", "-c", "docs/first-session")       # what the old refusal told the agent to run
+        self.assertEqual(self.init(paths=fresh), 2)
+        self.assertEqual(self.stderr, f"first-session: {NOT_HELD}\n")
+        self.assertFalse(fresh.repo.exists())
+        self.switch(fresh, "switch", "-q", "-C", "docs/first-session", "origin/docs/first-session")   # the remedy
+        self.assertEqual(self.init(paths=fresh), 0, self.stderr)
+        self.assertEqual(Git(fresh.root).current_branch(), "docs/first-session")
+
+    def test_a_local_session_branch_with_commits_of_its_own_is_not_offered_the_reset(self):
+        self.session_on_origin()
+        fresh = self.clone("main")
+        self.switch(fresh, "switch", "-q", "-c", "docs/first-session")
+        (fresh.root / "notes.md").write_text("mine\n")
+        self.switch(fresh, "add", "-A")
+        self.switch(fresh, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+                    "commit", "-qm", "docs: my own")
+        self.assertEqual(self.init(paths=fresh), 2)
+        self.assertEqual(self.stderr, f"first-session: {OWN_COMMITS}\n")
+        self.assertNotIn("-C", self.stderr)
+
+    def test_a_checkout_that_descends_from_the_session_s_head_without_holding_its_state_is_not_refused(self):
+        self.session_on_origin()
+        fresh = self.clone("-c", "claude/harness-branch", "origin/docs/first-session")
+        self.switch(fresh, "rm", "-q", fresh.repo.relative_to(fresh.root).as_posix())
+        self.switch(fresh, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+                    "commit", "-qm", "chore: drop the state")
+        self.assertFalse(fresh.repo.exists())
+        self.assertEqual(self.init(paths=fresh), 0, self.stderr)       # only the descent from origin's head lets it pass
+
+    def test_a_harness_branch_started_from_the_session_s_head_with_work_on_top_is_not_refused(self):
+        self.session_on_origin()
+        fresh = self.clone("-c", "claude/harness-branch", "origin/docs/first-session")
+        (fresh.root / "docs").mkdir(exist_ok=True); (fresh.root / "docs/PRODUCT.md").write_text("# Product\n")
+        self.switch(fresh, "add", "-A")
+        self.switch(fresh, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+                    "commit", "-qm", "docs: product")
+        self.assertEqual(self.init(paths=fresh), 0, self.stderr)
+
+    def test_origin_that_cannot_be_read_for_the_session_branch_is_not_a_session_that_is_not_under_way(self):
+        fresh = self.clone("-c", "claude/a-new-session", "origin/main")
+        real = Git._network
+        def network(git, *args):
+            if "refs/heads/docs/first-session" in args:
+                return subprocess.CompletedProcess(args, 128, "", "fatal: unable to access origin")
+            return real(git, *args)
+        with unittest.mock.patch.object(Git, "_network", network):
+            self.assertEqual(self.init(paths=fresh), 2)
+        self.assertEqual(self.stderr, 'first-session: could not read "docs/first-session" from origin: fatal: unable '
+                                      'to access origin; check the network and that this agent can read the repository, '
+                                      'then run init again\n')
+        self.assertNotIn("under way", self.stderr)
 
 
 class BranchFiles(unittest.TestCase):

@@ -34,9 +34,11 @@ class NoSharedHistory(GitError):
 
 def unreadable_reason(error: GitError, branch: str, then: str) -> str:
     """What to tell the reader where `branch` could not be read: fetching helps where its ref is missing, and
-    does not where the checked-out branch shares no history with it. `then` is what they run again."""
+    does not where the checked-out branch shares no history with it, or where a shallow clone lacks the shared commits. `then` is what they run again."""
     if isinstance(error, NoSharedHistory):
-        return f"this branch shares no history with {branch}; cut the session's branch from {branch}"
+        return (f"this branch shares no history with {branch}, or this clone is shallow and lacks the commits they "
+                f"share; where the clone is shallow, run git fetch --unshallow origin first, and where it is not, cut "
+                f"the session's branch from {branch}")
     return f"could not read {branch}; run git fetch origin and {then} again"
 
 
@@ -104,6 +106,10 @@ class Git:
         shown = subprocess.run(["git", "cat-file", "blob", f"{ref}:{rel}"], cwd=self.root, capture_output=True)
         return shown.stdout if shown.returncode == 0 else None          # a folder is not a file
 
+    def file_at(self, commit: str, rel: str) -> bytes | None:
+        """The bytes of `rel` at `commit`; None if it was not there. Raises GitError where git cannot read it."""
+        return self._file_at(commit, rel)
+
     def branch_file(self, branch: str, rel: str) -> bytes | None:
         """The bytes of `rel` on `origin/<branch>` as last fetched, or on the local `<branch>` where the repository
         has no `origin`; None if that branch has no such file. Nothing is fetched. Raises GitError where the branch
@@ -119,6 +125,10 @@ class Git:
         if base.returncode != 0 or not base.stdout.strip():
             raise NoSharedHistory(f"HEAD and {branch} have no commit in common")
         return base.stdout.strip()
+
+    def start_commit(self, branch: str) -> str:
+        """The commit the checked-out branch started from, as `start_file` finds it. Raises as `start_file` does."""
+        return self._start(branch)
 
     def start_file(self, branch: str, rel: str) -> bytes | None:
         """The bytes of `rel` as the checked-out branch found it: at the merge base of `HEAD` and `<branch>` (read as
@@ -155,6 +165,13 @@ class Git:
     def descends_from(self, ref: str) -> bool:
         """True if `HEAD` is `ref` or has it among its ancestors."""
         return self.run("merge-base", "--is-ancestor", ref, "HEAD").returncode == 0
+
+    def has_own_commits(self, session: str) -> bool:
+        """True if `HEAD` has a commit that neither `session` nor `origin/main` (as last fetched) has. Where `origin`
+        has no `main` ref, every commit of `HEAD` that `session` lacks counts."""
+        main = self.run("rev-parse", "--verify", "-q", "refs/remotes/origin/main^{commit}").returncode == 0
+        result = self.run("rev-list", "-n", "1", "HEAD", f"^{session}", *(["^refs/remotes/origin/main"] if main else []))
+        return result.returncode == 0 and bool(result.stdout.strip())
 
     def has_commit(self) -> bool:
         """True if the checkout has at least one commit (HEAD names one)."""

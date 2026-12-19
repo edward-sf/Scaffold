@@ -7,6 +7,7 @@ roadmap manifest fail with NO_MANIFEST while there is no valid one. Status and R
 from __future__ import annotations
 
 import re
+import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
@@ -368,13 +369,30 @@ class _Checker:
 
     def allowed_paths(self) -> _Verdict:
         """Only what the session's branch added is judged: a path tracked where the branch started is the project's
-        own. A tracked path that is allowed needs no reading of that start."""
+        own. A workflow the project already had is the one exception: the session does not edit or remove it, so it
+        must be as it was where the branch started. The three workflows the plugin owns are judged by their own
+        items."""
         outside = [path for path in self.tracked if not _allowed(path)]
-        if not outside:
-            return _verdict([])
         try:
+            start = self.git.start_commit(self.branch)
             held = self.git.start_paths(self.branch)
         except GitError as e:
             return _verdict([], [self.unread_branch(e)])
+        problems = []
         added = [path for path in outside if path not in held]
-        return _verdict([f"outside the allowed paths: {', '.join(added)}"] if added else [])
+        if added:
+            problems.append(f"outside the allowed paths: {', '.join(added)}")
+        own = sorted(path for path in held if path.startswith(".github/workflows/")
+                     and path.removeprefix(".github/workflows/") not in _WORKFLOWS)
+        changed = [path for path in own if not self._same_as_start(path, start)]
+        if changed:
+            problems.append(f"{', '.join(changed)} {'was' if len(changed) == 1 else 'were'} in the project where this "
+                            f"branch started and {'is' if len(changed) == 1 else 'are'} not as it was there; a session "
+                            f"does not change the project's own workflows; restore {'it' if len(changed) == 1 else 'them'}"
+                            f" with: git checkout {start} -- {' '.join(shlex.quote(path) for path in changed)}")
+        return _verdict(problems)
+
+    def _same_as_start(self, rel: str, start: str) -> bool:
+        """True if the working tree's `rel` is byte for byte the file at the commit `start`."""
+        path = self.p.root / rel
+        return path.is_file() and path.read_bytes() == self.git.file_at(start, rel)

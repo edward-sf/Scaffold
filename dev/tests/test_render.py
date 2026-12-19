@@ -116,6 +116,11 @@ class Render(unittest.TestCase):
         with self.assertRaisesRegex(TemplateError, "nope"): fill("x {{nope}} y", fixture_manifest(), REPO)
 
 
+SHALLOW = ("this branch shares no history with main, or this clone is shallow and lacks the commits they share; where "
+           "the clone is shallow, run git fetch --unshallow origin first, and where it is not, cut the session's "
+           "branch from main")
+
+
 class RenderCommand(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.p = make_instance(Path(self.tmp.name))
@@ -132,7 +137,7 @@ class RenderCommand(unittest.TestCase):
 
     def test_prints_written_paths_then_keeps_the_install_once_files(self):
         shutil.copy(FIXTURES / "manifest.toml", self.p.manifest)
-        replaced = "Replaced: .github/workflows/pr-conventions.yml (the earlier text is on main)"
+        replaced = "Replaced: .github/workflows/pr-conventions.yml (the earlier text is in this branch's history)"
         self.assertEqual(self.render(), [*DERIVED, *LIFECYCLE, *INSTALL_ONCE, replaced,
                                          *(f"kept  {dest}" for dest in BASELINE)])
         self.assertEqual(self.render(), [*DERIVED, *LIFECYCLE, *(f"kept  {dest}" for dest in INSTALL_ONCE),
@@ -149,7 +154,7 @@ class RenderCommand(unittest.TestCase):
         (self.p.root / ".github/ISSUE_TEMPLATE/config.yml").write_text("Written on this branch.\n")
         printed = self.render()
         self.assertEqual([line for line in printed if line.startswith("Replaced: ")],
-                         [f"Replaced: {rel} (the earlier text is on main)" for rel in (own[0], LIFECYCLE[0], own[1])])
+                         [f"Replaced: {rel} (the earlier text is in this branch's history)" for rel in (own[0], LIFECYCLE[0], own[1])])
         self.assertNotEqual((self.p.root / ".github/CODEOWNERS").read_text(), "The repository's own.\n")
         self.assertEqual([line for line in self.render() if line.startswith("Replaced: ")], [])
 
@@ -157,7 +162,7 @@ class RenderCommand(unittest.TestCase):
         shutil.copy(FIXTURES / "manifest.toml", self.p.manifest)
         (self.p.root / ".github/dependabot.yml").unlink()
         self.assertEqual(self.render(), [*DERIVED, *LIFECYCLE, *INSTALL_ONCE, ".github/dependabot.yml",
-                                         "Replaced: .github/workflows/pr-conventions.yml (the earlier text is on main)",
+                                         "Replaced: .github/workflows/pr-conventions.yml (the earlier text is in this branch's history)",
                                          *(f"kept  {dest}" for dest in BASELINE if dest != ".github/dependabot.yml")])
         self.assertEqual((self.p.root / ".github/dependabot.yml").read_bytes(),
                          (FIXTURES / "template/.github/dependabot.yml").read_bytes())      # the branch's start has it
@@ -169,14 +174,25 @@ class RenderCommand(unittest.TestCase):
         git.run("checkout", "-q", "--orphan", "other"); git.run("commit", "-q", "-m", "unrelated", "--allow-empty")
         self.render()                                                                  # main and HEAD share no history
         self.assertFalse(dependabot.exists()); self.assertFalse((self.p.root / ".gitignore").exists())
-        self.assertIn("this branch shares no history with main; cut the session's branch from main",
-                      self.err.getvalue())
-        self.assertEqual(self.err.getvalue().count("main;"), 1)                        # said once, not once per file
+        self.assertIn(SHALLOW, self.err.getvalue())
+        self.assertIn("render cannot tell which of the files it replaces were the repository's own, so it names none "
+                      "with Replaced:", self.err.getvalue())
+        self.assertEqual(self.err.getvalue().count("this branch shares"), 1)           # said once, not once per file
         git.run("branch", "-q", "-D", "main")
         self.err.seek(0); self.err.truncate()
         written = self.render()
         self.assertNotIn(".github/dependabot.yml", written); self.assertFalse(dependabot.exists())
         self.assertIn("could not read main; run git fetch origin and render again", self.err.getvalue())
+
+    def test_the_note_for_an_unreadable_start_is_said_once_where_only_files_it_replaces_are_in_question(self):
+        shutil.copy(FIXTURES / "manifest.toml", self.p.manifest)
+        git = Git(self.p.root)
+        git.run("checkout", "-q", "--orphan", "other"); git.run("commit", "-q", "-m", "unrelated", "--allow-empty")
+        self.render()                                          # every baseline file is there: only `Replaced:` is in question
+        self.assertEqual([line for line in self.out.getvalue().splitlines() if line.startswith("Replaced: ")], [])
+        self.assertEqual(self.err.getvalue().count("this branch shares"), 1)
+        self.assertIn("render cannot tell which of the files it replaces were the repository's own, so it names none "
+                      "with Replaced:", self.err.getvalue())
 
     def test_uses_the_current_lock(self):
         shutil.copy(FIXTURES / "manifest.toml", self.p.manifest); save_lock(self.p, LOCK)

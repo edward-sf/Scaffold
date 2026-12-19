@@ -162,7 +162,7 @@ def cmd_render(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
     for dest in written:
         print(dest)
     for dest in replaced:
-        print(f"Replaced: {dest} (the earlier text is on {repo.default_branch})")
+        print(f"Replaced: {dest} (the earlier text is in this branch's history)")
     for note in notes:
         print(f"render: {note}", file=sys.stderr)
     for dest in [*INSTALL_ONCE, *BASELINE]:

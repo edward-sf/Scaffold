@@ -105,11 +105,9 @@ def fill(template_text: str, m: Manifest, repo: RepoIdentity) -> str:
 
 
 def _equals_start(paths: Paths, rel: str, default_branch: str) -> bool:
-    """True if the working tree's `rel` is byte for byte the file the session's branch started from."""
-    try:
-        held = Git(paths.root).start_file(default_branch, rel)
-    except GitError:
-        return False                         # where the branch cannot be read, the agent's file is kept
+    """True if the working tree's `rel` is byte for byte the file the session's branch started from. Raises GitError
+    where what the branch started from cannot be read."""
+    held = Git(paths.root).start_file(default_branch, rel)
     return held is not None and (paths.root / rel).read_bytes() == held
 
 
@@ -125,14 +123,26 @@ def render_all(m: Manifest, repo: RepoIdentity, lock: Lock, paths: Paths, notes:
     """Write every DERIVED and LIFECYCLE file, each BASELINE file the working tree lacks (not `codeql.yml` where
     code scanning is recorded as not available), and each INSTALL_ONCE file that is missing or still equals the
     file at the commit the session's branch started from; return the destinations written, in that order. A
-    baseline file is not written where what the branch started from cannot be read: `notes` then gets the reason,
-    once. `replaced` gets each destination whose text was the repository's own, the file the session's branch
+    baseline file is not written where what the branch started from cannot be read, and where it cannot be read,
+    `render` cannot tell which files it replaces were the repository's own: `notes` then gets the reason, once, with
+    that. `replaced` gets each destination whose text was the repository's own, the file the session's branch
     started from, and is now replaced with other text."""
     unavailable = load_unavailable(paths)
+    unreadable: list[str] = []                # why the branch's start could not be read, once
+
+    def equals_start(rel: str) -> bool:
+        """`_equals_start`, where a start that cannot be read counts as no match, and the reason is kept."""
+        try:
+            return _equals_start(paths, rel, repo.default_branch)
+        except GitError as e:
+            if not unreadable:
+                unreadable.append(unreadable_reason(e, repo.default_branch, "render"))
+            return False
+
     pending: list[tuple[str, str | bytes]] = []
     for dest, template in [*DERIVED.items(), *((d, None) for d in LIFECYCLE), *INSTALL_ONCE.items()]:
         target = paths.root / dest
-        if dest in INSTALL_ONCE and target.exists() and not _equals_start(paths, dest, repo.default_branch):
+        if dest in INSTALL_ONCE and target.exists() and not equals_start(dest):
             continue
         if dest in LIFECYCLE:
             text: str | bytes = (paths.templates / "lifecycle" / dest).read_bytes()
@@ -147,18 +157,20 @@ def render_all(m: Manifest, repo: RepoIdentity, lock: Lock, paths: Paths, notes:
         try:
             pending.append((dest, _baseline_bytes(paths, dest, repo.default_branch)))
         except GitError as e:
-            reason = unreadable_reason(e, repo.default_branch, "render")
-            if notes is not None and reason not in notes:
-                notes.append(reason)
+            if not unreadable:
+                unreadable.append(unreadable_reason(e, repo.default_branch, "render"))
     for dest, text in pending:
         target = paths.root / dest
         new = text if isinstance(text, bytes) else text.encode("utf-8")
         if (replaced is not None and target.is_file() and target.read_bytes() != new
-                and _equals_start(paths, dest, repo.default_branch)):
+                and equals_start(dest)):
             replaced.append(dest)
         target.parent.mkdir(parents=True, exist_ok=True)
         if isinstance(text, bytes):
             target.write_bytes(text)
         else:
             target.write_text(text, encoding="utf-8")
+    if unreadable and notes is not None:
+        notes.append(f"{unreadable[0]}; render cannot tell which of the files it replaces were the repository's own, "
+                     "so it names none with Replaced:")
     return [dest for dest, _ in pending]
