@@ -119,12 +119,14 @@ def _baseline_bytes(paths: Paths, rel: str, default_branch: str) -> bytes:
     return found if found is not None else (paths.templates / "baseline" / rel).read_bytes()
 
 
-def render_all(m: Manifest, repo: RepoIdentity, lock: Lock, paths: Paths, notes: list[str] | None = None) -> list[str]:
+def render_all(m: Manifest, repo: RepoIdentity, lock: Lock, paths: Paths, notes: list[str] | None = None,
+               replaced: list[str] | None = None) -> list[str]:
     """Write every DERIVED and LIFECYCLE file, each BASELINE file the working tree lacks (not `codeql.yml` where
     code scanning is recorded as not available), and each INSTALL_ONCE file that is missing or still equals the
     file at the commit the session's branch started from; return the destinations written, in that order. A
     baseline file is not written where what the branch started from cannot be read: `notes` then gets the reason,
-    once."""
+    once. `replaced` gets each destination whose text was the repository's own, the file the session's branch
+    started from, and is now replaced with other text."""
     unavailable = load_unavailable(paths)
     pending: list[tuple[str, str | bytes]] = []
     for dest, template in [*DERIVED.items(), *((d, None) for d in LIFECYCLE), *INSTALL_ONCE.items()]:
@@ -149,6 +151,10 @@ def render_all(m: Manifest, repo: RepoIdentity, lock: Lock, paths: Paths, notes:
                 notes.append(reason)
     for dest, text in pending:
         target = paths.root / dest
+        new = text if isinstance(text, bytes) else text.encode("utf-8")
+        if (replaced is not None and target.is_file() and target.read_bytes() != new
+                and _equals_start(paths, dest, repo.default_branch)):
+            replaced.append(dest)
         target.parent.mkdir(parents=True, exist_ok=True)
         if isinstance(text, bytes):
             target.write_bytes(text)

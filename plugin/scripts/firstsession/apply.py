@@ -25,7 +25,11 @@ from .state import (IssueRef, Lock, RepoIdentity, load_lock, load_unavailable, s
                     save_unavailable)
 
 APPLY_COMMAND = "scaffold-first-session apply"
-APPLY_UI = "Run this command yourself with a credential that can create issues, labels and milestones."
+# How a person runs `apply` where the agent's credential may not create issues: the tool is not on anyone's PATH.
+APPLY_HOW = ("no settings page does this. A person runs the command above with a credential that can create issues, "
+             "labels and milestones, in a checkout of this branch: in their own Claude Code session with the scaffold "
+             "plugin, by asking it to run that command of the first-session tool; or from a clone of the plugin's "
+             "repository, as <clone>/plugin/scripts/scaffold-first-session apply, run inside the project's checkout.")
 ADR_PLACEHOLDER = "docs/adr/0001-<slug>.md"
 VULN_REPORTING_PRIVATE = "Private vulnerability reporting is only offered on public repositories."
 
@@ -99,7 +103,8 @@ class Refusal:
     item: str    # a deliverable ID
     what: str
     command: str
-    ui: str
+    ui: str      # the settings path in GitHub, or "" where there is none
+    how: str = ""    # how a person runs `command`, where that needs saying
 
 
 @dataclass
@@ -172,7 +177,7 @@ class _IssueSide:
         r = self.gh.request(method, path, body)
         step = f"{action.kind} {action.target}"
         if r.refused:
-            raise _Refused(Refusal(item, f"{step} was refused ({_describe(r)})", APPLY_COMMAND, APPLY_UI))
+            raise _Refused(Refusal(item, f"{step} was refused ({_describe(r)})", APPLY_COMMAND, "", APPLY_HOW))
         data = self._check(step, r)
         self.out.actions.append(action)
         return data

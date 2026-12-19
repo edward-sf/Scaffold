@@ -177,7 +177,7 @@ class _Checker:
         if not path.is_file():
             return [f"{rel} is missing; run render"]
         if path.read_bytes() != self.plugin_copy("lifecycle", rel):
-            return [f"{rel} differs from the plugin's copy; run render again"]
+            return [f"{rel} differs from the plugin's copy; run render"]
         return []
 
     def differs_from_baseline(self, rel: str) -> list[str]:

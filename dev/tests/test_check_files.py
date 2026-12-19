@@ -117,7 +117,7 @@ class CheckFiles(unittest.TestCase):
         with (self.p.root / ".github/workflows/pr-conventions.yml").open("a") as f: f.write("# edit\n")
         r = {x.id: x for x in self.results()}["F-PR-CONVENTIONS"]
         self.assertEqual(r.status, Status.FAIL)
-        self.assertIn(".github/workflows/pr-conventions.yml differs from the plugin's copy; run render again", r.detail)
+        self.assertEqual(".github/workflows/pr-conventions.yml differs from the plugin's copy; run render", r.detail)
 
     def test_paths(self):
         for bad in ["src/main.py", ".github/workflows/ci.yml", ".github/workflows/first-session.yml", "Makefile", "package.json"]:

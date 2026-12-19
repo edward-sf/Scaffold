@@ -78,6 +78,22 @@ class CliApply(unittest.TestCase):
         self.assertNotIn("Needs the owner", out.getvalue())
         self.assertEqual(load_unavailable(self.p)["G-RULESET"], RULESETS_NEED_A_PLAN)
 
+    def test_a_refused_issue_creation_tells_the_owner_how_a_person_runs_the_tool(self):
+        main(["record", "gate", "2", "--text", "ok"], paths=self.p)
+        fake = FakeGitHub(); fake.refuse.add(("POST", "issues"))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["apply"], paths=self.p, runner=fake.runner), 0)
+        text = out.getvalue()
+        self.assertIn("\nNeeds the owner:\n- G-EPICS: create issue \"[v0.1.0] Foundation\" was refused", text)
+        self.assertIn(
+            "\n    Run: scaffold-first-session apply\n"
+            "    How: no settings page does this. A person runs the command above with a credential that can create "
+            "issues, labels and milestones, in a checkout of this branch: in their own Claude Code session with the "
+            "scaffold plugin, by asking it to run that command of the first-session tool; or from a clone of the "
+            "plugin's repository, as <clone>/plugin/scripts/scaffold-first-session apply, run inside the project's "
+            "checkout.\n", text)
+        self.assertNotIn("Or in GitHub", text); self.assertNotIn("Run this command yourself", text)
+
     def test_moving_a_sub_issue_to_another_phase_keeps_apply_working(self):
         main(["record", "gate", "2", "--text", "ok"], paths=self.p)
         fake = FakeGitHub(); self.assertEqual(main(["apply"], paths=self.p, runner=fake.runner), 0)

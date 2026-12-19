@@ -60,6 +60,8 @@ Both subcommands take `--repo OWNER/NAME` (default: the environment variable `GH
 
 The first session has its own tool, `scaffold-first-session`, which the skill `scaffold:first-session` runs: `init`, `plan`, `apply`, `render`, `check`, `record` and `finish`. `scaffold-first-session --help` lists them.
 
+Both scripts are in the plugin's `scripts/` directory: in a clone of this repository, `plugin/scripts/scaffold-check` and `plugin/scripts/scaffold-first-session`. Neither is on your `PATH`, so a command such as `scaffold-first-session apply`, which the agent may hand you, does not run as typed. You run it in one of two ways: in your own Claude Code session with the `scaffold` plugin, by asking it to run that command of the first-session tool; or from a clone of this repository, as `<clone>/plugin/scripts/scaffold-first-session <command>`, run inside the project's checkout.
+
 ## Other plugins it needs
 
 - `superpowers`: taken from the marketplace `claude-plugins-official` (`anthropics/claude-plugins-official`). Claude Code adds that marketplace itself the first time you start an interactive terminal session.

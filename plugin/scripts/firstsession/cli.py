@@ -121,7 +121,11 @@ def cmd_apply(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
     if outcome.refusals:
         print("\nNeeds the owner:")
         for r in outcome.refusals:
-            print(f"- {r.item}: {r.what}\n    Run: {r.command}\n    Or in GitHub: {r.ui}")
+            print(f"- {r.item}: {r.what}\n    Run: {r.command}")
+            if r.ui:
+                print(f"    Or in GitHub: {r.ui}")
+            if r.how:
+                print(f"    How: {r.how}")
     if outcome.unavailable:
         print("\nNot available on this repository:")
         for item, reason in outcome.unavailable.items():
@@ -153,9 +157,12 @@ def cmd_render(args: argparse.Namespace, paths: Paths, runner: Runner) -> int:
     except ManifestError as e:
         return usage_error("the manifest is invalid:\n" + "\n".join(f"  {p}" for p in e.problems))
     notes: list[str] = []
-    written = render_all(m, repo, load_lock(paths), paths, notes)
+    replaced: list[str] = []
+    written = render_all(m, repo, load_lock(paths), paths, notes, replaced)
     for dest in written:
         print(dest)
+    for dest in replaced:
+        print(f"Replaced: {dest} (the earlier text is on {repo.default_branch})")
     for note in notes:
         print(f"render: {note}", file=sys.stderr)
     for dest in [*INSTALL_ONCE, *BASELINE]:

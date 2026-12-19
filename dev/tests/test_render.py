@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from firstsession.git import Git
-from dev.tests.helpers import FIXTURES, LOCK, REPO, fixture_manifest, make_instance
+from dev.tests.helpers import FIXTURES, LOCK, REPO, commit_on_main, fixture_manifest, make_instance
 from firstsession.cli import main
 from firstsession.manifest import Area
 from firstsession.render import BASELINE, DERIVED, HYGIENE, INSTALL_ONCE, LIFECYCLE, TemplateError, fill, render_all, roadmap
@@ -126,14 +126,32 @@ class RenderCommand(unittest.TestCase):
 
     def test_prints_written_paths_then_keeps_the_install_once_files(self):
         shutil.copy(FIXTURES / "manifest.toml", self.p.manifest)
-        self.assertEqual(self.render(), [*DERIVED, *LIFECYCLE, *INSTALL_ONCE, *(f"kept  {dest}" for dest in BASELINE)])
+        replaced = "Replaced: .github/workflows/pr-conventions.yml (the earlier text is on main)"
+        self.assertEqual(self.render(), [*DERIVED, *LIFECYCLE, *INSTALL_ONCE, replaced,
+                                         *(f"kept  {dest}" for dest in BASELINE)])
         self.assertEqual(self.render(), [*DERIVED, *LIFECYCLE, *(f"kept  {dest}" for dest in INSTALL_ONCE),
                                          *(f"kept  {dest}" for dest in BASELINE)])
+
+    def test_says_which_of_the_repository_s_own_files_it_replaced_the_first_time_only(self):
+        shutil.copy(FIXTURES / "manifest.toml", self.p.manifest)
+        lifecycle = self.p.root / LIFECYCLE[0]
+        self.assertNotEqual(lifecycle.read_bytes(), (self.p.templates / "lifecycle" / LIFECYCLE[0]).read_bytes())
+        own = (".github/CODEOWNERS", ".github/PULL_REQUEST_TEMPLATE.md")
+        for rel in own:
+            (self.p.root / rel).write_text("The repository's own.\n")
+        commit_on_main(self.p, *own, merge=True)                   # on main where the session's branch started
+        (self.p.root / ".github/ISSUE_TEMPLATE/config.yml").write_text("Written on this branch.\n")
+        printed = self.render()
+        self.assertEqual([line for line in printed if line.startswith("Replaced: ")],
+                         [f"Replaced: {rel} (the earlier text is on main)" for rel in (own[0], LIFECYCLE[0], own[1])])
+        self.assertNotEqual((self.p.root / ".github/CODEOWNERS").read_text(), "The repository's own.\n")
+        self.assertEqual([line for line in self.render() if line.startswith("Replaced: ")], [])
 
     def test_the_baseline_files_are_written_where_the_working_tree_has_none(self):
         shutil.copy(FIXTURES / "manifest.toml", self.p.manifest)
         (self.p.root / ".github/dependabot.yml").unlink()
         self.assertEqual(self.render(), [*DERIVED, *LIFECYCLE, *INSTALL_ONCE, ".github/dependabot.yml",
+                                         "Replaced: .github/workflows/pr-conventions.yml (the earlier text is on main)",
                                          *(f"kept  {dest}" for dest in BASELINE if dest != ".github/dependabot.yml")])
         self.assertEqual((self.p.root / ".github/dependabot.yml").read_bytes(),
                          (FIXTURES / "template/.github/dependabot.yml").read_bytes())      # the branch's start has it
